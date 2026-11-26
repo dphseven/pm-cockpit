@@ -56,14 +56,16 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">⚙</span>
+          <span class="nav-label">Settings</span>
+        </button>
+
         <button class="btn btn-secondary btn-connect-folder" id="btn-connect-folder" title="Sync directly with a local data folder">
           Connect Data Folder
         </button>
 
         <div class="footer-controls">
-          <button class="btn btn-xs btn-ghost" id="btn-theme-toggle" title="Toggle Dark/Light theme">
-            ◐ Theme
-          </button>
           <button class="btn btn-xs btn-ghost" id="btn-cmd-palette" title="Command Palette (Ctrl+K)">
             ⌘K
           </button>
@@ -386,13 +388,7 @@
               <div class="jira-cmd-divider"></div>
 
               <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-cmd-sync">
-                Configure / Fetch Jira
-              </button>
-              <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-cmd-import">
-                Import jira.json
-              </button>
-              <button type="button" class="btn btn-sm btn-ghost jira-cmd-btn" id="btn-jira-cmd-export">
-                Export jira.json
+                Sync Jira
               </button>
 
               <div class="jira-cmd-divider"></div>
@@ -403,17 +399,150 @@
               <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-open-board">
                 Open Jira Home ↗
               </button>
-
-              <div class="jira-cmd-divider"></div>
-
-              <button type="button" class="btn btn-sm btn-ghost jira-cmd-btn" id="btn-jira-cmd-mock">
-                Load Mock Data (Test)
-              </button>
-              <button type="button" class="btn btn-sm btn-danger-ghost jira-cmd-btn" id="btn-jira-cmd-clear">
-                Clear Cached Issues
-              </button>
             </div>
           </aside>
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section class="view-section" id="view-settings">
+        <div class="settings-tabs" role="tablist" aria-label="Settings Sections">
+          <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="appearance">Appearance</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="data">Data &amp; Sync</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="jira">Jira Integration</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="dev">Developer &amp; Testing</button>
+        </div>
+
+        <div class="settings-canvas">
+          <div class="settings-panel active" id="settings-panel-appearance" role="tabpanel">
+            <article class="settings-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">Appearance</h2>
+                <p class="settings-card-desc">Customize how PM Cockpit looks on this device.</p>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Theme</div>
+                  <div class="settings-row-hint">Switch between dark and light mode.</div>
+                </div>
+                <div class="segmented-control" id="settings-theme-group" role="group" aria-label="Theme">
+                  <button type="button" class="seg-btn" data-theme-choice="dark">Dark</button>
+                  <button type="button" class="seg-btn" data-theme-choice="light">Light</button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="settings-panel" id="settings-panel-data" role="tabpanel">
+            <article class="settings-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">Data &amp; Sync</h2>
+                <p class="settings-card-desc">Manage local folder synchronization, backups, and raw JSON.</p>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Local Data Folder</div>
+                  <div class="settings-row-hint" id="settings-folder-status">Not connected (using browser localStorage)</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-settings-connect-folder">
+                  Connect Data Folder
+                </button>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Export JSON Backups</div>
+                  <div class="settings-row-hint">Download local snapshots for migration or backup.</div>
+                </div>
+                <div class="settings-inline-btns">
+                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-intents">intent.json</button>
+                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-todos">todos.json</button>
+                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-notes">notes.json</button>
+                  <button type="button" class="btn btn-xs btn-secondary" id="btn-jira-cmd-export">jira.json</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Raw Intent JSON</div>
+                  <div class="settings-row-hint">Inspect, copy, or paste <code>intent.json</code> directly.</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-settings-raw-json">
+                  Inspect / Edit JSON
+                </button>
+              </div>
+            </article>
+          </div>
+
+          <div class="settings-panel" id="settings-panel-jira" role="tabpanel">
+            <article class="settings-card" id="settings-jira-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">Jira Integration</h2>
+                <p class="settings-card-desc">Configure direct browser sync or import a <code>jira.json</code> export.</p>
+              </div>
+              <div class="settings-form-grid">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="jira-base-url">Jira Base URL</label>
+                    <input type="url" id="jira-base-url" placeholder="https://company.atlassian.net" />
+                  </div>
+                  <div class="form-group">
+                    <label for="jira-api-version">API Mode</label>
+                    <select id="jira-api-version">
+                      <option value="v2-token" selected>Server / DC (v2 + Bearer PAT)</option>
+                      <option value="v2-sso">Server / DC (v2 + Browser SSO)</option>
+                      <option value="v3-cloud">Jira Cloud (v3 + Token)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="jira-jql">JQL Query</label>
+                    <input type="text" id="jira-jql" placeholder="assignee = currentUser() ORDER BY updated DESC" />
+                  </div>
+                  <div class="form-group">
+                    <label for="jira-default-project">Project Key</label>
+                    <input type="text" id="jira-default-project" placeholder="e.g. BILL" />
+                  </div>
+                </div>
+                <div class="form-row" id="jira-auth-row">
+                  <div class="form-group">
+                    <label for="jira-email">Email (Cloud Basic Auth)</label>
+                    <input type="text" id="jira-email" placeholder="you@company.com" />
+                  </div>
+                  <div class="form-group">
+                    <label for="jira-token">API Token / PAT</label>
+                    <input type="password" id="jira-token" placeholder="Stored locally in browser" />
+                  </div>
+                </div>
+                <div class="settings-actions-row">
+                  <div class="settings-inline-btns">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-jira-fetch">Save &amp; Fetch Now</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-jira-import-file">Import jira.json</button>
+                    <input type="file" id="jira-file-input" accept=".json,application/json" hidden />
+                  </div>
+                  <span class="settings-status-text" id="jira-fetch-error"></span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="settings-panel" id="settings-panel-dev" role="tabpanel">
+            <article class="settings-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">Developer &amp; Testing</h2>
+                <p class="settings-card-desc">Load sample Jira data or clear cached issues.</p>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Jira Cache</div>
+                  <div class="settings-row-hint">Populate throwaway mock tickets or reset cached Jira state.</div>
+                </div>
+                <div class="settings-inline-btns">
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-jira-cmd-mock">Load Mock Data</button>
+                  <button type="button" class="btn btn-sm btn-danger-ghost" id="btn-jira-cmd-clear">Clear Cached Issues</button>
+                </div>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
     </main>
@@ -427,17 +556,13 @@
         <button class="btn btn-xs btn-ghost" id="btn-close-jira-create">✕</button>
       </div>
       <form id="jira-create-form" class="inspector-form">
-        <div class="form-row form-row-3">
+        <div class="form-row">
           <div class="form-group">
             <label for="jira-create-type">Type</label>
             <select id="jira-create-type">
               <option value="Story">Story</option>
               <option value="Epic">Epic</option>
             </select>
-          </div>
-          <div class="form-group">
-            <label for="jira-create-project">Project Key</label>
-            <input type="text" id="jira-create-project" value="BILL" required placeholder="e.g. BILL" />
           </div>
           <div class="form-group">
             <label for="jira-create-priority">Priority</label>
@@ -465,65 +590,6 @@
           </div>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- Jira Sync / Import Modal -->
-  <div class="modal-backdrop hidden" id="jira-modal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="jira-modal-title">
-      <div class="modal-header">
-        <h2 id="jira-modal-title">Jira Sync</h2>
-        <button class="btn btn-xs btn-ghost" id="btn-close-jira-modal">✕</button>
-      </div>
-
-      <div class="jira-modal-section">
-        <h3 class="jira-section-title">Option 1 — Direct Browser Fetch (app.js)</h3>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="jira-base-url">Jira Base URL</label>
-            <input type="url" id="jira-base-url" placeholder="https://company.atlassian.net" />
-          </div>
-          <div class="form-group">
-            <label for="jira-api-version">API Mode</label>
-            <select id="jira-api-version">
-              <option value="v2-token" selected>Server / DC (v2 + Bearer PAT)</option>
-              <option value="v2-sso">Server / DC (v2 + Browser SSO)</option>
-              <option value="v3-cloud">Jira Cloud (v3 + Token)</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="jira-jql">JQL Query</label>
-          <input type="text" id="jira-jql" placeholder="assignee = currentUser() ORDER BY updated DESC" />
-        </div>
-        <div class="form-row" id="jira-auth-row">
-          <div class="form-group">
-            <label for="jira-email">Email (Cloud Basic Auth)</label>
-            <input type="text" id="jira-email" placeholder="you@company.com" />
-          </div>
-          <div class="form-group">
-            <label for="jira-token">API Token / PAT</label>
-            <input type="password" id="jira-token" placeholder="Stored locally in browser" />
-          </div>
-        </div>
-        <div class="jira-fetch-row">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-jira-fetch">Fetch from Jira</button>
-          <span class="error-text" id="jira-fetch-error"></span>
-        </div>
-      </div>
-
-      <div class="jira-divider"></div>
-
-      <div class="jira-modal-section">
-        <h3 class="jira-section-title">Option 2 — Local Script → <code>jira.json</code></h3>
-        <p class="muted modal-sub">
-          If your corporate Jira blocks browser CORS, have a local script save Jira's REST search JSON (or an array of issues) to <code>jira.json</code> in your Data Folder, or import it here.
-        </p>
-        <div class="jira-fetch-row">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-jira-import-file">Import jira.json</button>
-          <input type="file" id="jira-file-input" accept=".json,application/json" hidden />
-        </div>
-      </div>
     </div>
   </div>
 
