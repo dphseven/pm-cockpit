@@ -243,6 +243,10 @@
             <button class="pill" data-todo-priority="P2">P2</button>
             <button class="pill" data-todo-priority="someday">Some Day</button>
           </div>
+
+          <button type="button" class="pill todo-done-toggle" id="btn-toggle-done-todos" aria-pressed="false" title="Show or hide completed to-dos">
+            Show Done
+          </button>
         </div>
 
         <div class="todos-table-wrap">
@@ -328,8 +332,32 @@
       <!-- JIRA VIEW -->
       <section class="view-section" id="view-jira">
         <div class="jira-grid">
-          <!-- Row 1, Col 1: Empty Widget -->
-          <article class="jira-cell jira-widget"></article>
+          <!-- Row 1, Col 1: Current PI Epics -->
+          <article class="jira-cell jira-widget">
+            <div class="jira-cell-header">
+              <span class="jira-cell-title">Current PI Epics</span>
+              <span class="tag">3</span>
+            </div>
+            <div class="jira-widget-body" id="jira-widget-current-pi">
+              <ul class="jira-mini-list">
+                <li>
+                  <span class="jira-mini-key">BILL-210</span>
+                  <span class="jira-mini-summary">Usage-based metering &amp; rating engine</span>
+                  <span class="jira-epic-prio prio-highest">Highest</span>
+                </li>
+                <li>
+                  <span class="jira-mini-key">GROW-215</span>
+                  <span class="jira-mini-summary">Zero-touch workspace provisioning flow</span>
+                  <span class="jira-epic-prio prio-high">High</span>
+                </li>
+                <li>
+                  <span class="jira-mini-key">PLAT-840</span>
+                  <span class="jira-mini-summary">Multi-region API gateway failover</span>
+                  <span class="jira-epic-prio prio-medium">Medium</span>
+                </li>
+              </ul>
+            </div>
+          </article>
 
           <!-- Row 1, Col 2: Sprint Pulse -->
           <article class="jira-cell jira-widget">
@@ -359,8 +387,27 @@
             </div>
           </article>
 
-          <!-- Row 2, Col 1: Empty Widget -->
-          <article class="jira-cell jira-widget"></article>
+          <!-- Row 2, Col 1: Next PI Epics -->
+          <article class="jira-cell jira-widget">
+            <div class="jira-cell-header">
+              <span class="jira-cell-title">Next PI Epics</span>
+              <span class="tag">2</span>
+            </div>
+            <div class="jira-widget-body" id="jira-widget-next-pi">
+              <ul class="jira-mini-list">
+                <li>
+                  <span class="jira-mini-key">BILL-304</span>
+                  <span class="jira-mini-summary">Automated enterprise dunning &amp; retries</span>
+                  <span class="jira-epic-prio prio-high">High</span>
+                </li>
+                <li>
+                  <span class="jira-mini-key">CORE-188</span>
+                  <span class="jira-mini-summary">Customer-managed encryption keys (CMEK)</span>
+                  <span class="jira-epic-prio prio-medium">Medium</span>
+                </li>
+              </ul>
+            </div>
+          </article>
 
           <!-- Row 2, Col 2: Blocked & Flagged -->
           <article class="jira-cell jira-widget">
@@ -373,8 +420,27 @@
             </div>
           </article>
 
-          <!-- Row 3, Col 1: Empty Widget -->
-          <article class="jira-cell jira-widget"></article>
+          <!-- Row 3, Col 1: Other Epics -->
+          <article class="jira-cell jira-widget">
+            <div class="jira-cell-header">
+              <span class="jira-cell-title">Other Epics</span>
+              <span class="tag">2</span>
+            </div>
+            <div class="jira-widget-body" id="jira-widget-other-epics">
+              <ul class="jira-mini-list">
+                <li>
+                  <span class="jira-mini-key">PLAT-712</span>
+                  <span class="jira-mini-summary">Developer portal self-serve API keys</span>
+                  <span class="jira-epic-prio prio-medium">Medium</span>
+                </li>
+                <li>
+                  <span class="jira-mini-key">GROW-179</span>
+                  <span class="jira-mini-summary">In-app onboarding checklist &amp; telemetry</span>
+                  <span class="jira-epic-prio prio-low">Low</span>
+                </li>
+              </ul>
+            </div>
+          </article>
 
           <!-- Row 3, Col 2: Empty Widget -->
           <article class="jira-cell jira-widget"></article>
