@@ -40,6 +40,9 @@
     statusFilter: "all",
     todoStatusFilter: "all",
     todoPriorityFilter: "all",
+    showDoneTodos: false,
+    pendingDoneIds: new Set(),
+    pendingDoneTimers: {},
     jiraStatusFilter: "all",
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
@@ -287,6 +290,18 @@
     window.addEventListener("beforeunload", () => {
       flushPendingIntentSave();
       flushPendingNoteSave();
+    });
+
+    document.getElementById("btn-toggle-done-todos")?.addEventListener("click", (e) => {
+      ui.showDoneTodos = !ui.showDoneTodos;
+      e.currentTarget.classList.toggle("active", ui.showDoneTodos);
+      e.currentTarget.setAttribute("aria-pressed", ui.showDoneTodos ? "true" : "false");
+      if (ui.showDoneTodos) {
+        Object.values(ui.pendingDoneTimers).forEach((t) => clearTimeout(t));
+        ui.pendingDoneTimers = {};
+        ui.pendingDoneIds.clear();
+      }
+      renderTodos();
     });
 
     // Notes View Events
@@ -1396,6 +1411,9 @@
   function getFilteredTodos() {
     return todosState.todos.filter((t) => {
       if (ui.todoStatusFilter !== "all" && t.status !== ui.todoStatusFilter) return false;
+      if (ui.todoStatusFilter !== "done" && t.status === "done" && !ui.showDoneTodos && !ui.pendingDoneIds.has(t.id)) {
+        return false;
+      }
       if (ui.todoPriorityFilter !== "all" && (t.priority || "none") !== ui.todoPriorityFilter) return false;
       if (ui.searchQuery) {
         const plain = stripHtml(t.html || "");
@@ -1463,6 +1481,23 @@
         const next = statusOrder[(statusOrder.indexOf(curStatus) + 1) % statusOrder.length];
         todo.status = next;
         todo.updatedAt = new Date().toISOString();
+
+        if (ui.pendingDoneTimers[todo.id]) {
+          clearTimeout(ui.pendingDoneTimers[todo.id]);
+          delete ui.pendingDoneTimers[todo.id];
+        }
+
+        if (next === "done" && !ui.showDoneTodos && ui.todoStatusFilter !== "done") {
+          ui.pendingDoneIds.add(todo.id);
+          ui.pendingDoneTimers[todo.id] = setTimeout(() => {
+            ui.pendingDoneIds.delete(todo.id);
+            delete ui.pendingDoneTimers[todo.id];
+            renderTodos();
+          }, 1200);
+        } else {
+          ui.pendingDoneIds.delete(todo.id);
+        }
+
         persistTodos();
         renderTodos();
       });
@@ -1690,14 +1725,62 @@
 
             if (linePrefix === "-" || linePrefix === "*" || linePrefix === "1.") {
               e.preventDefault();
+              const node = sel.anchorNode;
+              const prefixStart = sel.anchorOffset - linePrefix.length;
               const delRange = document.createRange();
-              delRange.setStart(sel.anchorNode, sel.anchorOffset - linePrefix.length);
-              delRange.setEnd(sel.anchorNode, sel.anchorOffset);
+              delRange.setStart(node, prefixStart);
+              delRange.setEnd(node, sel.anchorOffset);
               delRange.deleteContents();
               sel.removeAllRanges();
               sel.addRange(delRange);
 
-              document.execCommand(linePrefix === "1." ? "insertOrderedList" : "insertUnorderedList");
+              // Skip any empty text nodes when checking for a preceding <br>
+              let prevSib = node.previousSibling;
+              while (prevSib && prevSib.nodeType === Node.TEXT_NODE && prevSib.textContent === "") {
+                const toRemove = prevSib;
+                prevSib = prevSib.previousSibling;
+                toRemove.remove();
+              }
+
+              const hasPrecedingBr = prefixStart === 0 && prevSib && prevSib.nodeName === "BR";
+              if (lastNl >= 0 && node.textContent.charAt(lastNl) === "\n") {
+                const nlRange = document.createRange();
+                nlRange.setStart(node, lastNl);
+                nlRange.setEnd(node, lastNl + 1);
+                nlRange.deleteContents();
+              } else if (hasPrecedingBr) {
+                prevSib.remove();
+              }
+
+              const list = document.createElement(linePrefix === "1." ? "ol" : "ul");
+              const li = document.createElement("li");
+              li.appendChild(document.createElement("br"));
+              list.appendChild(li);
+
+              // If the caret is inside an otherwise-empty block child (e.g. <div>-<br></div>),
+              // replace that block with the new list so execCommand can't merge preceding lines.
+              const blockEl = parentEl !== editor ? parentEl.closest("div, p") : null;
+              const blockIsEmptyLine =
+                blockEl &&
+                blockEl.parentElement === editor &&
+                blockEl.textContent.trim() === "" &&
+                !blockEl.querySelector("img, ul, ol");
+
+              if (blockIsEmptyLine) {
+                blockEl.replaceWith(list);
+              } else {
+                const insertRange = sel.getRangeAt(0);
+                insertRange.insertNode(list);
+                if (node.nodeType === Node.TEXT_NODE && node.textContent === "") {
+                  node.remove();
+                }
+              }
+
+              const caretRange = document.createRange();
+              caretRange.setStart(li, 0);
+              caretRange.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(caretRange);
               onChange();
             }
           }

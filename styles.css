@@ -1617,6 +1617,47 @@ code {
   flex-shrink: 0;
 }
 
+.jira-mini-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jira-epic-prio {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg-card);
+}
+
+.jira-epic-prio.prio-highest {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.jira-epic-prio.prio-high {
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.jira-epic-prio.prio-medium {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(94, 129, 244, 0.35);
+}
+
+.jira-epic-prio.prio-low {
+  color: var(--text-dim);
+}
+
 .jira-days-badge {
   font-size: 11px;
   font-weight: 650;
@@ -1841,6 +1882,10 @@ code {
 }
 
 /* Settings View */
+.todo-done-toggle {
+  margin-left: auto;
+}
+
 .settings-tabs {
   display: flex;
   align-items: center;
