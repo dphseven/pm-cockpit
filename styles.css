@@ -777,6 +777,10 @@ code {
   color: var(--green);
 }
 
+.save-feedback.is-saving {
+  color: var(--text-muted);
+}
+
 /* Placeholder Views */
 .placeholder-panel {
   border: 1px dashed var(--border-strong);
@@ -785,6 +789,298 @@ code {
   text-align: center;
   margin: auto;
   max-width: 460px;
+}
+
+/* To-Dos Table View */
+.todos-controls {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.todos-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.todos-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.todos-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.todos-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.todos-table tbody td {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+  vertical-align: top;
+}
+
+.todos-table tbody tr:hover {
+  background: var(--bg-card-hover);
+}
+
+.todos-table tbody tr.todo-row-done {
+  opacity: 0.6;
+}
+
+.col-status { width: 105px; }
+.col-priority { width: 118px; }
+.col-star { width: 42px; text-align: center; }
+.col-todo { width: auto; min-width: 280px; }
+.col-date { width: 142px; text-align: right !important; }
+.col-blocked { width: 136px; }
+.col-requestor { width: 160px; }
+.col-actions { width: 44px; text-align: center; }
+
+/* Star Toggle */
+.star-toggle {
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.12s, transform 0.12s;
+}
+
+.star-toggle:hover {
+  color: var(--amber);
+  transform: scale(1.1);
+}
+
+.star-toggle.is-starred {
+  color: var(--amber);
+}
+
+/* Target Date Input */
+.todo-date-input {
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  color-scheme: dark;
+}
+
+[data-theme="light"] .todo-date-input {
+  color-scheme: light;
+}
+
+.todo-date-input:hover,
+.todo-date-input:focus {
+  background: var(--bg-card);
+  border-color: var(--border);
+  outline: none;
+}
+
+.todo-date-input:focus {
+  border-color: var(--accent);
+}
+
+.col-date-cell {
+  text-align: right;
+}
+
+.todo-date-input.is-empty {
+  width: 28px;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.todo-date-input.is-empty::-webkit-datetime-edit {
+  display: none;
+}
+
+.todo-date-input.is-empty::-webkit-calendar-picker-indicator {
+  margin: 0 auto;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.todo-date-input.is-empty:hover::-webkit-calendar-picker-indicator {
+  opacity: 1;
+}
+
+/* Cycle Pills (Status & Priority) */
+.cycle-pill {
+  min-width: 70px;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.cycle-pill:hover {
+  border-color: var(--border-strong);
+}
+
+.status-cycle[data-status="todo"] {
+  color: var(--text);
+}
+
+.status-cycle[data-status="doing"] {
+  border-color: rgba(94, 129, 244, 0.45);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.status-cycle[data-status="done"] {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.priority-cycle[data-priority="P0"] {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.priority-cycle[data-priority="P1"] {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.priority-cycle[data-priority="P2"] {
+  border-color: rgba(94, 129, 244, 0.45);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.priority-cycle[data-priority="someday"] {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+
+.priority-cycle[data-priority="none"] {
+  color: var(--text-dim);
+}
+
+/* Rich Text To-Do Editor */
+.todo-editor-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.todo-editor {
+  min-height: 28px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  outline: none;
+}
+
+.todo-editor:focus {
+  background: var(--bg-card);
+  border-color: var(--accent);
+}
+
+.todo-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-dim);
+}
+
+.todo-editor a {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.todo-editor ul,
+.todo-editor ol {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.todo-editor li {
+  margin: 2px 0;
+}
+
+/* Blocked Toggle */
+.blocked-toggle {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.blocked-toggle.is-blocked {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+/* Requestor Input */
+.todo-requestor-input {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.todo-requestor-input:hover,
+.todo-requestor-input:focus {
+  background: var(--bg-card);
+  border-color: var(--border);
+  outline: none;
+}
+
+.todo-requestor-input:focus {
+  border-color: var(--accent);
 }
 
 /* Modals */
