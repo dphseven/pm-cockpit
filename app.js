@@ -30,10 +30,37 @@
 
   const SAMPLE_NOTES = [];
 
+  const SAMPLE_PI_EPICS = {
+    current: [
+      { key: "BILL-210", summary: "Usage-based metering & rating engine", priority: "Highest" },
+      { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", priority: "High" },
+      { key: "PLAT-840", summary: "Multi-region API gateway failover", priority: "High" },
+      { key: "CORE-152", summary: "SSO SAML metadata auto-rotation", priority: "High" },
+      { key: "BILL-224", summary: "Enterprise annual true-up invoicing", priority: "Medium" },
+      { key: "PLAT-855", summary: "Webhook delivery observability dashboard", priority: "Medium" },
+      { key: "GROW-231", summary: "Self-serve seat upgrade & proration", priority: "Medium" },
+      { key: "CORE-164", summary: "Audit log streaming to S3 / Splunk", priority: "Medium" },
+      { key: "PLAT-869", summary: "Rate-limiter v2 per-tenant quotas", priority: "Low" },
+      { key: "GROW-244", summary: "In-app trial expiration nudges", priority: "Low" },
+    ],
+    next: [
+      { key: "BILL-304", summary: "Automated enterprise dunning & retries", priority: "High" },
+      { key: "CORE-188", summary: "Customer-managed encryption keys (CMEK)", priority: "High" },
+      { key: "PLAT-910", summary: "GraphQL federation gateway rollout", priority: "Medium" },
+      { key: "GROW-270", summary: "Team templates & workspace cloning", priority: "Medium" },
+    ],
+    other: [
+      { key: "PLAT-712", summary: "Developer portal self-serve API keys", priority: "Medium" },
+      { key: "GROW-179", summary: "In-app onboarding checklist & telemetry", priority: "Low" },
+      { key: "CORE-121", summary: "Legacy v1 REST deprecation cleanup", priority: "Low" },
+    ],
+  };
+
   let state = loadState();
   let todosState = loadTodos();
   let notesState = loadNotes();
   let jiraState = loadJira();
+  let piCalendar = [];
   let ui = {
     activeView: "intent",
     horizonFilter: "all",
@@ -91,9 +118,7 @@
     noteRescheduleDate: document.getElementById("note-reschedule-date"),
     notesSaveFeedback: document.getElementById("notes-save-feedback"),
     noteRichEditor: document.getElementById("note-rich-editor"),
-    jiraStatusBtns: document.querySelectorAll("#jira-status-filters .seg-btn"),
     jiraSyncStatus: document.getElementById("jira-sync-status"),
-    jiraTbody: document.getElementById("jira-tbody"),
     jiraBaseUrl: document.getElementById("jira-base-url"),
     jiraApiVersion: document.getElementById("jira-api-version"),
     jiraDefaultProject: document.getElementById("jira-default-project"),
@@ -116,9 +141,6 @@
     fieldWaiting: document.getElementById("field-waiting"),
     fieldDocsList: document.getElementById("field-docs-list"),
     saveFeedback: document.getElementById("save-feedback"),
-    storageModeLabel: document.getElementById("storage-mode-label"),
-    storageHint: document.getElementById("storage-hint"),
-    fileImportInput: document.getElementById("file-import-input"),
     jsonModal: document.getElementById("json-modal"),
     rawJsonTextarea: document.getElementById("raw-json-textarea"),
     rawJsonError: document.getElementById("raw-json-error"),
@@ -137,6 +159,7 @@
     render();
     updateFolderBanner();
     tryAutoReconnectFolder();
+    loadPiCalendar();
     const savedView = localStorage.getItem(VIEW_KEY);
     if (savedView && ["intent", "todos", "notes", "jira", "settings"].includes(savedView)) {
       switchView(savedView);
@@ -217,6 +240,7 @@
         renderTodos();
       } else if (ui.activeView === "notes") {
         renderNotesList();
+        highlightNoteEditorMatches(true);
       } else if (ui.activeView === "jira") {
         renderJira();
       } else {
@@ -386,7 +410,6 @@
       if (e.target.id === "jira-create-modal") e.target.classList.add("hidden");
     });
     document.getElementById("jira-create-form")?.addEventListener("submit", submitJiraCreate);
-    document.getElementById("btn-jira-cmd-sync")?.addEventListener("click", syncJiraNow);
     document.getElementById("btn-jira-cmd-export")?.addEventListener("click", () => downloadJson("jira.json", jiraState));
     document.getElementById("btn-export-intents")?.addEventListener("click", exportJsonFile);
     document.getElementById("btn-export-todos")?.addEventListener("click", () => downloadJson("todos.json", todosState));
@@ -403,11 +426,6 @@
       window.open(base, "_blank", "noopener,noreferrer");
     });
     document.getElementById("btn-jira-cmd-mock")?.addEventListener("click", loadThrowawayJiraMock);
-    document.getElementById("jira-sprint-end")?.addEventListener("change", (e) => {
-      jiraState.sprintEndDate = e.target.value;
-      persistJira();
-      renderJira();
-    });
     document.getElementById("btn-jira-cmd-clear")?.addEventListener("click", () => {
       jiraState.issues = [];
       jiraState.lastSyncedAt = "";
@@ -441,8 +459,7 @@
       }
     });
 
-    // Theme & Command Palette
-    document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
+    // Theme, Settings & Folder Banner
     document.querySelectorAll(".settings-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchSettingsTab(btn.dataset.settingsTab));
     });
@@ -463,7 +480,6 @@
       ui.folderBannerDismissed = true;
       updateFolderBanner();
     });
-    document.getElementById("btn-cmd-palette")?.addEventListener("click", openCmdPalette);
 
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -497,6 +513,9 @@
     const labels = { intent: "Intent", todos: "To-Dos", notes: "Notes", jira: "Jira", settings: "Settings" };
     els.viewTitle.textContent = labels[viewName] || "Cockpit";
     const searchBox = els.searchInput?.closest(".search-box");
+    if (viewName !== "notes") {
+      unwrapNoteSearchHighlights();
+    }
 
     if (viewName === "todos") {
       searchBox?.classList.remove("hidden");
@@ -979,25 +998,6 @@
 
   function exportJsonFile() {
     downloadJson("intent.json", state);
-  }
-
-  function handleFileImport(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = normalizeImportedJson(JSON.parse(reader.result));
-        state = parsed;
-        ui.selectedId = state.intents[0] ? state.intents[0].id : null;
-        persistState();
-        render();
-      } catch (err) {
-        alert("Could not parse JSON file: " + err.message);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
   }
 
   // Accepts either { operatingFocus, intents: [...] } OR a plain array of intents [...]
@@ -2163,11 +2163,19 @@
           card.draggable = true;
           card.dataset.noteId = note.id;
 
-          const snippet = stripHtml(note.html || "").trim().slice(0, 90);
+          const plainBody = stripHtml(note.html || "").trim();
+          let snippet = plainBody.slice(0, 90);
+          if (q && plainBody) {
+            const mIdx = plainBody.toLowerCase().indexOf(q);
+            if (mIdx > 60) {
+              const start = Math.max(0, mIdx - 25);
+              snippet = (start > 0 ? "…" : "") + plainBody.slice(start, start + 90);
+            }
+          }
           card.innerHTML = `
             <div class="note-card-main">
-              <div class="note-card-title">${escapeHtml(note.title || "Untitled Meeting")}</div>
-              <div class="note-card-snippet">${escapeHtml(snippet || "No notes yet")}</div>
+              <div class="note-card-title">${highlightTextHtml(note.title || "Untitled Meeting", q)}</div>
+              <div class="note-card-snippet">${snippet ? highlightTextHtml(snippet, q) : "No notes yet"}</div>
             </div>
           `;
 
@@ -2253,6 +2261,79 @@
     els.noteRichEditor.innerHTML = sanitizeTodoHtml(note.html || "");
     els.notesSaveFeedback.classList.remove("is-saving");
     els.notesSaveFeedback.textContent = "";
+    highlightNoteEditorMatches(true);
+  }
+
+  function highlightTextHtml(text, query) {
+    if (!query) return escapeHtml(text);
+    const lower = text.toLowerCase();
+    const qLen = query.length;
+    let out = "";
+    let idx = 0;
+    let matchIdx;
+    while ((matchIdx = lower.indexOf(query, idx)) !== -1) {
+      out += escapeHtml(text.slice(idx, matchIdx));
+      out += `<mark class="search-highlight">${escapeHtml(text.slice(matchIdx, matchIdx + qLen))}</mark>`;
+      idx = matchIdx + qLen;
+    }
+    out += escapeHtml(text.slice(idx));
+    return out;
+  }
+
+  function unwrapNoteSearchHighlights() {
+    if (!els.noteRichEditor) return;
+    const marks = els.noteRichEditor.querySelectorAll("mark.search-highlight");
+    if (!marks.length) return;
+    marks.forEach((mark) => {
+      mark.replaceWith(document.createTextNode(mark.textContent || ""));
+    });
+    els.noteRichEditor.normalize();
+  }
+
+  function highlightNoteEditorMatches(scrollToFirst = false) {
+    if (!els.noteRichEditor) return;
+    unwrapNoteSearchHighlights();
+    if (ui.activeView !== "notes" || !ui.searchQuery) return;
+    if (els.notesEditorActive?.classList.contains("hidden")) return;
+
+    const q = ui.searchQuery;
+    const qLen = q.length;
+    const walker = document.createTreeWalker(els.noteRichEditor, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.textContent.toLowerCase().includes(q)) {
+        textNodes.push(node);
+      }
+    }
+
+    let firstMark = null;
+    textNodes.forEach((tNode) => {
+      const raw = tNode.textContent;
+      const lower = raw.toLowerCase();
+      const frag = document.createDocumentFragment();
+      let idx = 0;
+      let matchIdx;
+      while ((matchIdx = lower.indexOf(q, idx)) !== -1) {
+        if (matchIdx > idx) {
+          frag.appendChild(document.createTextNode(raw.slice(idx, matchIdx)));
+        }
+        const mark = document.createElement("mark");
+        mark.className = "search-highlight";
+        mark.textContent = raw.slice(matchIdx, matchIdx + qLen);
+        if (!firstMark) firstMark = mark;
+        frag.appendChild(mark);
+        idx = matchIdx + qLen;
+      }
+      if (idx < raw.length) {
+        frag.appendChild(document.createTextNode(raw.slice(idx)));
+      }
+      tNode.replaceWith(frag);
+    });
+
+    if (firstMark && scrollToFirst && document.activeElement !== els.noteRichEditor) {
+      firstMark.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   }
 
   function scheduleNoteSave(immediate = false) {
@@ -2811,6 +2892,40 @@
     renderJira();
   }
 
+  function renderJiraKeyEl(key) {
+    const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+    const safeKey = escapeHtml(key || "");
+    if (base && key) {
+      const href = `${escapeHtml(base)}/browse/${encodeURIComponent(key)}`;
+      return `<a class="jira-mini-key" href="${href}" target="_blank" rel="noopener noreferrer" title="Open ${safeKey} in Jira">${safeKey}</a>`;
+    }
+    return `<span class="jira-mini-key" title="Configure Jira Base URL in Settings to open">${safeKey}</span>`;
+  }
+
+  function renderEpicWidget(bodyId, countId, epics, query) {
+    const bodyEl = document.getElementById(bodyId);
+    const countEl = document.getElementById(countId);
+    const filtered = query
+      ? epics.filter((ep) => `${ep.key} ${ep.summary} ${ep.priority}`.toLowerCase().includes(query))
+      : epics;
+    if (countEl) countEl.textContent = filtered.length;
+    if (!bodyEl) return;
+    if (!filtered.length) {
+      bodyEl.innerHTML = `<p class="muted">No matching epics.</p>`;
+      return;
+    }
+    const prioClass = (p) => `prio-${String(p || "low").toLowerCase()}`;
+    bodyEl.innerHTML = `<ul class="jira-mini-list">` +
+      filtered.map((ep) =>
+        `<li>` +
+        `${renderJiraKeyEl(ep.key)}` +
+        `<span class="jira-mini-summary">${escapeHtml(ep.summary)}</span>` +
+        `<span class="jira-epic-prio ${prioClass(ep.priority)}">${escapeHtml(ep.priority)}</span>` +
+        `</li>`
+      ).join("") +
+      `</ul>`;
+  }
+
   function renderJira() {
     if (els.jiraSyncStatus) {
       if (jiraState.lastSyncedAt) {
@@ -2823,26 +2938,44 @@
 
     const issues = jiraState.issues;
     const stories = issues.filter((i) => !/epic/i.test(i.type));
-    const todoCount = stories.filter((i) => i.statusCategory === "todo").length;
-    const progCount = stories.filter((i) => i.statusCategory === "inprogress").length;
+    const isBizReview = (i) => /biz\s*review|business\s*review/i.test(i.status || "");
+    const todoCount = stories.filter((i) => i.statusCategory === "todo" && !isBizReview(i)).length;
+    const bizReviewCount = stories.filter((i) => isBizReview(i) && i.statusCategory !== "done").length;
+    const progCount = stories.filter((i) => i.statusCategory === "inprogress" && !isBizReview(i)).length;
     const doneCount = stories.filter((i) => i.statusCategory === "done").length;
 
     const pTodo = document.getElementById("pulse-todo");
     const pInProg = document.getElementById("pulse-inprog");
+    const pBizReview = document.getElementById("pulse-biz-review");
     const pDone = document.getElementById("pulse-done");
     if (pTodo) pTodo.textContent = todoCount;
     if (pInProg) pInProg.textContent = progCount;
+    if (pBizReview) pBizReview.textContent = bizReviewCount;
     if (pDone) pDone.textContent = doneCount;
 
-    const sprintEndInput = document.getElementById("jira-sprint-end");
-    if (sprintEndInput) {
-      sprintEndInput.value = jiraState.sprintEndDate || "";
+    const currentSprint = getCurrentSprint();
+    const sprintLabelEl = document.getElementById("jira-sprint-label");
+    if (sprintLabelEl) {
+      sprintLabelEl.textContent = currentSprint ? `· ${currentSprint.label}` : "";
     }
+    const curPiLabelEl = document.getElementById("jira-current-pi-label");
+    if (curPiLabelEl) {
+      curPiLabelEl.textContent = currentSprint ? `· PI ${currentSprint.pi}` : "";
+    }
+    const nextPiSprint = currentSprint
+      ? piCalendar.find((s) => s.startDate > currentSprint.endDate && s.pi !== currentSprint.pi)
+      : null;
+    const nextPiLabelEl = document.getElementById("jira-next-pi-label");
+    if (nextPiLabelEl) {
+      nextPiLabelEl.textContent = nextPiSprint ? `· PI ${nextPiSprint.pi}` : "";
+    }
+
+    const effectiveEndDate = currentSprint?.endDate || jiraState.sprintEndDate || "";
     const daysBadge = document.getElementById("jira-sprint-days");
     if (daysBadge) {
-      if (jiraState.sprintEndDate) {
+      if (effectiveEndDate) {
         const today = new Date(getLocalDateStr(0) + "T00:00:00");
-        const end = new Date(jiraState.sprintEndDate + "T00:00:00");
+        const end = new Date(effectiveEndDate + "T00:00:00");
         const diff = Math.round((end - today) / (1000 * 60 * 60 * 24));
         daysBadge.textContent = diff === 1 ? "1 day left" : `${diff} days left`;
       } else {
@@ -2850,7 +2983,44 @@
       }
     }
 
-    const blocked = issues.filter((i) => /block|flag|imped/i.test(i.status));
+    const timeMetaEl = document.getElementById("pulse-time-meta");
+    const timeFillEl = document.getElementById("pulse-time-fill");
+    if (timeMetaEl && timeFillEl) {
+      if (currentSprint) {
+        const todayDt = new Date(getLocalDateStr(0) + "T00:00:00");
+        const startDt = new Date(currentSprint.startDate + "T00:00:00");
+        const endDt = new Date(currentSprint.endDate + "T00:00:00");
+        const totalDays = Math.max(1, Math.round((endDt - startDt) / (1000 * 60 * 60 * 24)) + 1);
+        const elapsedDays = Math.min(totalDays, Math.max(1, Math.round((todayDt - startDt) / (1000 * 60 * 60 * 24)) + 1));
+        const timePct = Math.round((elapsedDays / totalDays) * 100);
+        const fmtShort = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        timeMetaEl.textContent = `Day ${elapsedDays} of ${totalDays} (${fmtShort(startDt)} → ${fmtShort(endDt)})`;
+        timeFillEl.style.width = `${timePct}%`;
+      } else {
+        timeMetaEl.textContent = "--";
+        timeFillEl.style.width = "0%";
+      }
+    }
+
+    const workMetaEl = document.getElementById("pulse-work-meta");
+    const workFillEl = document.getElementById("pulse-work-fill");
+    if (workMetaEl && workFillEl) {
+      const totalStories = stories.length;
+      const workPct = totalStories ? Math.round((doneCount / totalStories) * 100) : 0;
+      workMetaEl.textContent = `${doneCount} / ${totalStories} done (${workPct}%)`;
+      workFillEl.style.width = `${workPct}%`;
+    }
+
+    const jiraQuery = ui.activeView === "jira" ? ui.searchQuery : "";
+    renderEpicWidget("jira-widget-current-pi", "jira-current-pi-count", SAMPLE_PI_EPICS.current, jiraQuery);
+    renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", SAMPLE_PI_EPICS.next, jiraQuery);
+    renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", SAMPLE_PI_EPICS.other, jiraQuery);
+
+    const blocked = issues.filter((i) => {
+      if (!/block|flag|imped/i.test(i.status)) return false;
+      if (!jiraQuery) return true;
+      return `${i.key} ${i.summary} ${i.assignee}`.toLowerCase().includes(jiraQuery);
+    });
     const blockedCountEl = document.getElementById("jira-blocked-count");
     if (blockedCountEl) blockedCountEl.textContent = blocked.length;
 
@@ -2860,12 +3030,32 @@
         blockedEl.innerHTML = `<p class="muted">No blocked or flagged tickets.</p>`;
       } else {
         blockedEl.innerHTML = `<ul class="jira-mini-list">` +
-          blocked.slice(0, 4).map((i) =>
-            `<li><span class="jira-mini-key">${escapeHtml(i.key)}</span><span>${escapeHtml(i.summary)}</span></li>`
+          blocked.map((i) =>
+            `<li>${renderJiraKeyEl(i.key)}<span class="jira-mini-summary">${escapeHtml(i.summary)}</span></li>`
           ).join("") +
           `</ul>`;
       }
     }
+  }
+
+  // PI / Sprint Calendar
+  async function loadPiCalendar() {
+    try {
+      const res = await fetch("pi-calendar.json");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && Array.isArray(data.sprints)) {
+        piCalendar = data.sprints;
+        renderJira();
+      }
+    } catch {
+      // Ignore fetch errors (e.g. file:// origin); manual sprintEndDate still works
+    }
+  }
+
+  function getCurrentSprint(todayStr = getLocalDateStr(0)) {
+    if (!piCalendar.length) return null;
+    return piCalendar.find((s) => s.startDate <= todayStr && todayStr <= s.endDate) || null;
   }
 
   // Helpers

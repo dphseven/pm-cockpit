@@ -1,0 +1,217 @@
+{
+  "meta": {
+    "pisPerYear": 9,
+    "sprintsPerPi": {
+      "default": 3,
+      "pi9": 2
+    },
+    "sprintLengthDays": 14,
+    "weekBoundary": "Thursday to Wednesday",
+    "anchor": "PI 26.8 Sprint 2 ended 2026-11-25"
+  },
+  "sprints": [
+    {
+      "pi": "26.8",
+      "sprint": 3,
+      "label": "PI 26.8 · Sprint 3",
+      "startDate": "2026-11-26",
+      "endDate": "2026-12-09"
+    },
+    {
+      "pi": "26.9",
+      "sprint": 1,
+      "label": "PI 26.9 · Sprint 1",
+      "startDate": "2026-12-10",
+      "endDate": "2026-12-23"
+    },
+    {
+      "pi": "26.9",
+      "sprint": 2,
+      "label": "PI 26.9 · Sprint 2",
+      "startDate": "2026-12-24",
+      "endDate": "2027-01-06"
+    },
+    {
+      "pi": "27.1",
+      "sprint": 1,
+      "label": "PI 27.1 · Sprint 1",
+      "startDate": "2027-01-07",
+      "endDate": "2027-01-20"
+    },
+    {
+      "pi": "27.1",
+      "sprint": 2,
+      "label": "PI 27.1 · Sprint 2",
+      "startDate": "2027-01-21",
+      "endDate": "2027-02-03"
+    },
+    {
+      "pi": "27.1",
+      "sprint": 3,
+      "label": "PI 27.1 · Sprint 3",
+      "startDate": "2027-02-04",
+      "endDate": "2027-02-17"
+    },
+    {
+      "pi": "27.2",
+      "sprint": 1,
+      "label": "PI 27.2 · Sprint 1",
+      "startDate": "2027-02-18",
+      "endDate": "2027-03-03"
+    },
+    {
+      "pi": "27.2",
+      "sprint": 2,
+      "label": "PI 27.2 · Sprint 2",
+      "startDate": "2027-03-04",
+      "endDate": "2027-03-17"
+    },
+    {
+      "pi": "27.2",
+      "sprint": 3,
+      "label": "PI 27.2 · Sprint 3",
+      "startDate": "2027-03-18",
+      "endDate": "2027-03-31"
+    },
+    {
+      "pi": "27.3",
+      "sprint": 1,
+      "label": "PI 27.3 · Sprint 1",
+      "startDate": "2027-04-01",
+      "endDate": "2027-04-14"
+    },
+    {
+      "pi": "27.3",
+      "sprint": 2,
+      "label": "PI 27.3 · Sprint 2",
+      "startDate": "2027-04-15",
+      "endDate": "2027-04-28"
+    },
+    {
+      "pi": "27.3",
+      "sprint": 3,
+      "label": "PI 27.3 · Sprint 3",
+      "startDate": "2027-04-29",
+      "endDate": "2027-05-12"
+    },
+    {
+      "pi": "27.4",
+      "sprint": 1,
+      "label": "PI 27.4 · Sprint 1",
+      "startDate": "2027-05-13",
+      "endDate": "2027-05-26"
+    },
+    {
+      "pi": "27.4",
+      "sprint": 2,
+      "label": "PI 27.4 · Sprint 2",
+      "startDate": "2027-05-27",
+      "endDate": "2027-06-09"
+    },
+    {
+      "pi": "27.4",
+      "sprint": 3,
+      "label": "PI 27.4 · Sprint 3",
+      "startDate": "2027-06-10",
+      "endDate": "2027-06-23"
+    },
+    {
+      "pi": "27.5",
+      "sprint": 1,
+      "label": "PI 27.5 · Sprint 1",
+      "startDate": "2027-06-24",
+      "endDate": "2027-07-07"
+    },
+    {
+      "pi": "27.5",
+      "sprint": 2,
+      "label": "PI 27.5 · Sprint 2",
+      "startDate": "2027-07-08",
+      "endDate": "2027-07-21"
+    },
+    {
+      "pi": "27.5",
+      "sprint": 3,
+      "label": "PI 27.5 · Sprint 3",
+      "startDate": "2027-07-22",
+      "endDate": "2027-08-04"
+    },
+    {
+      "pi": "27.6",
+      "sprint": 1,
+      "label": "PI 27.6 · Sprint 1",
+      "startDate": "2027-08-05",
+      "endDate": "2027-08-18"
+    },
+    {
+      "pi": "27.6",
+      "sprint": 2,
+      "label": "PI 27.6 · Sprint 2",
+      "startDate": "2027-08-19",
+      "endDate": "2027-09-01"
+    },
+    {
+      "pi": "27.6",
+      "sprint": 3,
+      "label": "PI 27.6 · Sprint 3",
+      "startDate": "2027-09-02",
+      "endDate": "2027-09-15"
+    },
+    {
+      "pi": "27.7",
+      "sprint": 1,
+      "label": "PI 27.7 · Sprint 1",
+      "startDate": "2027-09-16",
+      "endDate": "2027-09-29"
+    },
+    {
+      "pi": "27.7",
+      "sprint": 2,
+      "label": "PI 27.7 · Sprint 2",
+      "startDate": "2027-09-30",
+      "endDate": "2027-10-13"
+    },
+    {
+      "pi": "27.7",
+      "sprint": 3,
+      "label": "PI 27.7 · Sprint 3",
+      "startDate": "2027-10-14",
+      "endDate": "2027-10-27"
+    },
+    {
+      "pi": "27.8",
+      "sprint": 1,
+      "label": "PI 27.8 · Sprint 1",
+      "startDate": "2027-10-28",
+      "endDate": "2027-11-10"
+    },
+    {
+      "pi": "27.8",
+      "sprint": 2,
+      "label": "PI 27.8 · Sprint 2",
+      "startDate": "2027-11-11",
+      "endDate": "2027-11-24"
+    },
+    {
+      "pi": "27.8",
+      "sprint": 3,
+      "label": "PI 27.8 · Sprint 3",
+      "startDate": "2027-11-25",
+      "endDate": "2027-12-08"
+    },
+    {
+      "pi": "27.9",
+      "sprint": 1,
+      "label": "PI 27.9 · Sprint 1",
+      "startDate": "2027-12-09",
+      "endDate": "2027-12-22"
+    },
+    {
+      "pi": "27.9",
+      "sprint": 2,
+      "label": "PI 27.9 · Sprint 2",
+      "startDate": "2027-12-23",
+      "endDate": "2028-01-05"
+    }
+  ]
+}
