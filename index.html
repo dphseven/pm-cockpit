@@ -56,20 +56,16 @@
       </nav>
 
       <div class="sidebar-footer">
+        <hr class="nav-divider" />
         <button class="nav-item" data-view="settings">
           <span class="nav-icon">⚙</span>
           <span class="nav-label">Settings</span>
         </button>
 
-        <button class="btn btn-secondary btn-connect-folder" id="btn-connect-folder" title="Sync directly with a local data folder">
-          Connect Data Folder
+        <button type="button" class="folder-status-pill" id="btn-connect-folder" title="Sync directly with a local data folder">
+          <span class="folder-status-dot" aria-hidden="true"></span>
+          <span class="folder-status-text" id="sidebar-folder-status">Local only · Connect folder</span>
         </button>
-
-        <div class="footer-controls">
-          <button class="btn btn-xs btn-ghost" id="btn-cmd-palette" title="Command Palette (Ctrl+K)">
-            ⌘K
-          </button>
-        </div>
       </div>
     </aside>
 
@@ -94,6 +90,18 @@
           <button class="btn btn-primary" id="btn-new-intent">+ New Intent</button>
         </div>
       </header>
+
+      <!-- Folder Reconnect Warning Banner (shown only if user previously connected a folder) -->
+      <div class="folder-reconnect-banner hidden" id="folder-reconnect-banner" role="alert">
+        <div class="folder-reconnect-msg">
+          <span class="folder-status-dot" aria-hidden="true"></span>
+          <span id="folder-reconnect-text">Data folder disconnected. Reconnect before editing to avoid overwriting local changes.</span>
+        </div>
+        <div class="folder-reconnect-actions">
+          <button type="button" class="btn btn-xs btn-primary" id="btn-banner-reconnect">Reconnect Folder</button>
+          <button type="button" class="btn btn-xs btn-ghost" id="btn-banner-dismiss">Edit Offline</button>
+        </div>
+      </div>
 
       <!-- INTENT VIEW -->
       <section class="view-section active" id="view-intent">
@@ -444,9 +452,14 @@
                   <div class="settings-row-label">Local Data Folder</div>
                   <div class="settings-row-hint" id="settings-folder-status">Not connected (using browser localStorage)</div>
                 </div>
-                <button type="button" class="btn btn-sm btn-secondary" id="btn-settings-connect-folder">
-                  Connect Data Folder
-                </button>
+                <div class="settings-inline-btns">
+                  <button type="button" class="btn btn-sm btn-ghost hidden" id="btn-settings-forget-folder">
+                    Use Local-Only
+                  </button>
+                  <button type="button" class="btn btn-sm btn-secondary" id="btn-settings-connect-folder">
+                    Connect Data Folder
+                  </button>
+                </div>
               </div>
               <div class="settings-row">
                 <div class="settings-row-info">

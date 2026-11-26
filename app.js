@@ -7,6 +7,10 @@
   const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
   const THEME_KEY = "pm_cockpit_theme";
   const VIEW_KEY = "pm_cockpit_active_view";
+  const FOLDER_EXPECTED_KEY = "pm_cockpit_folder_expected";
+  const IDB_NAME = "pm_cockpit_db";
+  const IDB_STORE = "handles";
+  const IDB_FOLDER_KEY = "data_dir";
 
   const SAMPLE_DATA = {
     operatingFocus: "",
@@ -49,6 +53,7 @@
     saveTimer: null,
     saveFeedbackTimer: null,
     dirHandle: null,
+    folderBannerDismissed: false,
   };
 
   // DOM Elements
@@ -127,6 +132,8 @@
     renderQuarterFilters();
     bindEvents();
     render();
+    updateFolderBanner();
+    tryAutoReconnectFolder();
     const savedView = localStorage.getItem(VIEW_KEY);
     if (savedView && ["intent", "todos", "notes", "jira", "settings"].includes(savedView)) {
       switchView(savedView);
@@ -410,7 +417,14 @@
     });
     document.getElementById("btn-apply-raw-json").addEventListener("click", applyRawJson);
 
-    document.getElementById("btn-connect-folder").addEventListener("click", connectLocalFolder);
+    document.getElementById("btn-connect-folder").addEventListener("click", () => {
+      if (ui.dirHandle) {
+        switchView("settings");
+        switchSettingsTab("data");
+      } else {
+        reconnectOrPickFolder();
+      }
+    });
 
     // Theme & Command Palette
     document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
@@ -427,10 +441,14 @@
         }
       });
     });
-    document.getElementById("btn-settings-connect-folder")?.addEventListener("click", () => {
-      document.getElementById("btn-connect-folder")?.click();
+    document.getElementById("btn-settings-connect-folder")?.addEventListener("click", connectLocalFolder);
+    document.getElementById("btn-settings-forget-folder")?.addEventListener("click", forgetSavedFolder);
+    document.getElementById("btn-banner-reconnect")?.addEventListener("click", reconnectOrPickFolder);
+    document.getElementById("btn-banner-dismiss")?.addEventListener("click", () => {
+      ui.folderBannerDismissed = true;
+      updateFolderBanner();
     });
-    document.getElementById("btn-cmd-palette").addEventListener("click", openCmdPalette);
+    document.getElementById("btn-cmd-palette")?.addEventListener("click", openCmdPalette);
 
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -1021,6 +1039,169 @@
     }
   }
 
+  function openHandleDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+          req.result.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveFolderHandle(handle) {
+    try {
+      const db = await openHandleDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(handle, IDB_FOLDER_KEY);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Ignore IndexedDB storage failures
+    }
+  }
+
+  async function loadSavedFolderHandle() {
+    try {
+      const db = await openHandleDb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(IDB_FOLDER_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function clearSavedFolderHandle() {
+    try {
+      const db = await openHandleDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).delete(IDB_FOLDER_KEY);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Ignore IndexedDB cleanup failures
+    }
+  }
+
+  async function tryAutoReconnectFolder() {
+    if (!window.showDirectoryPicker) return;
+    const saved = await loadSavedFolderHandle();
+    if (!saved || typeof saved.queryPermission !== "function") return;
+    try {
+      const perm = await saved.queryPermission({ mode: "readwrite" });
+      if (perm === "granted") {
+        await applyFolderHandle(saved);
+      }
+    } catch {
+      // Handle became invalid; user can reconnect manually
+    }
+  }
+
+  async function reconnectOrPickFolder() {
+    const saved = await loadSavedFolderHandle();
+    if (saved && typeof saved.requestPermission === "function") {
+      try {
+        const perm = await saved.requestPermission({ mode: "readwrite" });
+        if (perm !== "granted") return;
+        await applyFolderHandle(saved);
+        return;
+      } catch {
+        // Saved handle is stale (e.g. folder moved/deleted) — fall back to picker
+        await clearSavedFolderHandle();
+      }
+    }
+    await connectLocalFolder();
+  }
+
+  async function applyFolderHandle(handle) {
+    ui.dirHandle = handle;
+    ui.folderBannerDismissed = false;
+    localStorage.setItem(FOLDER_EXPECTED_KEY, handle.name);
+    const btn = document.getElementById("btn-connect-folder");
+    const statusText = document.getElementById("sidebar-folder-status");
+    if (btn) btn.classList.add("connected");
+    if (statusText) statusText.textContent = `Synced: ${handle.name}`;
+    updateFolderBanner();
+    renderSettings();
+
+    try {
+      const fileHandle = await handle.getFileHandle("intent.json");
+      const file = await fileHandle.getFile();
+      const text = await file.text();
+      if (text.trim()) {
+        state = normalizeImportedJson(JSON.parse(text));
+        ui.selectedId = state.intents[0] ? state.intents[0].id : null;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state, null, 2));
+        render();
+      }
+    } catch {
+      // intent.json doesn't exist yet in that folder — write current state
+      await persistState();
+    }
+
+    try {
+      const todoHandle = await handle.getFileHandle("todos.json");
+      const todoFile = await todoHandle.getFile();
+      const todoText = await todoFile.text();
+      if (todoText.trim()) {
+        const parsed = JSON.parse(todoText);
+        if (parsed && Array.isArray(parsed.todos)) {
+          todosState = { todos: parsed.todos };
+          localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todosState, null, 2));
+          render();
+        }
+      }
+    } catch {
+      await persistTodos();
+    }
+
+    try {
+      const noteHandle = await handle.getFileHandle("notes.json");
+      const noteFile = await noteHandle.getFile();
+      const noteText = await noteFile.text();
+      if (noteText.trim()) {
+        const parsed = JSON.parse(noteText);
+        if (parsed && Array.isArray(parsed.notes)) {
+          notesState = { notes: parsed.notes };
+          localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesState, null, 2));
+          render();
+        }
+      }
+    } catch {
+      await persistNotes();
+    }
+
+    try {
+      const jiraHandle = await handle.getFileHandle("jira.json");
+      const jiraFile = await jiraHandle.getFile();
+      const jiraText = await jiraFile.text();
+      if (jiraText.trim()) {
+        jiraState.issues = normalizeJiraPayload(JSON.parse(jiraText));
+        jiraState.lastSyncedAt = new Date().toISOString();
+        jiraState.syncSource = "jira.json (Folder)";
+        persistJira();
+        renderJira();
+      }
+    } catch {
+      // jira.json is optional
+    }
+  }
+
   async function connectLocalFolder() {
     if (!window.showDirectoryPicker) {
       alert(
@@ -1031,73 +1212,8 @@
     }
     try {
       const handle = await window.showDirectoryPicker({ mode: "readwrite" });
-      ui.dirHandle = handle;
-      const btn = document.getElementById("btn-connect-folder");
-      if (btn) {
-        btn.textContent = `Folder: ${handle.name} ✓`;
-      }
-
-      try {
-        const fileHandle = await handle.getFileHandle("intent.json");
-        const file = await fileHandle.getFile();
-        const text = await file.text();
-        if (text.trim()) {
-          state = normalizeImportedJson(JSON.parse(text));
-          ui.selectedId = state.intents[0] ? state.intents[0].id : null;
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state, null, 2));
-          render();
-        }
-      } catch {
-        // intent.json doesn't exist yet in that folder — write current state
-        await persistState();
-      }
-
-      try {
-        const todoHandle = await handle.getFileHandle("todos.json");
-        const todoFile = await todoHandle.getFile();
-        const todoText = await todoFile.text();
-        if (todoText.trim()) {
-          const parsed = JSON.parse(todoText);
-          if (parsed && Array.isArray(parsed.todos)) {
-            todosState = { todos: parsed.todos };
-            localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todosState, null, 2));
-            render();
-          }
-        }
-      } catch {
-        await persistTodos();
-      }
-
-      try {
-        const noteHandle = await handle.getFileHandle("notes.json");
-        const noteFile = await noteHandle.getFile();
-        const noteText = await noteFile.text();
-        if (noteText.trim()) {
-          const parsed = JSON.parse(noteText);
-          if (parsed && Array.isArray(parsed.notes)) {
-            notesState = { notes: parsed.notes };
-            localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesState, null, 2));
-            render();
-          }
-        }
-      } catch {
-        await persistNotes();
-      }
-
-      try {
-        const jiraHandle = await handle.getFileHandle("jira.json");
-        const jiraFile = await jiraHandle.getFile();
-        const jiraText = await jiraFile.text();
-        if (jiraText.trim()) {
-          jiraState.issues = normalizeJiraPayload(JSON.parse(jiraText));
-          jiraState.lastSyncedAt = new Date().toISOString();
-          jiraState.syncSource = "jira.json (Folder)";
-          persistJira();
-          renderJira();
-        }
-      } catch {
-        // jira.json is optional
-      }
+      await saveFolderHandle(handle);
+      await applyFolderHandle(handle);
     } catch (err) {
       if (err.name !== "AbortError") {
         alert("Folder sync error: " + err.message);
@@ -1218,10 +1334,19 @@
       btn.classList.toggle("active", btn.dataset.themeChoice === currentTheme);
     });
     const folderStatus = document.getElementById("settings-folder-status");
+    const expectedFolder = localStorage.getItem(FOLDER_EXPECTED_KEY);
     if (folderStatus) {
-      folderStatus.textContent = ui.dirHandle
-        ? `Connected: ${ui.dirHandle.name}`
-        : "Not connected (using browser localStorage)";
+      if (ui.dirHandle) {
+        folderStatus.textContent = `Connected: ${ui.dirHandle.name}`;
+      } else if (expectedFolder) {
+        folderStatus.textContent = `Disconnected (last: ${expectedFolder})`;
+      } else {
+        folderStatus.textContent = "Not connected (using browser localStorage)";
+      }
+    }
+    const forgetBtn = document.getElementById("btn-settings-forget-folder");
+    if (forgetBtn) {
+      forgetBtn.classList.toggle("hidden", !expectedFolder);
     }
     const cfg = jiraState.config || {};
     if (els.jiraBaseUrl) els.jiraBaseUrl.value = cfg.baseUrl || "";
@@ -2307,6 +2432,31 @@
     document.querySelectorAll(".settings-panel").forEach((panel) => {
       panel.classList.toggle("active", panel.id === `settings-panel-${target}`);
     });
+  }
+
+  function updateFolderBanner() {
+    const banner = document.getElementById("folder-reconnect-banner");
+    const textEl = document.getElementById("folder-reconnect-text");
+    if (!banner) return;
+    const expected = localStorage.getItem(FOLDER_EXPECTED_KEY);
+    const shouldShow = Boolean(expected && !ui.dirHandle && !ui.folderBannerDismissed);
+    banner.classList.toggle("hidden", !shouldShow);
+    if (shouldShow && textEl) {
+      textEl.textContent = `Data folder "${expected}" is disconnected. Reconnect before editing to avoid overwriting local changes.`;
+    }
+  }
+
+  function forgetSavedFolder() {
+    localStorage.removeItem(FOLDER_EXPECTED_KEY);
+    clearSavedFolderHandle();
+    ui.dirHandle = null;
+    ui.folderBannerDismissed = false;
+    const btn = document.getElementById("btn-connect-folder");
+    const statusText = document.getElementById("sidebar-folder-status");
+    if (btn) btn.classList.remove("connected");
+    if (statusText) statusText.textContent = "Local only · Connect folder";
+    updateFolderBanner();
+    renderSettings();
   }
 
   function openJiraSettings() {
