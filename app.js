@@ -2,7 +2,9 @@
 
 (function () {
   const STORAGE_KEY = "pm_cockpit_intent_v1";
+  const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
   const THEME_KEY = "pm_cockpit_theme";
+  const VIEW_KEY = "pm_cockpit_active_view";
 
   const SAMPLE_DATA = {
     operatingFocus: "Ship Q4 Self-Serve Billing v2 & unblock platform security sign-off",
@@ -69,14 +71,55 @@
     ],
   };
 
+  const SAMPLE_TODOS = [
+    {
+      id: "todo-1",
+      status: "doing",
+      priority: "P0",
+      starred: true,
+      html: "Follow up with <b>@security-arch</b> on <a href=\"https://docs.google.com\" target=\"_blank\" rel=\"noopener noreferrer\">token retention RFC</a>",
+      targetDate: "2026-11-28",
+      blocked: true,
+      requestor: "VP Product",
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: "todo-2",
+      status: "todo",
+      priority: "P1",
+      starred: false,
+      html: "Review <i>p99 latency</i> numbers before Friday's product review",
+      targetDate: "2026-12-01",
+      blocked: false,
+      requestor: "Platform SRE",
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: "todo-3",
+      status: "todo",
+      priority: "none",
+      starred: false,
+      html: "Draft Q1 headcount trade-off notes for 1:1",
+      targetDate: "",
+      blocked: false,
+      requestor: "",
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+
   let state = loadState();
+  let todosState = loadTodos();
   let ui = {
     activeView: "intent",
     horizonFilter: "all",
     statusFilter: "all",
+    todoStatusFilter: "all",
+    todoPriorityFilter: "all",
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
     draftDocs: [],
+    saveTimer: null,
+    saveFeedbackTimer: null,
     dirHandle: null,
   };
 
@@ -87,11 +130,16 @@
     viewSections: document.querySelectorAll(".view-section"),
     viewTitle: document.getElementById("view-title"),
     navIntentCount: document.getElementById("nav-intent-count"),
+    navTodosCount: document.getElementById("nav-todos-count"),
+    btnNewPrimary: document.getElementById("btn-new-intent"),
     focusInput: document.getElementById("operating-focus-input"),
     searchInput: document.getElementById("intent-search"),
     horizonBtns: document.querySelectorAll("#horizon-filters .seg-btn"),
     statusBtns: document.querySelectorAll("#status-filters .pill"),
     intentList: document.getElementById("intent-list"),
+    todoStatusBtns: document.querySelectorAll("#todo-status-filters .seg-btn"),
+    todoPriorityBtns: document.querySelectorAll("#todo-priority-filters .pill[data-todo-priority]"),
+    todosTbody: document.getElementById("todos-tbody"),
     inspectorEmpty: document.getElementById("inspector-empty"),
     inspectorForm: document.getElementById("inspector-form"),
     inspectorModeLabel: document.getElementById("inspector-mode-label"),
@@ -105,7 +153,6 @@
     fieldWhy: document.getElementById("field-why"),
     fieldWaiting: document.getElementById("field-waiting"),
     fieldDocsList: document.getElementById("field-docs-list"),
-    btnSaveIntent: document.getElementById("btn-save-intent"),
     saveFeedback: document.getElementById("save-feedback"),
     storageModeLabel: document.getElementById("storage-mode-label"),
     storageHint: document.getElementById("storage-hint"),
@@ -126,7 +173,10 @@
     renderQuarterFilters();
     bindEvents();
     render();
-    document.documentElement.classList.add("is-ready");
+    const savedView = localStorage.getItem(VIEW_KEY);
+    if (savedView && ["intent", "todos", "notes"].includes(savedView)) {
+      switchView(savedView);
+    }
   }
 
   function getRollingQuarters() {
@@ -199,7 +249,27 @@
     // Filters & Search
     els.searchInput.addEventListener("input", () => {
       ui.searchQuery = els.searchInput.value.trim().toLowerCase();
-      renderIntentList();
+      if (ui.activeView === "todos") {
+        renderTodos();
+      } else {
+        renderIntentList();
+      }
+    });
+
+    els.todoStatusBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.todoStatusFilter = btn.dataset.todoStatus;
+        els.todoStatusBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        renderTodos();
+      });
+    });
+
+    els.todoPriorityBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.todoPriorityFilter = btn.dataset.todoPriority;
+        els.todoPriorityBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        renderTodos();
+      });
     });
 
     els.horizonBtns.forEach((btn) => {
@@ -219,7 +289,13 @@
     });
 
     // Inspector & CRUD
-    document.getElementById("btn-new-intent").addEventListener("click", startNewIntent);
+    els.btnNewPrimary.addEventListener("click", () => {
+      if (ui.activeView === "todos") {
+        addTodo();
+      } else {
+        startNewIntent();
+      }
+    });
     document.getElementById("btn-add-doc").addEventListener("click", addDraftDoc);
     document.getElementById("btn-close-inspector").addEventListener("click", () => {
       ui.selectedId = null;
@@ -233,12 +309,19 @@
       render();
     });
 
-    els.inspectorForm.addEventListener("input", updateSaveButtonState);
-    els.inspectorForm.addEventListener("change", updateSaveButtonState);
+    els.inspectorForm.addEventListener("input", () => scheduleIntentSave(false));
+    els.inspectorForm.addEventListener("change", (e) => {
+      if (e.target && e.target.tagName === "SELECT") {
+        scheduleIntentSave(true);
+      } else {
+        scheduleIntentSave(false);
+      }
+    });
     els.inspectorForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      saveInspectorForm();
+      scheduleIntentSave(true);
     });
+    window.addEventListener("beforeunload", flushPendingIntentSave);
 
     // JSON Modal & Folder Sync
     document.getElementById("btn-close-json-modal").addEventListener("click", () => els.jsonModal.classList.add("hidden"));
@@ -273,18 +356,39 @@
   }
 
   function switchView(viewName) {
+    flushPendingIntentSave();
     ui.activeView = viewName;
+    localStorage.setItem(VIEW_KEY, viewName);
     els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
     els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${viewName}`));
     const labels = { intent: "Intent", todos: "To-Dos", notes: "Notes" };
     els.viewTitle.textContent = labels[viewName] || "Cockpit";
+
+    if (viewName === "todos") {
+      els.btnNewPrimary.textContent = "+ New To-Do";
+      els.btnNewPrimary.classList.remove("hidden");
+      els.searchInput.placeholder = "Filter to-dos, requestor, priority...";
+      renderTodos();
+    } else if (viewName === "intent") {
+      els.btnNewPrimary.textContent = "+ New Intent";
+      els.btnNewPrimary.classList.remove("hidden");
+      els.searchInput.placeholder = "Filter intents, docs, next actions...";
+      renderIntentList();
+    } else {
+      els.btnNewPrimary.classList.add("hidden");
+      els.searchInput.placeholder = "Filter...";
+    }
   }
 
   function render() {
     els.focusInput.value = state.operatingFocus || "";
     els.navIntentCount.textContent = state.intents.filter((i) => i.status !== "done").length;
+    if (els.navTodosCount) {
+      els.navTodosCount.textContent = todosState.todos.filter((t) => t.status !== "done").length;
+    }
     renderIntentList();
     renderInspector();
+    renderTodos();
   }
 
   function getFilteredIntents() {
@@ -404,6 +508,7 @@
       `;
 
       card.addEventListener("click", () => {
+        flushPendingIntentSave();
         ui.selectedId = item.id;
         renderIntentList();
         renderInspector();
@@ -440,7 +545,7 @@
       editing: false,
     }));
     renderInspectorDocs();
-    updateSaveButtonState();
+    els.saveFeedback.classList.remove("is-saving");
     els.saveFeedback.textContent = "";
   }
 
@@ -472,9 +577,34 @@
     return JSON.stringify(currentDocs) !== JSON.stringify(savedDocs);
   }
 
-  function updateSaveButtonState() {
-    if (!els.btnSaveIntent) return;
-    els.btnSaveIntent.disabled = !isInspectorDirty();
+  function scheduleIntentSave(immediate = false) {
+    if (ui.saveTimer) {
+      clearTimeout(ui.saveTimer);
+      ui.saveTimer = null;
+    }
+    if (immediate) {
+      saveInspectorForm();
+      return;
+    }
+    if (!isInspectorDirty()) return;
+    if (ui.saveFeedbackTimer) {
+      clearTimeout(ui.saveFeedbackTimer);
+      ui.saveFeedbackTimer = null;
+    }
+    els.saveFeedback.classList.add("is-saving");
+    els.saveFeedback.textContent = "Saving...";
+    ui.saveTimer = setTimeout(() => {
+      ui.saveTimer = null;
+      saveInspectorForm();
+    }, 600);
+  }
+
+  function flushPendingIntentSave() {
+    if (ui.saveTimer) {
+      clearTimeout(ui.saveTimer);
+      ui.saveTimer = null;
+      saveInspectorForm();
+    }
   }
 
   function renderInspectorDocs(focusIndex = -1) {
@@ -525,7 +655,7 @@
         removeBtn.addEventListener("click", () => {
           ui.draftDocs.splice(index, 1);
           renderInspectorDocs();
-          updateSaveButtonState();
+          scheduleIntentSave(true);
         });
 
         row.appendChild(editBtn);
@@ -566,7 +696,7 @@
           doc.editing = false;
         }
         renderInspectorDocs();
-        updateSaveButtonState();
+        scheduleIntentSave(true);
       });
 
       const removeBtn = document.createElement("button");
@@ -577,7 +707,7 @@
       removeBtn.addEventListener("click", () => {
         ui.draftDocs.splice(index, 1);
         renderInspectorDocs();
-        updateSaveButtonState();
+        scheduleIntentSave(true);
       });
 
       inputs.appendChild(nameInput);
@@ -608,6 +738,7 @@
   }
 
   function startNewIntent() {
+    flushPendingIntentSave();
     const defaultSpan = ui.horizonFilter === "all" ? "" : ui.horizonFilter.toUpperCase();
     const newItem = {
       id: "int-" + Date.now().toString(36),
@@ -656,9 +787,12 @@
     item.updatedAt = new Date().toISOString();
 
     persistState();
-    render();
+    els.navIntentCount.textContent = state.intents.filter((i) => i.status !== "done").length;
+    renderIntentList();
+    els.saveFeedback.classList.remove("is-saving");
     els.saveFeedback.textContent = "Saved ✓";
-    setTimeout(() => {
+    if (ui.saveFeedbackTimer) clearTimeout(ui.saveFeedbackTimer);
+    ui.saveFeedbackTimer = setTimeout(() => {
       els.saveFeedback.textContent = "";
     }, 1800);
   }
@@ -784,6 +918,22 @@
         // intent.json doesn't exist yet in that folder — write current state
         await persistState();
       }
+
+      try {
+        const todoHandle = await handle.getFileHandle("todos.json");
+        const todoFile = await todoHandle.getFile();
+        const todoText = await todoFile.text();
+        if (todoText.trim()) {
+          const parsed = JSON.parse(todoText);
+          if (parsed && Array.isArray(parsed.todos)) {
+            todosState = { todos: parsed.todos };
+            localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todosState, null, 2));
+            render();
+          }
+        }
+      } catch {
+        await persistTodos();
+      }
     } catch (err) {
       if (err.name !== "AbortError") {
         alert("Folder sync error: " + err.message);
@@ -844,6 +994,367 @@
     const next = current === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     localStorage.setItem(THEME_KEY, next);
+  }
+
+  // =========================================================================
+  // TO-DOS PLANE (todos.json)
+  // =========================================================================
+
+  function loadTodos() {
+    try {
+      const raw = localStorage.getItem(TODOS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.todos)) {
+          return { todos: parsed.todos };
+        }
+      }
+    } catch (err) {
+      console.warn("Could not parse todos localStorage, using sample data.", err);
+    }
+    return structuredClone({ todos: SAMPLE_TODOS });
+  }
+
+  async function persistTodos() {
+    localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todosState, null, 2));
+    if (els.navTodosCount) {
+      els.navTodosCount.textContent = todosState.todos.filter((t) => t.status !== "done").length;
+    }
+    if (ui.dirHandle) {
+      try {
+        const fileHandle = await ui.dirHandle.getFileHandle("todos.json", { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(JSON.stringify(todosState, null, 2));
+        await writable.close();
+      } catch (err) {
+        console.warn("Folder sync write failed for todos.json:", err);
+      }
+    }
+  }
+
+  function getFilteredTodos() {
+    return todosState.todos.filter((t) => {
+      if (ui.todoStatusFilter !== "all" && t.status !== ui.todoStatusFilter) return false;
+      if (ui.todoPriorityFilter !== "all" && (t.priority || "none") !== ui.todoPriorityFilter) return false;
+      if (ui.searchQuery) {
+        const plain = stripHtml(t.html || "");
+        const hay = [plain, t.requestor, t.priority, t.status].join(" ").toLowerCase();
+        if (!hay.includes(ui.searchQuery)) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      const sDiff = (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
+      if (sDiff !== 0) return sDiff;
+      const rank = { P0: 4, P1: 3, P2: 2, someday: 1, none: 0 };
+      return (rank[b.priority || "none"] ?? 0) - (rank[a.priority || "none"] ?? 0);
+    });
+  }
+
+  function addTodo() {
+    const newTodo = {
+      id: "todo-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      status: "todo",
+      priority: "none",
+      starred: false,
+      html: "",
+      targetDate: "",
+      blocked: false,
+      requestor: "",
+      updatedAt: new Date().toISOString(),
+    };
+    todosState.todos.unshift(newTodo);
+    persistTodos();
+    renderTodos(newTodo.id);
+  }
+
+  function renderTodos(focusTodoId = null) {
+    if (!els.todosTbody) return;
+    const items = getFilteredTodos();
+
+    if (!items.length) {
+      els.todosTbody.innerHTML = `
+        <tr>
+          <td colspan="8" style="text-align:center; padding: 32px;" class="muted">
+            No to-dos match the current filter. Click <strong>+ New To-Do</strong> to add one.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    els.todosTbody.innerHTML = "";
+    items.forEach((todo) => {
+      const tr = document.createElement("tr");
+      if (todo.status === "done") tr.classList.add("todo-row-done");
+
+      // 1. Status Cycle Pill (To-Do -> Doing -> Done -> To-Do)
+      const tdStatus = document.createElement("td");
+      const statusOrder = ["todo", "doing", "done"];
+      const statusLabels = { todo: "To-Do", doing: "Doing", done: "Done" };
+      const curStatus = statusOrder.includes(todo.status) ? todo.status : "todo";
+      const statusBtn = document.createElement("button");
+      statusBtn.type = "button";
+      statusBtn.className = "cycle-pill status-cycle";
+      statusBtn.dataset.status = curStatus;
+      statusBtn.textContent = statusLabels[curStatus];
+      statusBtn.title = "Click to cycle status";
+      statusBtn.addEventListener("click", () => {
+        const next = statusOrder[(statusOrder.indexOf(curStatus) + 1) % statusOrder.length];
+        todo.status = next;
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+        renderTodos();
+      });
+      tdStatus.appendChild(statusBtn);
+
+      // 2. Priority Cycle Pill (None -> P0 -> P1 -> P2 -> Some Day -> None)
+      const tdPriority = document.createElement("td");
+      const prioOrder = ["none", "P0", "P1", "P2", "someday"];
+      const prioLabels = { none: "None", P0: "P0", P1: "P1", P2: "P2", someday: "Some Day" };
+      const curPrio = prioOrder.includes(todo.priority) ? todo.priority : "none";
+      const prioBtn = document.createElement("button");
+      prioBtn.type = "button";
+      prioBtn.className = "cycle-pill priority-cycle";
+      prioBtn.dataset.priority = curPrio;
+      prioBtn.textContent = prioLabels[curPrio];
+      prioBtn.title = "Click to cycle priority";
+      prioBtn.addEventListener("click", () => {
+        const next = prioOrder[(prioOrder.indexOf(curPrio) + 1) % prioOrder.length];
+        todo.priority = next;
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+        renderTodos();
+      });
+      tdPriority.appendChild(prioBtn);
+
+      // 3. Star Toggle
+      const tdStar = document.createElement("td");
+      tdStar.style.textAlign = "center";
+      const starBtn = document.createElement("button");
+      starBtn.type = "button";
+      starBtn.className = "star-toggle" + (todo.starred ? " is-starred" : "");
+      starBtn.textContent = todo.starred ? "★" : "☆";
+      starBtn.title = todo.starred ? "Remove emphasis" : "Emphasize";
+      starBtn.addEventListener("click", () => {
+        todo.starred = !todo.starred;
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+        renderTodos();
+      });
+      tdStar.appendChild(starBtn);
+
+      // 3. To-Do Rich Text Editor (multi-line, bold, italic, select+paste URL to link)
+      const tdTodo = document.createElement("td");
+      const wrap = document.createElement("div");
+      wrap.className = "todo-editor-wrap";
+
+      const editor = document.createElement("div");
+      editor.className = "todo-editor";
+      editor.contentEditable = "true";
+      editor.dataset.placeholder = "Describe the to-do...";
+      editor.innerHTML = sanitizeTodoHtml(todo.html || "");
+
+      editor.addEventListener("input", () => {
+        todo.html = sanitizeTodoHtml(editor.innerHTML);
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+      });
+
+      editor.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+          e.preventDefault();
+          document.execCommand("bold");
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+          e.preventDefault();
+          document.execCommand("italic");
+        } else if (e.key === " ") {
+          const sel = window.getSelection();
+          if (sel && sel.isCollapsed && sel.anchorNode && sel.anchorNode.nodeType === Node.TEXT_NODE) {
+            const parentEl = sel.anchorNode.parentElement;
+            if (parentEl && !parentEl.closest("li")) {
+              const before = sel.anchorNode.textContent.slice(0, sel.anchorOffset);
+              const lastNl = before.lastIndexOf("\n");
+              const linePrefix = before.slice(lastNl + 1);
+
+              if (linePrefix === "-" || linePrefix === "*" || linePrefix === "1.") {
+                e.preventDefault();
+                const delRange = document.createRange();
+                delRange.setStart(sel.anchorNode, sel.anchorOffset - linePrefix.length);
+                delRange.setEnd(sel.anchorNode, sel.anchorOffset);
+                delRange.deleteContents();
+                sel.removeAllRanges();
+                sel.addRange(delRange);
+
+                document.execCommand(linePrefix === "1." ? "insertOrderedList" : "insertUnorderedList");
+                todo.html = sanitizeTodoHtml(editor.innerHTML);
+                todo.updatedAt = new Date().toISOString();
+                persistTodos();
+              }
+            }
+          }
+        }
+      });
+
+      // Select text + paste URL -> wrap selected text in a clickable link
+      editor.addEventListener("paste", (e) => {
+        const pasted = (e.clipboardData?.getData("text/plain") || "").trim();
+        const selection = window.getSelection();
+        if (isSafeUrl(pasted) && selection && !selection.isCollapsed && editor.contains(selection.anchorNode)) {
+          e.preventDefault();
+          const range = selection.getRangeAt(0);
+          const anchor = document.createElement("a");
+          anchor.href = pasted;
+          anchor.target = "_blank";
+          anchor.rel = "noopener noreferrer";
+          anchor.title = `Ctrl+Click to open ${pasted}`;
+          anchor.appendChild(range.extractContents());
+          range.insertNode(anchor);
+          selection.removeAllRanges();
+          const after = document.createRange();
+          after.setStartAfter(anchor);
+          after.collapse(true);
+          selection.addRange(after);
+
+          todo.html = sanitizeTodoHtml(editor.innerHTML);
+          todo.updatedAt = new Date().toISOString();
+          persistTodos();
+        }
+      });
+
+      // Ctrl/Cmd+Click link inside contenteditable to open
+      editor.addEventListener("click", (e) => {
+        const link = e.target.closest("a");
+        if (link && (e.ctrlKey || e.metaKey) && isSafeUrl(link.href)) {
+          e.preventDefault();
+          window.open(link.href, "_blank", "noopener,noreferrer");
+        }
+      });
+
+      wrap.appendChild(editor);
+      tdTodo.appendChild(wrap);
+
+      // 5. Target Date
+      const tdDate = document.createElement("td");
+      tdDate.className = "col-date-cell";
+      const dateInput = document.createElement("input");
+      dateInput.type = "date";
+      dateInput.className = "todo-date-input" + (todo.targetDate ? "" : " is-empty");
+      dateInput.value = todo.targetDate || "";
+      dateInput.title = todo.targetDate ? "" : "Set target date";
+      dateInput.addEventListener("change", () => {
+        todo.targetDate = dateInput.value;
+        dateInput.classList.toggle("is-empty", !dateInput.value);
+        dateInput.title = dateInput.value ? "" : "Set target date";
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+      });
+      tdDate.appendChild(dateInput);
+
+      // 4. Blocked / Waiting Toggle (Yes / No)
+      const tdBlocked = document.createElement("td");
+      const blkBtn = document.createElement("button");
+      blkBtn.type = "button";
+      blkBtn.className = "blocked-toggle" + (todo.blocked ? " is-blocked" : "");
+      blkBtn.textContent = todo.blocked ? "Yes" : "No";
+      blkBtn.addEventListener("click", () => {
+        todo.blocked = !todo.blocked;
+        blkBtn.classList.toggle("is-blocked", todo.blocked);
+        blkBtn.textContent = todo.blocked ? "Yes" : "No";
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+      });
+      tdBlocked.appendChild(blkBtn);
+
+      // 5. Requestor (optional text)
+      const tdReq = document.createElement("td");
+      const reqInput = document.createElement("input");
+      reqInput.type = "text";
+      reqInput.className = "todo-requestor-input";
+      reqInput.placeholder = "...";
+      reqInput.value = todo.requestor || "";
+      reqInput.addEventListener("input", () => {
+        todo.requestor = reqInput.value;
+        todo.updatedAt = new Date().toISOString();
+        persistTodos();
+      });
+      tdReq.appendChild(reqInput);
+
+      // 6. Delete Row
+      const tdActions = document.createElement("td");
+      tdActions.style.textAlign = "center";
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-xs btn-danger-ghost";
+      delBtn.textContent = "✕";
+      delBtn.title = "Delete to-do";
+      delBtn.addEventListener("click", () => {
+        todosState.todos = todosState.todos.filter((t) => t.id !== todo.id);
+        persistTodos();
+        renderTodos();
+      });
+      tdActions.appendChild(delBtn);
+
+      tr.appendChild(tdStatus);
+      tr.appendChild(tdPriority);
+      tr.appendChild(tdStar);
+      tr.appendChild(tdTodo);
+      tr.appendChild(tdDate);
+      tr.appendChild(tdBlocked);
+      tr.appendChild(tdReq);
+      tr.appendChild(tdActions);
+      els.todosTbody.appendChild(tr);
+
+      if (focusTodoId && todo.id === focusTodoId) {
+        editor.focus();
+      }
+    });
+  }
+
+  function sanitizeTodoHtml(rawHtml) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = rawHtml;
+    const allowedTags = new Set(["B", "STRONG", "I", "EM", "A", "BR", "DIV", "P", "UL", "OL", "LI"]);
+
+    function walk(node) {
+      Array.from(node.childNodes).forEach((child) => {
+        if (child.nodeType === Node.TEXT_NODE) return;
+        if (child.nodeType !== Node.ELEMENT_NODE) {
+          child.remove();
+          return;
+        }
+        if (!allowedTags.has(child.tagName)) {
+          const text = document.createTextNode(child.textContent || "");
+          child.replaceWith(text);
+          return;
+        }
+        // Strip all attributes except safe href on <a>
+        Array.from(child.attributes).forEach((attr) => {
+          if (child.tagName === "A" && attr.name === "href") return;
+          child.removeAttribute(attr.name);
+        });
+        if (child.tagName === "A") {
+          const href = child.getAttribute("href") || "";
+          if (!isSafeUrl(href)) {
+            const text = document.createTextNode(child.textContent || "");
+            child.replaceWith(text);
+            return;
+          }
+          child.setAttribute("target", "_blank");
+          child.setAttribute("rel", "noopener noreferrer");
+          child.setAttribute("title", `Ctrl+Click to open ${href}`);
+        }
+        walk(child);
+      });
+    }
+
+    walk(tmp);
+    return tmp.innerHTML;
+  }
+
+  function stripHtml(html) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    return tmp.textContent || "";
   }
 
   // Helpers

@@ -17,7 +17,6 @@
   <style>
     html { background: #0d1017; }
     html[data-theme="light"] { background: #f5f7fb; }
-    html:not(.is-ready) body { visibility: hidden; }
   </style>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -41,7 +40,7 @@
         <button class="nav-item" data-view="todos">
           <span class="nav-icon">☑</span>
           <span class="nav-label">To-Dos</span>
-          <span class="nav-tag">Soon</span>
+          <span class="nav-badge" id="nav-todos-count">0</span>
         </button>
         <button class="nav-item" data-view="notes">
           <span class="nav-icon">✎</span>
@@ -204,7 +203,6 @@
               </div>
 
               <div class="form-actions">
-                <button type="submit" class="btn btn-primary" id="btn-save-intent" disabled>Save Intent</button>
                 <span class="save-feedback" id="save-feedback"></span>
               </div>
             </form>
@@ -212,13 +210,43 @@
         </div>
       </section>
 
-      <!-- PLACEHOLDER VIEWS FOR NEXT ITERATIONS -->
+      <!-- TO-DOS VIEW -->
       <section class="view-section" id="view-todos">
-        <div class="placeholder-panel">
-          <h2>To-Dos Plane (Next Up)</h2>
-          <p class="muted">
-            Ready to wire into <code>todos.json</code> and link directly to your Intents.
-          </p>
+        <div class="controls-bar todos-controls">
+          <div class="segmented-control" id="todo-status-filters" role="tablist" aria-label="To-Do Status">
+            <button class="seg-btn active" data-todo-status="all">All</button>
+            <button class="seg-btn" data-todo-status="todo">To-Do</button>
+            <button class="seg-btn" data-todo-status="doing">Doing</button>
+            <button class="seg-btn" data-todo-status="done">Done</button>
+          </div>
+
+          <div class="status-pills" id="todo-priority-filters">
+            <button class="pill active" data-todo-priority="all">All Priorities</button>
+            <button class="pill" data-todo-priority="P0">P0</button>
+            <button class="pill" data-todo-priority="P1">P1</button>
+            <button class="pill" data-todo-priority="P2">P2</button>
+            <button class="pill" data-todo-priority="someday">Some Day</button>
+          </div>
+        </div>
+
+        <div class="todos-table-wrap">
+          <table class="todos-table">
+            <thead>
+              <tr>
+                <th class="col-status">Status</th>
+                <th class="col-priority">Priority</th>
+                <th class="col-star" title="Emphasize">★</th>
+                <th class="col-todo">To-Do</th>
+                <th class="col-date">Target Date</th>
+                <th class="col-blocked">Blocked / Waiting</th>
+                <th class="col-requestor">Requestor</th>
+                <th class="col-actions"></th>
+              </tr>
+            </thead>
+            <tbody id="todos-tbody">
+              <!-- Rendered by app.js -->
+            </tbody>
+          </table>
         </div>
       </section>
 
