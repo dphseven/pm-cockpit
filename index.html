@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PM Cockpit — Operating Plane</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("pm_cockpit_theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    html { background: #0d1017; }
+    html[data-theme="light"] { background: #f5f7fb; }
+    html:not(.is-ready) body { visibility: hidden; }
+  </style>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-mark">PM</div>
+        <div class="brand-text">
+          <span class="brand-name">Cockpit</span>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="intent">
+          <span class="nav-icon">◎</span>
+          <span class="nav-label">Intent</span>
+          <span class="nav-badge" id="nav-intent-count">0</span>
+        </button>
+        <button class="nav-item" data-view="todos">
+          <span class="nav-icon">☑</span>
+          <span class="nav-label">To-Dos</span>
+          <span class="nav-tag">Soon</span>
+        </button>
+        <button class="nav-item" data-view="notes">
+          <span class="nav-icon">✎</span>
+          <span class="nav-label">Notes</span>
+          <span class="nav-tag">Soon</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-secondary btn-connect-folder" id="btn-connect-folder" title="Sync directly with a local data folder">
+          Connect Data Folder
+        </button>
+
+        <div class="footer-controls">
+          <button class="btn btn-xs btn-ghost" id="btn-theme-toggle" title="Toggle Dark/Light theme">
+            ◐ Theme
+          </button>
+          <button class="btn btn-xs btn-ghost" id="btn-cmd-palette" title="Command Palette (Ctrl+K)">
+            ⌘K
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Operating Plane -->
+    <main class="main-plane">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="view-title">Intent</h1>
+          <span class="topbar-date" id="today-date"></span>
+        </div>
+        <div class="topbar-actions">
+          <div class="search-box">
+            <input
+              type="search"
+              id="intent-search"
+              placeholder="Filter intents, docs, next actions..."
+              aria-label="Filter intents"
+            />
+          </div>
+          <button class="btn btn-primary" id="btn-new-intent">+ New Intent</button>
+        </div>
+      </header>
+
+      <!-- INTENT VIEW -->
+      <section class="view-section active" id="view-intent">
+        <!-- North Star / Operating Focus Strip -->
+        <div class="focus-banner">
+          <div class="focus-banner-label">
+            <span class="pulse-dot"></span>
+            CURRENT OPERATING FOCUS
+          </div>
+          <div class="focus-banner-content">
+            <input
+              type="text"
+              id="operating-focus-input"
+              class="focus-input"
+              placeholder="What is the #1 outcome you are driving right now?"
+            />
+          </div>
+        </div>
+
+        <!-- Summary Metrics & Horizon Filters -->
+        <div class="controls-bar">
+          <div class="segmented-control" id="horizon-filters" role="tablist" aria-label="Time Horizon">
+            <button class="seg-btn active" data-horizon="all">All</button>
+            <button class="seg-btn" data-horizon="q1">Q1</button>
+            <button class="seg-btn" data-horizon="q2">Q2</button>
+            <button class="seg-btn" data-horizon="q3">Q3</button>
+            <button class="seg-btn" data-horizon="q4">Q4</button>
+          </div>
+
+          <div class="status-pills" id="status-filters">
+            <button class="pill active" data-status="all">All Statuses</button>
+            <button class="pill pill-green" data-status="on-track">On Track</button>
+            <button class="pill pill-amber" data-status="at-risk">At Risk</button>
+            <button class="pill pill-red" data-status="blocked">Blocked</button>
+            <button class="pill pill-muted" data-status="done">Done</button>
+          </div>
+        </div>
+
+        <!-- Intent Cards Grid / List -->
+        <div class="intent-workspace">
+          <div class="intent-list" id="intent-list">
+            <!-- Rendered by app.js -->
+          </div>
+
+          <!-- Right-hand Detail / Edit Inspector -->
+          <aside class="inspector" id="intent-inspector" aria-label="Intent Details">
+            <div class="inspector-empty" id="inspector-empty">
+              <p class="muted">Select an intent to inspect or edit, or press <strong>+ New Intent</strong>.</p>
+              <button class="btn btn-secondary btn-sm" id="btn-seed-sample">Reset Sample Data</button>
+            </div>
+
+            <form class="inspector-form hidden" id="inspector-form">
+              <div class="inspector-header">
+                <span class="inspector-eyebrow" id="inspector-mode-label">EDIT INTENT</span>
+                <div class="inspector-header-actions">
+                  <button type="button" class="btn btn-xs btn-danger-ghost" id="btn-delete-intent">Delete</button>
+                  <button type="button" class="btn btn-xs btn-ghost" id="btn-close-inspector">✕</button>
+                </div>
+              </div>
+
+              <input type="hidden" id="field-id" />
+
+              <div class="form-group">
+                <label for="field-title">Intent / Outcome</label>
+                <input type="text" id="field-title" required placeholder="e.g. Unblock Billing API v2 migration sign-off" />
+              </div>
+
+              <div class="form-row form-row-3">
+                <div class="form-group">
+                  <label for="field-start">Start</label>
+                  <input type="text" id="field-start" placeholder="e.g. Q4, Nov 1, PI 26.4" />
+                </div>
+                <div class="form-group">
+                  <label for="field-end">End</label>
+                  <input type="text" id="field-end" placeholder="e.g. Q4, Dec 20, PI 27.1" />
+                </div>
+                <div class="form-group">
+                  <label for="field-status">Health</label>
+                  <select id="field-status">
+                    <option value="on-track">On Track</option>
+                    <option value="at-risk">At Risk</option>
+                    <option value="blocked">Blocked</option>
+                    <option value="paused">Paused</option>
+                    <option value="done">Done</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="field-team">Team/Squad</label>
+                  <input type="text" id="field-team" placeholder="e.g. Billing Core" />
+                </div>
+                <div class="form-group">
+                  <label for="field-eng-lead">Engineer Intent Lead</label>
+                  <input type="text" id="field-eng-lead" placeholder="e.g. Alex Chen" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="field-why">What Success Looks Like</label>
+                <textarea id="field-why" rows="3" placeholder="What changes if this succeeds?"></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="field-waiting">Next Action</label>
+                <input type="text" id="field-waiting" placeholder="e.g. Ping @alex-eng to review RFC by Thu" />
+              </div>
+
+              <div class="form-group">
+                <div class="docs-header">
+                  <label>Docs</label>
+                  <button type="button" class="btn btn-xs btn-secondary" id="btn-add-doc">+ Add Doc</button>
+                </div>
+                <div class="docs-list" id="field-docs-list"></div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btn-save-intent" disabled>Save Intent</button>
+                <span class="save-feedback" id="save-feedback"></span>
+              </div>
+            </form>
+          </aside>
+        </div>
+      </section>
+
+      <!-- PLACEHOLDER VIEWS FOR NEXT ITERATIONS -->
+      <section class="view-section" id="view-todos">
+        <div class="placeholder-panel">
+          <h2>To-Dos Plane (Next Up)</h2>
+          <p class="muted">
+            Ready to wire into <code>todos.json</code> and link directly to your Intents.
+          </p>
+        </div>
+      </section>
+
+      <section class="view-section" id="view-notes">
+        <div class="placeholder-panel">
+          <h2>Notes & Decision Log (Next Up)</h2>
+          <p class="muted">
+            Ready to wire into <code>notes.json</code> for meeting prep, 1:1s, and decision logs.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Raw JSON Modal -->
+  <div class="modal-backdrop hidden" id="json-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="json-modal-title">
+      <div class="modal-header">
+        <h2 id="json-modal-title">intent.json</h2>
+        <button class="btn btn-xs btn-ghost" id="btn-close-json-modal">✕</button>
+      </div>
+      <p class="muted modal-sub">
+        Edit or paste your <code>intent.json</code> directly, or copy it to move between machines.
+      </p>
+      <textarea id="raw-json-textarea" class="code-textarea" rows="16" spellcheck="false"></textarea>
+      <div class="modal-footer">
+        <span class="error-text" id="raw-json-error"></span>
+        <div class="modal-footer-btns">
+          <button class="btn btn-secondary btn-sm" id="btn-copy-raw-json">Copy</button>
+          <button class="btn btn-primary btn-sm" id="btn-apply-raw-json">Apply JSON</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette Modal -->
+  <div class="modal-backdrop hidden" id="cmd-modal">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="Command Palette">
+      <input
+        type="text"
+        id="cmd-input"
+        class="cmd-input"
+        placeholder="Type a command... (e.g. new, export, today, theme)"
+        autocomplete="off"
+      />
+      <ul class="cmd-list" id="cmd-list"></ul>
+    </div>
+  </div>
+
+  <script defer src="app.js"></script>
+</body>
+</html>
