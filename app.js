@@ -3,6 +3,7 @@
 (function () {
   const STORAGE_KEY = "pm_cockpit_intent_v1";
   const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
+  const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
   const THEME_KEY = "pm_cockpit_theme";
   const VIEW_KEY = "pm_cockpit_active_view";
 
@@ -107,8 +108,42 @@
     },
   ];
 
+  function getLocalDateStr(offsetDays = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  const SAMPLE_NOTES = [
+    {
+      id: "note-1",
+      date: getLocalDateStr(0),
+      title: "Morning Standup",
+      html: "<ul><li>Billing v2 RFC awaiting final security sign-off</li><li>Confirm p99 baseline numbers with SRE</li></ul>",
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: "note-2",
+      date: getLocalDateStr(0),
+      title: "1:1 with Alex (Eng Lead)",
+      html: "<b>Topics:</b><ul><li>Q1 headcount trade-offs</li><li>Zero-touch onboarding scope</li></ul>",
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: "note-3",
+      date: getLocalDateStr(-1),
+      title: "Billing Security Review",
+      html: "Agreed on 90-day token retention policy. Follow up in <i>#sec-reviews</i>.",
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+
   let state = loadState();
   let todosState = loadTodos();
+  let notesState = loadNotes();
   let ui = {
     activeView: "intent",
     horizonFilter: "all",
@@ -117,6 +152,12 @@
     todoPriorityFilter: "all",
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
+    selectedNoteId: notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || notesState.notes[0]?.id || null,
+    notesStartOffset: 0,
+    notesEndOffset: 0,
+    notesSaveTimer: null,
+    notesFeedbackTimer: null,
+    dragNoteId: null,
     draftDocs: [],
     saveTimer: null,
     saveFeedbackTimer: null,
@@ -131,7 +172,10 @@
     viewTitle: document.getElementById("view-title"),
     navIntentCount: document.getElementById("nav-intent-count"),
     navTodosCount: document.getElementById("nav-todos-count"),
+    navNotesCount: document.getElementById("nav-notes-count"),
     btnNewPrimary: document.getElementById("btn-new-intent"),
+    btnImportMeetingsOpen: document.getElementById("btn-import-meetings-open"),
+    importMeetingsModal: document.getElementById("import-meetings-modal"),
     focusInput: document.getElementById("operating-focus-input"),
     searchInput: document.getElementById("intent-search"),
     horizonBtns: document.querySelectorAll("#horizon-filters .seg-btn"),
@@ -140,6 +184,17 @@
     todoStatusBtns: document.querySelectorAll("#todo-status-filters .seg-btn"),
     todoPriorityBtns: document.querySelectorAll("#todo-priority-filters .pill[data-todo-priority]"),
     todosTbody: document.getElementById("todos-tbody"),
+    notesImportInput: document.getElementById("notes-import-input"),
+    notesImportDate: document.getElementById("notes-import-date"),
+    notesListPane: document.getElementById("notes-list-pane"),
+    notesDaysContainer: document.getElementById("notes-days-container"),
+    notesEditorEmpty: document.getElementById("notes-editor-empty"),
+    notesEditorActive: document.getElementById("notes-editor-active"),
+    noteTitleInput: document.getElementById("note-title-input"),
+    noteDateBadge: document.getElementById("note-date-badge"),
+    noteRescheduleDate: document.getElementById("note-reschedule-date"),
+    notesSaveFeedback: document.getElementById("notes-save-feedback"),
+    noteRichEditor: document.getElementById("note-rich-editor"),
     inspectorEmpty: document.getElementById("inspector-empty"),
     inspectorForm: document.getElementById("inspector-form"),
     inspectorModeLabel: document.getElementById("inspector-mode-label"),
@@ -251,6 +306,8 @@
       ui.searchQuery = els.searchInput.value.trim().toLowerCase();
       if (ui.activeView === "todos") {
         renderTodos();
+      } else if (ui.activeView === "notes") {
+        renderNotesList();
       } else {
         renderIntentList();
       }
@@ -292,6 +349,8 @@
     els.btnNewPrimary.addEventListener("click", () => {
       if (ui.activeView === "todos") {
         addTodo();
+      } else if (ui.activeView === "notes") {
+        addMeetingNote();
       } else {
         startNewIntent();
       }
@@ -321,7 +380,79 @@
       e.preventDefault();
       scheduleIntentSave(true);
     });
-    window.addEventListener("beforeunload", flushPendingIntentSave);
+    window.addEventListener("beforeunload", () => {
+      flushPendingIntentSave();
+      flushPendingNoteSave();
+    });
+
+    // Notes View Events
+    if (els.notesImportDate) {
+      els.notesImportDate.value = getLocalDateStr(0);
+    }
+    els.btnImportMeetingsOpen?.addEventListener("click", () => {
+      if (els.notesImportDate && !els.notesImportDate.value) {
+        els.notesImportDate.value = getLocalDateStr(0);
+      }
+      els.importMeetingsModal?.classList.remove("hidden");
+      els.notesImportInput?.focus();
+    });
+    document.getElementById("btn-close-import-modal")?.addEventListener("click", () => {
+      els.importMeetingsModal?.classList.add("hidden");
+    });
+    document.getElementById("btn-cancel-import-modal")?.addEventListener("click", () => {
+      els.importMeetingsModal?.classList.add("hidden");
+    });
+    els.importMeetingsModal?.addEventListener("click", (e) => {
+      if (e.target === els.importMeetingsModal) els.importMeetingsModal.classList.add("hidden");
+    });
+    document.getElementById("btn-import-meetings")?.addEventListener("click", importSemicolonMeetings);
+    els.notesImportInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        importSemicolonMeetings();
+      }
+    });
+    document.getElementById("btn-reschedule-note")?.addEventListener("click", () => {
+      if (!els.noteRescheduleDate) return;
+      if (typeof els.noteRescheduleDate.showPicker === "function") {
+        els.noteRescheduleDate.showPicker();
+      } else {
+        els.noteRescheduleDate.focus();
+        els.noteRescheduleDate.click();
+      }
+    });
+    els.noteRescheduleDate?.addEventListener("change", () => {
+      if (els.noteRescheduleDate.value) {
+        rescheduleSelectedNote(els.noteRescheduleDate.value);
+      }
+    });
+    document.getElementById("btn-process-todos")?.addEventListener("click", processNoteTodoTags);
+    document.getElementById("btn-notes-today")?.addEventListener("click", () => {
+      ui.notesStartOffset = 0;
+      ui.notesEndOffset = 0;
+      renderNotesList();
+      if (els.notesListPane) els.notesListPane.scrollTop = 0;
+    });
+    document.getElementById("btn-load-prev-day")?.addEventListener("click", () => {
+      ui.notesStartOffset = stepNotesOffset(ui.notesStartOffset, -1);
+      renderNotesList();
+    });
+    document.getElementById("btn-load-next-day")?.addEventListener("click", () => {
+      ui.notesEndOffset = stepNotesOffset(ui.notesEndOffset, 1);
+      renderNotesList();
+    });
+    els.notesListPane?.addEventListener("scroll", () => {
+      const el = els.notesListPane;
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 16) {
+        ui.notesEndOffset = stepNotesOffset(ui.notesEndOffset, 1);
+        renderNotesList();
+      }
+    });
+    els.noteTitleInput?.addEventListener("input", () => scheduleNoteSave(false));
+    document.getElementById("btn-delete-note")?.addEventListener("click", deleteSelectedNote);
+    if (els.noteRichEditor) {
+      attachRichTextBehaviors(els.noteRichEditor, () => scheduleNoteSave(false));
+    }
 
     // JSON Modal & Folder Sync
     document.getElementById("btn-close-json-modal").addEventListener("click", () => els.jsonModal.classList.add("hidden"));
@@ -343,6 +474,7 @@
       } else if (e.key === "Escape") {
         els.jsonModal.classList.add("hidden");
         els.cmdModal.classList.add("hidden");
+        els.importMeetingsModal?.classList.add("hidden");
       }
     });
 
@@ -357,6 +489,7 @@
 
   function switchView(viewName) {
     flushPendingIntentSave();
+    flushPendingNoteSave();
     ui.activeView = viewName;
     localStorage.setItem(VIEW_KEY, viewName);
     els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
@@ -367,16 +500,22 @@
     if (viewName === "todos") {
       els.btnNewPrimary.textContent = "+ New To-Do";
       els.btnNewPrimary.classList.remove("hidden");
+      els.btnImportMeetingsOpen?.classList.add("hidden");
       els.searchInput.placeholder = "Filter to-dos, requestor, priority...";
       renderTodos();
+    } else if (viewName === "notes") {
+      els.btnNewPrimary.textContent = "+ New Meeting";
+      els.btnNewPrimary.classList.remove("hidden");
+      els.btnImportMeetingsOpen?.classList.remove("hidden");
+      els.searchInput.placeholder = "Filter notes & meetings...";
+      renderNotesList();
+      renderNoteEditor();
     } else if (viewName === "intent") {
       els.btnNewPrimary.textContent = "+ New Intent";
       els.btnNewPrimary.classList.remove("hidden");
+      els.btnImportMeetingsOpen?.classList.add("hidden");
       els.searchInput.placeholder = "Filter intents, docs, next actions...";
       renderIntentList();
-    } else {
-      els.btnNewPrimary.classList.add("hidden");
-      els.searchInput.placeholder = "Filter...";
     }
   }
 
@@ -386,9 +525,12 @@
     if (els.navTodosCount) {
       els.navTodosCount.textContent = todosState.todos.filter((t) => t.status !== "done").length;
     }
+    updateNotesBadge();
     renderIntentList();
     renderInspector();
     renderTodos();
+    renderNotesList();
+    renderNoteEditor();
   }
 
   function getFilteredIntents() {
@@ -934,6 +1076,22 @@
       } catch {
         await persistTodos();
       }
+
+      try {
+        const noteHandle = await handle.getFileHandle("notes.json");
+        const noteFile = await noteHandle.getFile();
+        const noteText = await noteFile.text();
+        if (noteText.trim()) {
+          const parsed = JSON.parse(noteText);
+          if (parsed && Array.isArray(parsed.notes)) {
+            notesState = { notes: parsed.notes };
+            localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesState, null, 2));
+            render();
+          }
+        }
+      } catch {
+        await persistNotes();
+      }
     } catch (err) {
       if (err.name !== "AbortError") {
         alert("Folder sync error: " + err.message);
@@ -1154,83 +1312,25 @@
       editor.dataset.placeholder = "Describe the to-do...";
       editor.innerHTML = sanitizeTodoHtml(todo.html || "");
 
-      editor.addEventListener("input", () => {
+      attachRichTextBehaviors(editor, () => {
         todo.html = sanitizeTodoHtml(editor.innerHTML);
         todo.updatedAt = new Date().toISOString();
         persistTodos();
       });
 
-      editor.addEventListener("keydown", (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
-          e.preventDefault();
-          document.execCommand("bold");
-        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
-          e.preventDefault();
-          document.execCommand("italic");
-        } else if (e.key === " ") {
-          const sel = window.getSelection();
-          if (sel && sel.isCollapsed && sel.anchorNode && sel.anchorNode.nodeType === Node.TEXT_NODE) {
-            const parentEl = sel.anchorNode.parentElement;
-            if (parentEl && !parentEl.closest("li")) {
-              const before = sel.anchorNode.textContent.slice(0, sel.anchorOffset);
-              const lastNl = before.lastIndexOf("\n");
-              const linePrefix = before.slice(lastNl + 1);
-
-              if (linePrefix === "-" || linePrefix === "*" || linePrefix === "1.") {
-                e.preventDefault();
-                const delRange = document.createRange();
-                delRange.setStart(sel.anchorNode, sel.anchorOffset - linePrefix.length);
-                delRange.setEnd(sel.anchorNode, sel.anchorOffset);
-                delRange.deleteContents();
-                sel.removeAllRanges();
-                sel.addRange(delRange);
-
-                document.execCommand(linePrefix === "1." ? "insertOrderedList" : "insertUnorderedList");
-                todo.html = sanitizeTodoHtml(editor.innerHTML);
-                todo.updatedAt = new Date().toISOString();
-                persistTodos();
-              }
-            }
-          }
-        }
-      });
-
-      // Select text + paste URL -> wrap selected text in a clickable link
-      editor.addEventListener("paste", (e) => {
-        const pasted = (e.clipboardData?.getData("text/plain") || "").trim();
-        const selection = window.getSelection();
-        if (isSafeUrl(pasted) && selection && !selection.isCollapsed && editor.contains(selection.anchorNode)) {
-          e.preventDefault();
-          const range = selection.getRangeAt(0);
-          const anchor = document.createElement("a");
-          anchor.href = pasted;
-          anchor.target = "_blank";
-          anchor.rel = "noopener noreferrer";
-          anchor.title = `Ctrl+Click to open ${pasted}`;
-          anchor.appendChild(range.extractContents());
-          range.insertNode(anchor);
-          selection.removeAllRanges();
-          const after = document.createRange();
-          after.setStartAfter(anchor);
-          after.collapse(true);
-          selection.addRange(after);
-
-          todo.html = sanitizeTodoHtml(editor.innerHTML);
-          todo.updatedAt = new Date().toISOString();
-          persistTodos();
-        }
-      });
-
-      // Ctrl/Cmd+Click link inside contenteditable to open
-      editor.addEventListener("click", (e) => {
-        const link = e.target.closest("a");
-        if (link && (e.ctrlKey || e.metaKey) && isSafeUrl(link.href)) {
-          e.preventDefault();
-          window.open(link.href, "_blank", "noopener,noreferrer");
-        }
-      });
-
       wrap.appendChild(editor);
+      if (todo.sourceNoteId) {
+        const liveNote = notesState.notes.find((n) => n.id === todo.sourceNoteId);
+        const noteTitle = liveNote ? liveNote.title : (todo.sourceNoteTitle || "Meeting");
+        const noteDate = liveNote ? liveNote.date : (todo.sourceNoteDate || "");
+        const srcBtn = document.createElement("button");
+        srcBtn.type = "button";
+        srcBtn.className = "todo-source-link";
+        srcBtn.textContent = `↳ ${noteTitle}${noteDate ? ` (${noteDate})` : ""}`;
+        srcBtn.title = "Jump to source meeting note";
+        srcBtn.addEventListener("click", () => openNoteById(todo.sourceNoteId));
+        wrap.appendChild(srcBtn);
+      }
       tdTodo.appendChild(wrap);
 
       // 5. Target Date
@@ -1355,6 +1455,725 @@
     const tmp = document.createElement("div");
     tmp.innerHTML = html;
     return tmp.textContent || "";
+  }
+
+  function attachRichTextBehaviors(editor, onChange) {
+    editor.addEventListener("input", onChange);
+
+    editor.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        document.execCommand("bold");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        document.execCommand("italic");
+      } else if (e.key === "Tab") {
+        const sel = window.getSelection();
+        const anchor = sel?.anchorNode;
+        const li = anchor ? (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest("li") : null;
+        if (li && editor.contains(li)) {
+          e.preventDefault();
+          document.execCommand(e.shiftKey ? "outdent" : "indent");
+          onChange();
+        }
+      } else if (e.key === " ") {
+        const sel = window.getSelection();
+        if (sel && sel.isCollapsed && sel.anchorNode && sel.anchorNode.nodeType === Node.TEXT_NODE) {
+          const parentEl = sel.anchorNode.parentElement;
+          if (parentEl && !parentEl.closest("li")) {
+            const before = sel.anchorNode.textContent.slice(0, sel.anchorOffset);
+            const lastNl = before.lastIndexOf("\n");
+            const linePrefix = before.slice(lastNl + 1);
+
+            if (linePrefix === "-" || linePrefix === "*" || linePrefix === "1.") {
+              e.preventDefault();
+              const delRange = document.createRange();
+              delRange.setStart(sel.anchorNode, sel.anchorOffset - linePrefix.length);
+              delRange.setEnd(sel.anchorNode, sel.anchorOffset);
+              delRange.deleteContents();
+              sel.removeAllRanges();
+              sel.addRange(delRange);
+
+              document.execCommand(linePrefix === "1." ? "insertOrderedList" : "insertUnorderedList");
+              onChange();
+            }
+          }
+        }
+      }
+    });
+
+    editor.addEventListener("paste", (e) => {
+      const pasted = (e.clipboardData?.getData("text/plain") || "").trim();
+      const selection = window.getSelection();
+      if (isSafeUrl(pasted) && selection && !selection.isCollapsed && editor.contains(selection.anchorNode)) {
+        e.preventDefault();
+        const range = selection.getRangeAt(0);
+        const anchor = document.createElement("a");
+        anchor.href = pasted;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.title = `Ctrl+Click to open ${pasted}`;
+        anchor.appendChild(range.extractContents());
+        range.insertNode(anchor);
+        selection.removeAllRanges();
+        const after = document.createRange();
+        after.setStartAfter(anchor);
+        after.collapse(true);
+        selection.addRange(after);
+        onChange();
+      }
+    });
+
+    editor.addEventListener("click", (e) => {
+      const link = e.target.closest("a");
+      if (link && (e.ctrlKey || e.metaKey) && isSafeUrl(link.href)) {
+        e.preventDefault();
+        window.open(link.href, "_blank", "noopener,noreferrer");
+      }
+    });
+  }
+
+  // =========================================================================
+  // NOTES PLANE (notes.json)
+  // =========================================================================
+
+  function loadNotes() {
+    try {
+      const raw = localStorage.getItem(NOTES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.notes)) {
+          return { notes: parsed.notes };
+        }
+      }
+    } catch (err) {
+      console.warn("Could not parse notes localStorage, using sample data.", err);
+    }
+    return structuredClone({ notes: SAMPLE_NOTES });
+  }
+
+  async function persistNotes() {
+    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesState, null, 2));
+    updateNotesBadge();
+    if (ui.dirHandle) {
+      try {
+        const fileHandle = await ui.dirHandle.getFileHandle("notes.json", { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(JSON.stringify(notesState, null, 2));
+        await writable.close();
+      } catch (err) {
+        console.warn("Folder sync write failed for notes.json:", err);
+      }
+    }
+  }
+
+  function updateNotesBadge() {
+    if (!els.navNotesCount) return;
+    const today = getLocalDateStr(0);
+    els.navNotesCount.textContent = notesState.notes.filter((n) => n.date === today).length;
+  }
+
+  function importSemicolonMeetings() {
+    if (!els.notesImportInput) return;
+    const raw = els.notesImportInput.value.trim();
+    if (!raw) return;
+
+    const targetDate = (els.notesImportDate && els.notesImportDate.value) || getLocalDateStr(0);
+    const titles = raw
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (!titles.length) return;
+
+    const createdIds = [];
+    titles.forEach((title, idx) => {
+      const id = "note-" + Date.now().toString(36) + "-" + idx + Math.random().toString(36).slice(2, 4);
+      notesState.notes.push({
+        id,
+        date: targetDate,
+        title,
+        html: "",
+        updatedAt: new Date().toISOString(),
+      });
+      createdIds.push(id);
+    });
+
+    els.notesImportInput.value = "";
+    els.importMeetingsModal?.classList.add("hidden");
+    ui.selectedNoteId = createdIds[0];
+    ensureDateOffsetVisible(targetDate);
+    persistNotes();
+    renderNotesList();
+    renderNoteEditor();
+  }
+
+  function reorderNoteBefore(sourceId, targetId) {
+    const srcIdx = notesState.notes.findIndex((n) => n.id === sourceId);
+    const tgtIdx = notesState.notes.findIndex((n) => n.id === targetId);
+    if (srcIdx === -1 || tgtIdx === -1) return;
+
+    const [moved] = notesState.notes.splice(srcIdx, 1);
+    const newTgtIdx = notesState.notes.findIndex((n) => n.id === targetId);
+    moved.date = notesState.notes[newTgtIdx].date;
+    moved.updatedAt = new Date().toISOString();
+    notesState.notes.splice(newTgtIdx, 0, moved);
+
+    persistNotes();
+    renderNotesList();
+    if (ui.selectedNoteId === moved.id) {
+      renderNoteEditor();
+    }
+  }
+
+  function rescheduleSelectedNote(newDate) {
+    const note = notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note || !newDate) return;
+    flushPendingNoteSave();
+    note.date = newDate;
+    note.updatedAt = new Date().toISOString();
+    ensureDateOffsetVisible(newDate);
+    persistNotes();
+    renderNotesList();
+    renderNoteEditor();
+  }
+
+  function openNoteById(noteId) {
+    const note = notesState.notes.find((n) => n.id === noteId);
+    if (!note) return;
+    ui.selectedNoteId = note.id;
+    ensureDateOffsetVisible(note.date);
+    switchView("notes");
+  }
+
+  function processNoteTodoTags() {
+    if (!els.noteRichEditor || !ui.selectedNoteId) return;
+    const sourceNote = notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    const editor = els.noteRichEditor;
+    const tagRegex = /@todo\b[:\s-]*/i;
+    let addedCount = 0;
+
+    // Collect candidate blocks (list items, paragraphs, divs) or top-level text lines
+    const candidates = Array.from(editor.querySelectorAll("li, p, div")).filter((el) => {
+      // Only process leaf-ish blocks that don't contain child blocks with @todo
+      const hasChildBlocks = Array.from(el.querySelectorAll("li, p, div")).some((c) => tagRegex.test(c.textContent || ""));
+      return !hasChildBlocks && tagRegex.test(el.textContent || "");
+    });
+
+    const sourceMeta = {
+      sourceNoteId: sourceNote?.id || "",
+      sourceNoteTitle: sourceNote?.title || "Meeting",
+      sourceNoteDate: sourceNote?.date || "",
+    };
+
+    if (candidates.length) {
+      candidates.forEach((el) => {
+        const clone = el.cloneNode(true);
+        stripTagFromNode(clone, tagRegex);
+        const cleanedHtml = sanitizeTodoHtml(clone.innerHTML).trim();
+        const cleanedText = stripHtml(cleanedHtml).trim();
+        if (cleanedText) {
+          todosState.todos.unshift({
+            id: "todo-" + Date.now().toString(36) + "-" + addedCount + Math.random().toString(36).slice(2, 5),
+            status: "todo",
+            priority: "none",
+            starred: false,
+            html: cleanedHtml,
+            targetDate: "",
+            blocked: false,
+            requestor: "",
+            ...sourceMeta,
+            updatedAt: new Date().toISOString(),
+          });
+          replaceTagWithCheck(el, /@todo\b/i);
+          addedCount++;
+        }
+      });
+    } else if (tagRegex.test(editor.textContent || "")) {
+      // Fallback: plain text directly inside editor without block wrappers
+      Array.from(editor.childNodes).forEach((node) => {
+        if (node.nodeType === Node.TEXT_NODE && tagRegex.test(node.textContent || "")) {
+          const text = node.textContent.replace(tagRegex, "").trim();
+          if (text) {
+            todosState.todos.unshift({
+              id: "todo-" + Date.now().toString(36) + "-" + addedCount + Math.random().toString(36).slice(2, 5),
+              status: "todo",
+              priority: "none",
+              starred: false,
+              html: escapeHtml(text),
+              targetDate: "",
+              blocked: false,
+              requestor: "",
+              ...sourceMeta,
+              updatedAt: new Date().toISOString(),
+            });
+            node.textContent = node.textContent.replace(/@todo\b/i, "☑");
+            addedCount++;
+          }
+        }
+      });
+    }
+
+    if (addedCount > 0) {
+      persistTodos();
+      commitNoteSave();
+      els.notesSaveFeedback.classList.remove("is-saving");
+      els.notesSaveFeedback.textContent = `Added ${addedCount} to-do${addedCount > 1 ? "s" : ""} ✓`;
+      if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
+      ui.notesFeedbackTimer = setTimeout(() => {
+        els.notesSaveFeedback.textContent = "";
+      }, 2200);
+    } else {
+      els.notesSaveFeedback.classList.remove("is-saving");
+      els.notesSaveFeedback.textContent = "No @todo tags found";
+      if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
+      ui.notesFeedbackTimer = setTimeout(() => {
+        els.notesSaveFeedback.textContent = "";
+      }, 1800);
+    }
+  }
+
+  function stripTagFromNode(root, regex) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (regex.test(node.textContent)) {
+        node.textContent = node.textContent.replace(regex, "");
+        break;
+      }
+    }
+  }
+
+  function replaceTagWithCheck(root, regex) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (regex.test(node.textContent)) {
+        node.textContent = node.textContent.replace(regex, "☑");
+        break;
+      }
+    }
+  }
+
+  function addMeetingNote() {
+    flushPendingNoteSave();
+    const targetDate = (els.notesImportDate && els.notesImportDate.value) || getLocalDateStr(0);
+    const newNote = {
+      id: "note-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      date: targetDate,
+      title: "Untitled Meeting",
+      html: "",
+      updatedAt: new Date().toISOString(),
+    };
+    notesState.notes.push(newNote);
+    ui.selectedNoteId = newNote.id;
+    ensureDateOffsetVisible(targetDate);
+    persistNotes();
+    renderNotesList();
+    renderNoteEditor();
+    if (els.noteTitleInput) {
+      els.noteTitleInput.focus();
+      els.noteTitleInput.select();
+    }
+  }
+
+  function isWeekendDate(dateStr) {
+    const day = new Date(dateStr + "T00:00:00").getDay();
+    return day === 0 || day === 6;
+  }
+
+  function hasNotesOnDate(dateStr) {
+    return notesState.notes.some((n) => n.date === dateStr);
+  }
+
+  function stepNotesOffset(fromOffset, direction) {
+    let next = fromOffset + direction;
+    for (let i = 0; i < 7; i++) {
+      const dateStr = getLocalDateStr(next);
+      if (!isWeekendDate(dateStr) || hasNotesOnDate(dateStr)) {
+        return next;
+      }
+      next += direction;
+    }
+    return next;
+  }
+
+  function ensureDateOffsetVisible(dateStr) {
+    const today = new Date(getLocalDateStr(0) + "T00:00:00");
+    const target = new Date(dateStr + "T00:00:00");
+    const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+    if (diffDays < ui.notesStartOffset) ui.notesStartOffset = diffDays;
+    if (diffDays > ui.notesEndOffset) ui.notesEndOffset = diffDays;
+  }
+
+  function formatDayLabel(dateStr) {
+    const today = getLocalDateStr(0);
+    const tomorrow = getLocalDateStr(1);
+    const yesterday = getLocalDateStr(-1);
+    const d = new Date(dateStr + "T00:00:00");
+    const pretty = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    if (dateStr === today) return `Today — ${pretty}`;
+    if (dateStr === tomorrow) return `Tomorrow — ${pretty}`;
+    if (dateStr === yesterday) return `Yesterday — ${pretty}`;
+    return pretty;
+  }
+
+  function renderNotesList() {
+    if (!els.notesDaysContainer) return;
+    const q = ui.activeView === "notes" ? ui.searchQuery : "";
+    const todayStr = getLocalDateStr(0);
+
+    // If searching, show all matching notes grouped by date; otherwise show loaded day range
+    let datesToRender = [];
+    if (q) {
+      const matchingDates = new Set(
+        notesState.notes
+          .filter((n) => {
+            const hay = `${n.title} ${stripHtml(n.html || "")}`.toLowerCase();
+            return hay.includes(q);
+          })
+          .map((n) => n.date)
+      );
+      datesToRender = Array.from(matchingDates).sort();
+    } else {
+      for (let offset = ui.notesStartOffset; offset <= ui.notesEndOffset; offset++) {
+        const dStr = getLocalDateStr(offset);
+        if (offset !== 0 && isWeekendDate(dStr) && !hasNotesOnDate(dStr)) continue;
+        datesToRender.push(dStr);
+      }
+    }
+
+    els.notesDaysContainer.innerHTML = "";
+    if (!datesToRender.length) {
+      els.notesDaysContainer.innerHTML = `<div class="notes-day-empty">No matching meetings.</div>`;
+      return;
+    }
+
+    datesToRender.forEach((dateStr) => {
+      const group = document.createElement("div");
+      group.className = "notes-day-group";
+
+      const dayNotes = notesState.notes.filter((n) => {
+        if (n.date !== dateStr) return false;
+        if (!q) return true;
+        const hay = `${n.title} ${stripHtml(n.html || "")}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const header = document.createElement("div");
+      header.className = "notes-day-header" + (dateStr === todayStr ? " is-today" : "");
+      header.innerHTML = `<span>${escapeHtml(formatDayLabel(dateStr))}</span><span>${dayNotes.length}</span>`;
+      group.appendChild(header);
+
+      if (!dayNotes.length) {
+        const empty = document.createElement("div");
+        empty.className = "notes-day-empty";
+        empty.textContent = "No meetings logged.";
+        group.appendChild(empty);
+      } else {
+        dayNotes.forEach((note) => {
+          const card = document.createElement("div");
+          card.className = "note-card" + (note.id === ui.selectedNoteId ? " selected" : "");
+          card.draggable = true;
+          card.dataset.noteId = note.id;
+
+          const snippet = stripHtml(note.html || "").trim().slice(0, 90);
+          card.innerHTML = `
+            <div class="note-card-main">
+              <div class="note-card-title">${escapeHtml(note.title || "Untitled Meeting")}</div>
+              <div class="note-card-snippet">${escapeHtml(snippet || "No notes yet")}</div>
+            </div>
+          `;
+
+          const starBtn = document.createElement("button");
+          starBtn.type = "button";
+          starBtn.className = "star-toggle note-card-star" + (note.starred ? " is-starred" : "");
+          starBtn.textContent = note.starred ? "★" : "☆";
+          starBtn.title = note.starred ? "Unstar meeting" : "Star meeting";
+          starBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            note.starred = !note.starred;
+            starBtn.classList.toggle("is-starred", note.starred);
+            starBtn.textContent = note.starred ? "★" : "☆";
+            note.updatedAt = new Date().toISOString();
+            persistNotes();
+          });
+          card.appendChild(starBtn);
+
+          card.addEventListener("click", () => {
+            flushPendingNoteSave();
+            ui.selectedNoteId = note.id;
+            renderNotesList();
+            renderNoteEditor();
+          });
+
+          card.addEventListener("dragstart", (e) => {
+            ui.dragNoteId = note.id;
+            card.classList.add("dragging");
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", note.id);
+            }
+          });
+
+          card.addEventListener("dragend", () => {
+            ui.dragNoteId = null;
+            card.classList.remove("dragging");
+            els.notesDaysContainer.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+          });
+
+          card.addEventListener("dragover", (e) => {
+            if (!ui.dragNoteId || ui.dragNoteId === note.id) return;
+            e.preventDefault();
+            card.classList.add("drag-over");
+          });
+
+          card.addEventListener("dragleave", () => {
+            card.classList.remove("drag-over");
+          });
+
+          card.addEventListener("drop", (e) => {
+            e.preventDefault();
+            card.classList.remove("drag-over");
+            const sourceId = ui.dragNoteId;
+            if (!sourceId || sourceId === note.id) return;
+            reorderNoteBefore(sourceId, note.id);
+          });
+
+          group.appendChild(card);
+        });
+      }
+
+      els.notesDaysContainer.appendChild(group);
+    });
+  }
+
+  function renderNoteEditor() {
+    if (!els.notesEditorEmpty || !els.notesEditorActive) return;
+    const note = notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note) {
+      els.notesEditorEmpty.classList.remove("hidden");
+      els.notesEditorActive.classList.add("hidden");
+      return;
+    }
+
+    els.notesEditorEmpty.classList.add("hidden");
+    els.notesEditorActive.classList.remove("hidden");
+    els.noteTitleInput.value = note.title || "";
+    els.noteDateBadge.textContent = formatDayLabel(note.date);
+    if (els.noteRescheduleDate) {
+      els.noteRescheduleDate.value = note.date || getLocalDateStr(0);
+    }
+    els.noteRichEditor.innerHTML = sanitizeTodoHtml(note.html || "");
+    els.notesSaveFeedback.classList.remove("is-saving");
+    els.notesSaveFeedback.textContent = "";
+  }
+
+  function scheduleNoteSave(immediate = false) {
+    if (ui.notesSaveTimer) {
+      clearTimeout(ui.notesSaveTimer);
+      ui.notesSaveTimer = null;
+    }
+    if (immediate) {
+      commitNoteSave();
+      return;
+    }
+    if (ui.notesFeedbackTimer) {
+      clearTimeout(ui.notesFeedbackTimer);
+      ui.notesFeedbackTimer = null;
+    }
+    els.notesSaveFeedback.classList.add("is-saving");
+    els.notesSaveFeedback.textContent = "Saving...";
+    ui.notesSaveTimer = setTimeout(() => {
+      ui.notesSaveTimer = null;
+      commitNoteSave();
+    }, 450);
+  }
+
+  function flushPendingNoteSave() {
+    if (ui.notesSaveTimer) {
+      clearTimeout(ui.notesSaveTimer);
+      ui.notesSaveTimer = null;
+      commitNoteSave();
+    }
+  }
+
+  function commitNoteSave() {
+    const note = notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note) return;
+
+    note.title = els.noteTitleInput.value.trim() || "Untitled Meeting";
+    note.html = sanitizeTodoHtml(els.noteRichEditor.innerHTML);
+    note.updatedAt = new Date().toISOString();
+    persistNotes();
+    renderNotesList();
+
+    els.notesSaveFeedback.classList.remove("is-saving");
+    els.notesSaveFeedback.textContent = "Saved ✓";
+    if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
+    ui.notesFeedbackTimer = setTimeout(() => {
+      els.notesSaveFeedback.textContent = "";
+    }, 1500);
+  }
+
+  function deleteSelectedNote() {
+    if (!ui.selectedNoteId) return;
+    if (ui.notesSaveTimer) {
+      clearTimeout(ui.notesSaveTimer);
+      ui.notesSaveTimer = null;
+    }
+    notesState.notes = notesState.notes.filter((n) => n.id !== ui.selectedNoteId);
+    ui.selectedNoteId = notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || notesState.notes[0]?.id || null;
+    persistNotes();
+    renderNotesList();
+    renderNoteEditor();
+  }
+
+  function reorderNoteBefore(sourceId, targetId) {
+    const srcIdx = notesState.notes.findIndex((n) => n.id === sourceId);
+    const tgtIdx = notesState.notes.findIndex((n) => n.id === targetId);
+    if (srcIdx === -1 || tgtIdx === -1) return;
+
+    const [moved] = notesState.notes.splice(srcIdx, 1);
+    const newTgtIdx = notesState.notes.findIndex((n) => n.id === targetId);
+    moved.date = notesState.notes[newTgtIdx].date;
+    moved.updatedAt = new Date().toISOString();
+    notesState.notes.splice(newTgtIdx, 0, moved);
+
+    persistNotes();
+    renderNotesList();
+    if (ui.selectedNoteId === moved.id) {
+      renderNoteEditor();
+    }
+  }
+
+  function rescheduleSelectedNote(newDate) {
+    const note = notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note || !newDate) return;
+    flushPendingNoteSave();
+    note.date = newDate;
+    note.updatedAt = new Date().toISOString();
+    ensureDateOffsetVisible(newDate);
+    persistNotes();
+    renderNotesList();
+    renderNoteEditor();
+  }
+
+  function openNoteById(noteId) {
+    const note = notesState.notes.find((n) => n.id === noteId);
+    if (!note) return;
+    ui.selectedNoteId = note.id;
+    ensureDateOffsetVisible(note.date);
+    switchView("notes");
+  }
+
+  function processNoteTodoTags() {
+    if (!els.noteRichEditor || !ui.selectedNoteId) return;
+    const sourceNote = notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    const editor = els.noteRichEditor;
+    const tagRegex = /@todo\b[:\s-]*/i;
+    let addedCount = 0;
+
+    // Collect candidate blocks (list items, paragraphs, divs) or top-level text lines
+    const candidates = Array.from(editor.querySelectorAll("li, p, div")).filter((el) => {
+      // Only process leaf-ish blocks that don't contain child blocks with @todo
+      const hasChildBlocks = Array.from(el.querySelectorAll("li, p, div")).some((c) => tagRegex.test(c.textContent || ""));
+      return !hasChildBlocks && tagRegex.test(el.textContent || "");
+    });
+
+    const sourceMeta = {
+      sourceNoteId: sourceNote?.id || "",
+      sourceNoteTitle: sourceNote?.title || "Meeting",
+      sourceNoteDate: sourceNote?.date || "",
+    };
+
+    if (candidates.length) {
+      candidates.forEach((el) => {
+        const clone = el.cloneNode(true);
+        stripTagFromNode(clone, tagRegex);
+        const cleanedHtml = sanitizeTodoHtml(clone.innerHTML).trim();
+        const cleanedText = stripHtml(cleanedHtml).trim();
+        if (cleanedText) {
+          todosState.todos.unshift({
+            id: "todo-" + Date.now().toString(36) + "-" + addedCount + Math.random().toString(36).slice(2, 5),
+            status: "todo",
+            priority: "none",
+            starred: false,
+            html: cleanedHtml,
+            targetDate: "",
+            blocked: false,
+            requestor: "",
+            ...sourceMeta,
+            updatedAt: new Date().toISOString(),
+          });
+          replaceTagWithCheck(el, /@todo\b/i);
+          addedCount++;
+        }
+      });
+    } else if (tagRegex.test(editor.textContent || "")) {
+      // Fallback: plain text directly inside editor without block wrappers
+      Array.from(editor.childNodes).forEach((node) => {
+        if (node.nodeType === Node.TEXT_NODE && tagRegex.test(node.textContent || "")) {
+          const text = node.textContent.replace(tagRegex, "").trim();
+          if (text) {
+            todosState.todos.unshift({
+              id: "todo-" + Date.now().toString(36) + "-" + addedCount + Math.random().toString(36).slice(2, 5),
+              status: "todo",
+              priority: "none",
+              starred: false,
+              html: escapeHtml(text),
+              targetDate: "",
+              blocked: false,
+              requestor: "",
+              ...sourceMeta,
+              updatedAt: new Date().toISOString(),
+            });
+            node.textContent = node.textContent.replace(/@todo\b/i, "☑");
+            addedCount++;
+          }
+        }
+      });
+    }
+
+    if (addedCount > 0) {
+      persistTodos();
+      commitNoteSave();
+      els.notesSaveFeedback.classList.remove("is-saving");
+      els.notesSaveFeedback.textContent = `Added ${addedCount} to-do${addedCount > 1 ? "s" : ""} ✓`;
+      if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
+      ui.notesFeedbackTimer = setTimeout(() => {
+        els.notesSaveFeedback.textContent = "";
+      }, 2200);
+    } else {
+      els.notesSaveFeedback.classList.remove("is-saving");
+      els.notesSaveFeedback.textContent = "No @todo tags found";
+      if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
+      ui.notesFeedbackTimer = setTimeout(() => {
+        els.notesSaveFeedback.textContent = "";
+      }, 1800);
+    }
+  }
+
+  function stripTagFromNode(root, regex) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (regex.test(node.textContent)) {
+        node.textContent = node.textContent.replace(regex, "");
+        break;
+      }
+    }
+  }
+
+  function replaceTagWithCheck(root, regex) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (regex.test(node.textContent)) {
+        node.textContent = node.textContent.replace(regex, "☑");
+        break;
+      }
+    }
   }
 
   // Helpers
