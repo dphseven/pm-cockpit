@@ -32,11 +32,6 @@
       </div>
 
       <nav class="nav-list">
-        <button class="nav-item active" data-view="intent">
-          <span class="nav-icon">◎</span>
-          <span class="nav-label">Intent</span>
-          <span class="nav-badge" id="nav-intent-count">0</span>
-        </button>
         <button class="nav-item" data-view="todos">
           <span class="nav-icon">☑</span>
           <span class="nav-label">To-Dos</span>
@@ -48,6 +43,11 @@
           <span class="nav-badge" id="nav-notes-count">0</span>
         </button>
         <hr class="nav-divider" />
+        <button class="nav-item active" data-view="intent">
+          <span class="nav-icon">◎</span>
+          <span class="nav-label">Intent</span>
+          <span class="nav-badge" id="nav-intent-count">0</span>
+        </button>
         <button class="nav-item" data-view="jira">
           <span class="nav-icon">◈</span>
           <span class="nav-label">Jira</span>
@@ -335,34 +335,16 @@
           <!-- Row 1, Col 1: Current PI Epics -->
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
-              <span class="jira-cell-title">Current PI Epics</span>
-              <span class="tag">3</span>
+              <span class="jira-cell-title">Current PI Epics <span class="muted" id="jira-current-pi-label"></span></span>
+              <span class="tag" id="jira-current-pi-count">10</span>
             </div>
-            <div class="jira-widget-body" id="jira-widget-current-pi">
-              <ul class="jira-mini-list">
-                <li>
-                  <span class="jira-mini-key">BILL-210</span>
-                  <span class="jira-mini-summary">Usage-based metering &amp; rating engine</span>
-                  <span class="jira-epic-prio prio-highest">Highest</span>
-                </li>
-                <li>
-                  <span class="jira-mini-key">GROW-215</span>
-                  <span class="jira-mini-summary">Zero-touch workspace provisioning flow</span>
-                  <span class="jira-epic-prio prio-high">High</span>
-                </li>
-                <li>
-                  <span class="jira-mini-key">PLAT-840</span>
-                  <span class="jira-mini-summary">Multi-region API gateway failover</span>
-                  <span class="jira-epic-prio prio-medium">Medium</span>
-                </li>
-              </ul>
-            </div>
+            <div class="jira-widget-body" id="jira-widget-current-pi"></div>
           </article>
 
           <!-- Row 1, Col 2: Sprint Pulse -->
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
-              <span class="jira-cell-title">Sprint Pulse</span>
+              <span class="jira-cell-title">Sprint Pulse <span class="muted" id="jira-sprint-label"></span></span>
               <span class="jira-days-badge" id="jira-sprint-days">-- days left</span>
             </div>
             <div class="jira-widget-body" id="jira-widget-pulse">
@@ -376,13 +358,33 @@
                   <span class="jira-stat-lbl">In Progress</span>
                 </div>
                 <div class="jira-stat">
+                  <span class="jira-stat-val" id="pulse-biz-review">0</span>
+                  <span class="jira-stat-lbl">Biz Review</span>
+                </div>
+                <div class="jira-stat">
                   <span class="jira-stat-val" id="pulse-done">0</span>
                   <span class="jira-stat-lbl">Done</span>
                 </div>
               </div>
-              <div class="jira-sprint-end-row">
-                <label for="jira-sprint-end" class="muted">Sprint ends</label>
-                <input type="date" id="jira-sprint-end" class="jira-sprint-end-input" />
+              <div class="jira-pulse-bars">
+                <div class="jira-bar-row">
+                  <div class="jira-bar-meta">
+                    <span class="jira-bar-label">Sprint Elapsed</span>
+                    <span class="jira-bar-val" id="pulse-time-meta">--</span>
+                  </div>
+                  <div class="jira-bar-track">
+                    <div class="jira-bar-fill is-time" id="pulse-time-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div class="jira-bar-row">
+                  <div class="jira-bar-meta">
+                    <span class="jira-bar-label">Work Complete</span>
+                    <span class="jira-bar-val" id="pulse-work-meta">0 / 0 done (0%)</span>
+                  </div>
+                  <div class="jira-bar-track">
+                    <div class="jira-bar-fill is-work" id="pulse-work-fill" style="width: 0%"></div>
+                  </div>
+                </div>
               </div>
             </div>
           </article>
@@ -390,23 +392,10 @@
           <!-- Row 2, Col 1: Next PI Epics -->
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
-              <span class="jira-cell-title">Next PI Epics</span>
-              <span class="tag">2</span>
+              <span class="jira-cell-title">Next PI Epics <span class="muted" id="jira-next-pi-label"></span></span>
+              <span class="tag" id="jira-next-pi-count">4</span>
             </div>
-            <div class="jira-widget-body" id="jira-widget-next-pi">
-              <ul class="jira-mini-list">
-                <li>
-                  <span class="jira-mini-key">BILL-304</span>
-                  <span class="jira-mini-summary">Automated enterprise dunning &amp; retries</span>
-                  <span class="jira-epic-prio prio-high">High</span>
-                </li>
-                <li>
-                  <span class="jira-mini-key">CORE-188</span>
-                  <span class="jira-mini-summary">Customer-managed encryption keys (CMEK)</span>
-                  <span class="jira-epic-prio prio-medium">Medium</span>
-                </li>
-              </ul>
-            </div>
+            <div class="jira-widget-body" id="jira-widget-next-pi"></div>
           </article>
 
           <!-- Row 2, Col 2: Blocked & Flagged -->
@@ -424,22 +413,9 @@
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
               <span class="jira-cell-title">Other Epics</span>
-              <span class="tag">2</span>
+              <span class="tag" id="jira-other-epics-count">3</span>
             </div>
-            <div class="jira-widget-body" id="jira-widget-other-epics">
-              <ul class="jira-mini-list">
-                <li>
-                  <span class="jira-mini-key">PLAT-712</span>
-                  <span class="jira-mini-summary">Developer portal self-serve API keys</span>
-                  <span class="jira-epic-prio prio-medium">Medium</span>
-                </li>
-                <li>
-                  <span class="jira-mini-key">GROW-179</span>
-                  <span class="jira-mini-summary">In-app onboarding checklist &amp; telemetry</span>
-                  <span class="jira-epic-prio prio-low">Low</span>
-                </li>
-              </ul>
-            </div>
+            <div class="jira-widget-body" id="jira-widget-other-epics"></div>
           </article>
 
           <!-- Row 3, Col 2: Empty Widget -->
@@ -457,12 +433,6 @@
               </button>
               <button type="button" class="btn btn-sm btn-primary jira-cmd-btn" id="btn-jira-create-epic">
                 + Create Epic
-              </button>
-
-              <div class="jira-cmd-divider"></div>
-
-              <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-cmd-sync">
-                Sync Jira
               </button>
 
               <div class="jira-cmd-divider"></div>
