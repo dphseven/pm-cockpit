@@ -4,109 +4,16 @@
   const STORAGE_KEY = "pm_cockpit_intent_v1";
   const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
   const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
+  const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
   const THEME_KEY = "pm_cockpit_theme";
   const VIEW_KEY = "pm_cockpit_active_view";
 
   const SAMPLE_DATA = {
-    operatingFocus: "Ship Q4 Self-Serve Billing v2 & unblock platform security sign-off",
-    intents: [
-      {
-        id: "int-1",
-        title: "Unblock Billing API v2 Security & Legal Sign-off",
-        start: "Nov",
-        end: "Q4",
-        status: "blocked",
-        team: "Billing Core",
-        engLead: "Alex Chen",
-        why: "Needed before enterprise beta customers can migrate off legacy invoicing.",
-        waitingOn: "@security-arch to confirm token retention policy in #sec-reviews",
-        docs: [
-          { id: "doc-1", name: "Billing v2 Security RFC", url: "https://docs.google.com" },
-          { id: "doc-2", name: "Data Retention One-Pager", url: "https://docs.google.com" },
-        ],
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: "int-2",
-        title: "Finalize Q4 Platform Reliability Narrative for VP Review",
-        start: "Nov 26",
-        end: "Q4",
-        status: "at-risk",
-        team: "Platform SRE",
-        engLead: "Maya Patel",
-        why: "Aligns 3 backend teams on shared latency SLOs before Friday's product review.",
-        waitingOn: "@eng-leads to drop p99 baseline numbers in the Slides deck",
-        docs: [
-          { id: "doc-3", name: "Q4 Reliability Review Slides", url: "https://slides.google.com" },
-        ],
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: "int-3",
-        title: "Self-Serve Workspace Provisioning (Zero-Touch Onboarding)",
-        start: "Q4",
-        end: "Q4",
-        status: "on-track",
-        team: "Growth Pod",
-        engLead: "Jordan Lee",
-        why: "Cuts enterprise pilot setup from 5 days of TAM time to < 10 minutes.",
-        waitingOn: "Design review of empty-state Lucid flow on Wednesday",
-        docs: [
-          { id: "doc-4", name: "Onboarding Flow (Lucid)", url: "https://lucid.app" },
-        ],
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: "int-4",
-        title: "Prep 1:1 talking points on Q1 headcount trade-offs",
-        start: "Q4",
-        end: "Q1",
-        status: "on-track",
-        team: "Core Product",
-        engLead: "",
-        why: "Make sure PM + Eng priorities match before finance locks budgets.",
-        waitingOn: "",
-        docs: [],
-        updatedAt: new Date().toISOString(),
-      },
-    ],
+    operatingFocus: "",
+    intents: [],
   };
 
-  const SAMPLE_TODOS = [
-    {
-      id: "todo-1",
-      status: "doing",
-      priority: "P0",
-      starred: true,
-      html: "Follow up with <b>@security-arch</b> on <a href=\"https://docs.google.com\" target=\"_blank\" rel=\"noopener noreferrer\">token retention RFC</a>",
-      targetDate: "2026-11-28",
-      blocked: true,
-      requestor: "VP Product",
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: "todo-2",
-      status: "todo",
-      priority: "P1",
-      starred: false,
-      html: "Review <i>p99 latency</i> numbers before Friday's product review",
-      targetDate: "2026-12-01",
-      blocked: false,
-      requestor: "Platform SRE",
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: "todo-3",
-      status: "todo",
-      priority: "none",
-      starred: false,
-      html: "Draft Q1 headcount trade-off notes for 1:1",
-      targetDate: "",
-      blocked: false,
-      requestor: "",
-      updatedAt: new Date().toISOString(),
-    },
-  ];
+  const SAMPLE_TODOS = [];
 
   function getLocalDateStr(offsetDays = 0) {
     const d = new Date();
@@ -117,39 +24,19 @@
     return `${y}-${m}-${day}`;
   }
 
-  const SAMPLE_NOTES = [
-    {
-      id: "note-1",
-      date: getLocalDateStr(0),
-      title: "Morning Standup",
-      html: "<ul><li>Billing v2 RFC awaiting final security sign-off</li><li>Confirm p99 baseline numbers with SRE</li></ul>",
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: "note-2",
-      date: getLocalDateStr(0),
-      title: "1:1 with Alex (Eng Lead)",
-      html: "<b>Topics:</b><ul><li>Q1 headcount trade-offs</li><li>Zero-touch onboarding scope</li></ul>",
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: "note-3",
-      date: getLocalDateStr(-1),
-      title: "Billing Security Review",
-      html: "Agreed on 90-day token retention policy. Follow up in <i>#sec-reviews</i>.",
-      updatedAt: new Date().toISOString(),
-    },
-  ];
+  const SAMPLE_NOTES = [];
 
   let state = loadState();
   let todosState = loadTodos();
   let notesState = loadNotes();
+  let jiraState = loadJira();
   let ui = {
     activeView: "intent",
     horizonFilter: "all",
     statusFilter: "all",
     todoStatusFilter: "all",
     todoPriorityFilter: "all",
+    jiraStatusFilter: "all",
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
     selectedNoteId: notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || notesState.notes[0]?.id || null,
@@ -173,6 +60,7 @@
     navIntentCount: document.getElementById("nav-intent-count"),
     navTodosCount: document.getElementById("nav-todos-count"),
     navNotesCount: document.getElementById("nav-notes-count"),
+    navJiraCount: document.getElementById("nav-jira-count"),
     btnNewPrimary: document.getElementById("btn-new-intent"),
     btnImportMeetingsOpen: document.getElementById("btn-import-meetings-open"),
     importMeetingsModal: document.getElementById("import-meetings-modal"),
@@ -195,6 +83,17 @@
     noteRescheduleDate: document.getElementById("note-reschedule-date"),
     notesSaveFeedback: document.getElementById("notes-save-feedback"),
     noteRichEditor: document.getElementById("note-rich-editor"),
+    jiraStatusBtns: document.querySelectorAll("#jira-status-filters .seg-btn"),
+    jiraSyncStatus: document.getElementById("jira-sync-status"),
+    jiraTbody: document.getElementById("jira-tbody"),
+    jiraModal: document.getElementById("jira-modal"),
+    jiraBaseUrl: document.getElementById("jira-base-url"),
+    jiraApiVersion: document.getElementById("jira-api-version"),
+    jiraJql: document.getElementById("jira-jql"),
+    jiraEmail: document.getElementById("jira-email"),
+    jiraToken: document.getElementById("jira-token"),
+    jiraFetchError: document.getElementById("jira-fetch-error"),
+    jiraFileInput: document.getElementById("jira-file-input"),
     inspectorEmpty: document.getElementById("inspector-empty"),
     inspectorForm: document.getElementById("inspector-form"),
     inspectorModeLabel: document.getElementById("inspector-mode-label"),
@@ -229,7 +128,7 @@
     bindEvents();
     render();
     const savedView = localStorage.getItem(VIEW_KEY);
-    if (savedView && ["intent", "todos", "notes"].includes(savedView)) {
+    if (savedView && ["intent", "todos", "notes", "jira"].includes(savedView)) {
       switchView(savedView);
     }
   }
@@ -308,6 +207,8 @@
         renderTodos();
       } else if (ui.activeView === "notes") {
         renderNotesList();
+      } else if (ui.activeView === "jira") {
+        renderJira();
       } else {
         renderIntentList();
       }
@@ -351,6 +252,8 @@
         addTodo();
       } else if (ui.activeView === "notes") {
         addMeetingNote();
+      } else if (ui.activeView === "jira") {
+        openJiraModal();
       } else {
         startNewIntent();
       }
@@ -361,12 +264,6 @@
       render();
     });
     document.getElementById("btn-delete-intent").addEventListener("click", deleteSelectedIntent);
-    document.getElementById("btn-seed-sample").addEventListener("click", () => {
-      state = structuredClone(SAMPLE_DATA);
-      ui.selectedId = state.intents[0].id;
-      persistState();
-      render();
-    });
 
     els.inspectorForm.addEventListener("input", () => scheduleIntentSave(false));
     els.inspectorForm.addEventListener("change", (e) => {
@@ -454,6 +351,57 @@
       attachRichTextBehaviors(els.noteRichEditor, () => scheduleNoteSave(false));
     }
 
+    // Jira View Events
+    document.getElementById("btn-jira-create-story")?.addEventListener("click", () => openJiraCreateModal("Story"));
+    document.getElementById("btn-jira-create-epic")?.addEventListener("click", () => openJiraCreateModal("Epic"));
+    document.getElementById("btn-close-jira-create")?.addEventListener("click", () => {
+      document.getElementById("jira-create-modal")?.classList.add("hidden");
+    });
+    document.getElementById("btn-cancel-jira-create")?.addEventListener("click", () => {
+      document.getElementById("jira-create-modal")?.classList.add("hidden");
+    });
+    document.getElementById("jira-create-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "jira-create-modal") e.target.classList.add("hidden");
+    });
+    document.getElementById("jira-create-form")?.addEventListener("submit", submitJiraCreate);
+    document.getElementById("btn-jira-cmd-sync")?.addEventListener("click", openJiraModal);
+    document.getElementById("btn-jira-cmd-import")?.addEventListener("click", () => els.jiraFileInput?.click());
+    document.getElementById("btn-jira-cmd-export")?.addEventListener("click", () => downloadJson("jira.json", jiraState));
+    document.getElementById("btn-jira-open-mine")?.addEventListener("click", () => {
+      const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+      if (!base) { openJiraModal(); return; }
+      window.open(`${base}/issues/?jql=${encodeURIComponent("assignee = currentUser() ORDER BY updated DESC")}`, "_blank", "noopener,noreferrer");
+    });
+    document.getElementById("btn-jira-open-board")?.addEventListener("click", () => {
+      const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+      if (!base) { openJiraModal(); return; }
+      window.open(base, "_blank", "noopener,noreferrer");
+    });
+    document.getElementById("btn-jira-cmd-mock")?.addEventListener("click", loadThrowawayJiraMock);
+    document.getElementById("jira-sprint-end")?.addEventListener("change", (e) => {
+      jiraState.sprintEndDate = e.target.value;
+      persistJira();
+      renderJira();
+    });
+    document.getElementById("btn-jira-cmd-clear")?.addEventListener("click", () => {
+      jiraState.issues = [];
+      jiraState.lastSyncedAt = "";
+      jiraState.syncSource = "";
+      persistJira();
+      renderJira();
+    });
+    document.getElementById("btn-close-jira-modal")?.addEventListener("click", () => {
+      els.jiraModal?.classList.add("hidden");
+    });
+    els.jiraModal?.addEventListener("click", (e) => {
+      if (e.target === els.jiraModal) els.jiraModal.classList.add("hidden");
+    });
+    document.getElementById("btn-jira-fetch")?.addEventListener("click", fetchJiraDirect);
+    document.getElementById("btn-jira-import-file")?.addEventListener("click", () => {
+      els.jiraFileInput?.click();
+    });
+    els.jiraFileInput?.addEventListener("change", handleJiraFileImport);
+
     // JSON Modal & Folder Sync
     document.getElementById("btn-close-json-modal").addEventListener("click", () => els.jsonModal.classList.add("hidden"));
     document.getElementById("btn-copy-raw-json").addEventListener("click", () => {
@@ -475,6 +423,8 @@
         els.jsonModal.classList.add("hidden");
         els.cmdModal.classList.add("hidden");
         els.importMeetingsModal?.classList.add("hidden");
+        els.jiraModal?.classList.add("hidden");
+        document.getElementById("jira-create-modal")?.classList.add("hidden");
       }
     });
 
@@ -494,7 +444,7 @@
     localStorage.setItem(VIEW_KEY, viewName);
     els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
     els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${viewName}`));
-    const labels = { intent: "Intent", todos: "To-Dos", notes: "Notes" };
+    const labels = { intent: "Intent", todos: "To-Dos", notes: "Notes", jira: "Jira" };
     els.viewTitle.textContent = labels[viewName] || "Cockpit";
 
     if (viewName === "todos") {
@@ -510,6 +460,12 @@
       els.searchInput.placeholder = "Filter notes & meetings...";
       renderNotesList();
       renderNoteEditor();
+    } else if (viewName === "jira") {
+      els.btnNewPrimary.textContent = "Sync / Import Jira";
+      els.btnNewPrimary.classList.remove("hidden");
+      els.btnImportMeetingsOpen?.classList.add("hidden");
+      els.searchInput.placeholder = "Filter Jira key, summary, assignee...";
+      renderJira();
     } else if (viewName === "intent") {
       els.btnNewPrimary.textContent = "+ New Intent";
       els.btnNewPrimary.classList.remove("hidden");
@@ -526,11 +482,15 @@
       els.navTodosCount.textContent = todosState.todos.filter((t) => t.status !== "done").length;
     }
     updateNotesBadge();
+    if (els.navJiraCount) {
+      els.navJiraCount.textContent = jiraState.issues.length;
+    }
     renderIntentList();
     renderInspector();
     renderTodos();
     renderNotesList();
     renderNoteEditor();
+    renderJira();
   }
 
   function getFilteredIntents() {
@@ -947,14 +907,18 @@
     render();
   }
 
-  function exportJsonFile() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  function downloadJson(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "intent.json";
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function exportJsonFile() {
+    downloadJson("intent.json", state);
   }
 
   function handleFileImport(e) {
@@ -1092,6 +1056,21 @@
       } catch {
         await persistNotes();
       }
+
+      try {
+        const jiraHandle = await handle.getFileHandle("jira.json");
+        const jiraFile = await jiraHandle.getFile();
+        const jiraText = await jiraFile.text();
+        if (jiraText.trim()) {
+          jiraState.issues = normalizeJiraPayload(JSON.parse(jiraText));
+          jiraState.lastSyncedAt = new Date().toISOString();
+          jiraState.syncSource = "jira.json (Folder)";
+          persistJira();
+          renderJira();
+        }
+      } catch {
+        // jira.json is optional
+      }
     } catch (err) {
       if (err.name !== "AbortError") {
         alert("Folder sync error: " + err.message);
@@ -1101,19 +1080,66 @@
 
   // Command Palette
   const COMMANDS = [
-    { label: "New Intent", shortcut: "Create", action: () => startNewIntent() },
+    { label: "Go to Intent", shortcut: "View", action: () => switchView("intent") },
+    { label: "Go to To-Dos", shortcut: "View", action: () => switchView("todos") },
+    { label: "Go to Notes", shortcut: "View", action: () => switchView("notes") },
+    { label: "Go to Jira", shortcut: "View", action: () => switchView("jira") },
+    {
+      label: "Sync / Import Jira",
+      shortcut: "Jira",
+      action: () => {
+        if (ui.activeView !== "jira") switchView("jira");
+        openJiraModal();
+      },
+    },
+    {
+      label: "New Intent",
+      shortcut: "Create",
+      action: () => {
+        if (ui.activeView !== "intent") switchView("intent");
+        startNewIntent();
+      },
+    },
+    {
+      label: "New To-Do",
+      shortcut: "Create",
+      action: () => {
+        if (ui.activeView !== "todos") switchView("todos");
+        addTodo();
+      },
+    },
+    {
+      label: "New Meeting",
+      shortcut: "Create",
+      action: () => {
+        if (ui.activeView !== "notes") switchView("notes");
+        addMeetingNote();
+      },
+    },
+    {
+      label: "Import Meetings (7am)",
+      shortcut: "Notes",
+      action: () => {
+        if (ui.activeView !== "notes") switchView("notes");
+        els.importMeetingsModal?.classList.remove("hidden");
+        els.notesImportInput?.focus();
+      },
+    },
     ...getRollingQuarters().map((q) => ({
       label: `Filter: Q${q}`,
-      shortcut: "Horizon",
+      shortcut: "Intent",
       action: () => clickHorizon(`q${q}`),
     })),
-    { label: "Filter: All Horizons", shortcut: "Horizon", action: () => clickHorizon("all") },
+    { label: "Filter: All Horizons", shortcut: "Intent", action: () => clickHorizon("all") },
     { label: "Export intent.json", shortcut: "JSON", action: () => exportJsonFile() },
-    { label: "View / Edit Raw JSON", shortcut: "JSON", action: () => openRawJsonModal() },
+    { label: "Export todos.json", shortcut: "JSON", action: () => downloadJson("todos.json", todosState) },
+    { label: "Export notes.json", shortcut: "JSON", action: () => downloadJson("notes.json", notesState) },
+    { label: "View / Edit Raw intent.json", shortcut: "JSON", action: () => openRawJsonModal() },
     { label: "Toggle Dark / Light Theme", shortcut: "UI", action: () => toggleTheme() },
   ];
 
   function clickHorizon(h) {
+    if (ui.activeView !== "intent") switchView("intent");
     const btn = document.querySelector(`#horizon-filters .seg-btn[data-horizon="${h}"]`);
     if (btn) btn.click();
   }
@@ -2172,6 +2198,353 @@
       if (regex.test(node.textContent)) {
         node.textContent = node.textContent.replace(regex, "☑");
         break;
+      }
+    }
+  }
+
+  // =========================================================================
+  // JIRA PLANE (Direct API or local jira.json)
+  // =========================================================================
+
+  function loadJira() {
+    try {
+      const raw = localStorage.getItem(JIRA_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.issues)) {
+          return {
+            config: parsed.config || {},
+            sprintEndDate: parsed.sprintEndDate || "",
+            lastSyncedAt: parsed.lastSyncedAt || "",
+            syncSource: parsed.syncSource || "",
+            issues: parsed.issues,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn("Could not parse jira localStorage.", err);
+    }
+    return {
+      config: {
+        baseUrl: "",
+        apiMode: "v2-token",
+        jql: "assignee = currentUser() ORDER BY updated DESC",
+        email: "",
+        token: "",
+      },
+      lastSyncedAt: "",
+      syncSource: "",
+      issues: [],
+    };
+  }
+
+  function persistJira() {
+    localStorage.setItem(JIRA_STORAGE_KEY, JSON.stringify(jiraState, null, 2));
+    if (els.navJiraCount) {
+      els.navJiraCount.textContent = jiraState.issues.length;
+    }
+  }
+
+  function openJiraModal() {
+    if (!els.jiraModal) return;
+    const cfg = jiraState.config || {};
+    els.jiraBaseUrl.value = cfg.baseUrl || "";
+    els.jiraApiVersion.value = cfg.apiMode || "v2-token";
+    els.jiraJql.value = cfg.jql || "assignee = currentUser() ORDER BY updated DESC";
+    els.jiraEmail.value = cfg.email || "";
+    els.jiraToken.value = cfg.token || "";
+    els.jiraFetchError.textContent = "";
+    els.jiraModal.classList.remove("hidden");
+  }
+
+  function normalizeJiraPayload(parsed) {
+    const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.issues) ? parsed.issues : null;
+    if (!rawList) {
+      throw new Error("Expected a Jira REST response ({ issues: [...] }) or an array of issues.");
+    }
+    const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+
+    return rawList.map((item) => {
+      if (item.fields) {
+        const f = item.fields;
+        const catKey = (f.status?.statusCategory?.key || "").toLowerCase();
+        return {
+          key: item.key || "",
+          summary: f.summary || "",
+          type: f.issuetype?.name || "Task",
+          status: f.status?.name || "To Do",
+          statusCategory: catKey === "indeterminate" ? "inprogress" : catKey === "done" ? "done" : "todo",
+          assignee: f.assignee?.displayName || "Unassigned",
+          priority: f.priority?.name || "",
+          url: base && item.key ? `${base}/browse/${item.key}` : "",
+        };
+      }
+      const statusLower = String(item.status || "").toLowerCase();
+      const cat = item.statusCategory ||
+        (statusLower.includes("progress") || statusLower.includes("review") ? "inprogress" :
+          statusLower.includes("done") || statusLower.includes("closed") ? "done" : "todo");
+      return {
+        key: item.key || "",
+        summary: item.summary || item.title || "",
+        type: item.type || "Task",
+        status: item.status || "To Do",
+        statusCategory: cat,
+        assignee: item.assignee || "Unassigned",
+        priority: item.priority || "",
+        url: item.url || (base && item.key ? `${base}/browse/${item.key}` : ""),
+      };
+    });
+  }
+
+  async function fetchJiraDirect() {
+    const baseUrl = els.jiraBaseUrl.value.trim().replace(/\/+$/, "");
+    const apiMode = els.jiraApiVersion.value;
+    const jql = els.jiraJql.value.trim() || "assignee = currentUser() ORDER BY updated DESC";
+    const email = els.jiraEmail.value.trim();
+    const token = els.jiraToken.value.trim();
+
+    jiraState.config = { baseUrl, apiMode, jql, email, token };
+    persistJira();
+
+    if (!baseUrl) {
+      els.jiraFetchError.textContent = "Enter your Jira Base URL.";
+      return;
+    }
+
+    els.jiraFetchError.textContent = "Fetching...";
+    const headers = { Accept: "application/json" };
+    const fetchOpts = { method: "GET", headers };
+
+    if (apiMode === "v3-cloud") {
+      if (!email || !token) {
+        els.jiraFetchError.textContent = "Cloud mode requires Email and API Token.";
+        return;
+      }
+      headers.Authorization = "Basic " + btoa(`${email}:${token}`);
+    } else if (apiMode === "v2-token") {
+      if (!token) {
+        els.jiraFetchError.textContent = "Bearer PAT mode requires a token.";
+        return;
+      }
+      headers.Authorization = `Bearer ${token}`;
+    } else {
+      fetchOpts.credentials = "include";
+    }
+
+    const endpoint = apiMode === "v3-cloud"
+      ? `${baseUrl}/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee`
+      : `${baseUrl}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee`;
+
+    try {
+      const res = await fetch(endpoint, fetchOpts);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      }
+      const data = await res.json();
+      jiraState.issues = normalizeJiraPayload(data);
+      jiraState.lastSyncedAt = new Date().toISOString();
+      jiraState.syncSource = "Direct API";
+      persistJira();
+      renderJira();
+      els.jiraModal.classList.add("hidden");
+    } catch (err) {
+      els.jiraFetchError.textContent = `Fetch failed (${err.message}). If blocked by CORS, use Option 2 (jira.json).`;
+    }
+  }
+
+  function handleJiraFileImport(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        jiraState.issues = normalizeJiraPayload(JSON.parse(reader.result));
+        jiraState.lastSyncedAt = new Date().toISOString();
+        jiraState.syncSource = file.name;
+        persistJira();
+        renderJira();
+        els.jiraModal?.classList.add("hidden");
+      } catch (err) {
+        els.jiraFetchError.textContent = "Invalid jira.json: " + err.message;
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  function openJiraCreateModal(issueType = "Story") {
+    const modal = document.getElementById("jira-create-modal");
+    if (!modal) return;
+    document.getElementById("jira-create-title").textContent = `Create ${issueType}`;
+    document.getElementById("jira-create-type").value = issueType;
+    document.getElementById("jira-create-summary").value = "";
+    document.getElementById("jira-create-desc").value = "";
+    const statusEl = document.getElementById("jira-create-status");
+    const hasLiveConfig = Boolean(jiraState.config?.baseUrl && jiraState.syncSource !== "Mock (throwaway)");
+    statusEl.textContent = hasLiveConfig ? "" : "Mock mode: will add issue locally";
+    modal.classList.remove("hidden");
+    document.getElementById("jira-create-summary").focus();
+  }
+
+  async function submitJiraCreate(e) {
+    e.preventDefault();
+    const type = document.getElementById("jira-create-type").value;
+    const projectKey = (document.getElementById("jira-create-project").value.trim() || "BILL").toUpperCase();
+    const priority = document.getElementById("jira-create-priority").value;
+    const summary = document.getElementById("jira-create-summary").value.trim();
+    const description = document.getElementById("jira-create-desc").value.trim();
+    const statusEl = document.getElementById("jira-create-status");
+    if (!summary) return;
+
+    const cfg = jiraState.config || {};
+    const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
+
+    // Mocked connection if no live baseUrl or currently using Mock data
+    if (!baseUrl || jiraState.syncSource === "Mock (throwaway)") {
+      const nextNum = 420 + jiraState.issues.length + 1;
+      const key = `${projectKey}-${nextNum}`;
+      jiraState.issues.unshift({
+        key,
+        summary,
+        description,
+        type,
+        status: "To Do",
+        statusCategory: "todo",
+        assignee: "You",
+        priority,
+        url: "",
+      });
+      jiraState.lastSyncedAt = new Date().toISOString();
+      jiraState.syncSource = "Mock (throwaway)";
+      persistJira();
+      renderJira();
+      document.getElementById("jira-create-modal")?.classList.add("hidden");
+      if (els.jiraSyncStatus) {
+        els.jiraSyncStatus.textContent = `Created ${key} (Mock) ✓`;
+      }
+      return;
+    }
+
+    // Live Jira REST API attempt (v2 Server/DC or v3 Cloud)
+    statusEl.textContent = "Creating in Jira...";
+    const headers = { "Content-Type": "application/json", Accept: "application/json" };
+    const fetchOpts = { method: "POST", headers };
+    if (cfg.apiMode === "v3-cloud") {
+      headers.Authorization = "Basic " + btoa(`${cfg.email}:${cfg.token}`);
+    } else if (cfg.apiMode === "v2-token") {
+      headers.Authorization = `Bearer ${cfg.token}`;
+    } else {
+      fetchOpts.credentials = "include";
+    }
+
+    const endpoint = cfg.apiMode === "v3-cloud"
+      ? `${baseUrl}/rest/api/3/issue`
+      : `${baseUrl}/rest/api/2/issue`;
+
+    fetchOpts.body = JSON.stringify({
+      fields: {
+        project: { key: projectKey },
+        summary,
+        description,
+        issuetype: { name: type },
+        priority: { name: priority },
+      },
+    });
+
+    try {
+      const res = await fetch(endpoint, fetchOpts);
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      const created = await res.json();
+      const key = created.key || `${projectKey}-NEW`;
+      jiraState.issues.unshift({
+        key,
+        summary,
+        type,
+        status: "To Do",
+        statusCategory: "todo",
+        assignee: "You",
+        priority,
+        url: `${baseUrl}/browse/${key}`,
+      });
+      jiraState.lastSyncedAt = new Date().toISOString();
+      persistJira();
+      renderJira();
+      document.getElementById("jira-create-modal")?.classList.add("hidden");
+    } catch (err) {
+      statusEl.textContent = `Failed (${err.message}).`;
+    }
+  }
+
+  function loadThrowawayJiraMock() {
+    jiraState.issues = [
+      { key: "BILL-412", summary: "Token retention policy sign-off with Security", type: "Story", status: "Blocked", statusCategory: "inprogress", assignee: "Alex Chen", priority: "Highest", url: "" },
+      { key: "BILL-418", summary: "Self-serve invoice PDF export endpoint", type: "Story", status: "In Progress", statusCategory: "inprogress", assignee: "Maya Patel", priority: "High", url: "" },
+      { key: "PLAT-903", summary: "API Gateway p99 latency alert thresholds", type: "Task", status: "In Review", statusCategory: "inprogress", assignee: "Jordan Lee", priority: "High", url: "" },
+      { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", type: "Epic", status: "In Progress", statusCategory: "inprogress", assignee: "You", priority: "Medium", url: "" },
+      { key: "CORE-104", summary: "Audit log retention schema migration", type: "Bug", status: "To Do", statusCategory: "todo", assignee: "Unassigned", priority: "High", url: "" },
+      { key: "CORE-109", summary: "SSO session timeout edge case on Island", type: "Bug", status: "To Do", statusCategory: "todo", assignee: "Unassigned", priority: "Medium", url: "" },
+      { key: "BILL-390", summary: "Stripe webhook idempotency hardening", type: "Story", status: "Done", statusCategory: "done", assignee: "Alex Chen", priority: "High", url: "" },
+    ];
+    jiraState.sprintEndDate = jiraState.sprintEndDate || getLocalDateStr(5);
+    jiraState.lastSyncedAt = new Date().toISOString();
+    jiraState.syncSource = "Mock (throwaway)";
+    persistJira();
+    renderJira();
+  }
+
+  function renderJira() {
+    if (els.jiraSyncStatus) {
+      if (jiraState.lastSyncedAt) {
+        const t = new Date(jiraState.lastSyncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        els.jiraSyncStatus.textContent = `${jiraState.syncSource || "Synced"} · ${t}`;
+      } else {
+        els.jiraSyncStatus.textContent = "Not synced";
+      }
+    }
+
+    const issues = jiraState.issues;
+    const stories = issues.filter((i) => !/epic/i.test(i.type));
+    const todoCount = stories.filter((i) => i.statusCategory === "todo").length;
+    const progCount = stories.filter((i) => i.statusCategory === "inprogress").length;
+    const doneCount = stories.filter((i) => i.statusCategory === "done").length;
+
+    const pTodo = document.getElementById("pulse-todo");
+    const pInProg = document.getElementById("pulse-inprog");
+    const pDone = document.getElementById("pulse-done");
+    if (pTodo) pTodo.textContent = todoCount;
+    if (pInProg) pInProg.textContent = progCount;
+    if (pDone) pDone.textContent = doneCount;
+
+    const sprintEndInput = document.getElementById("jira-sprint-end");
+    if (sprintEndInput) {
+      sprintEndInput.value = jiraState.sprintEndDate || "";
+    }
+    const daysBadge = document.getElementById("jira-sprint-days");
+    if (daysBadge) {
+      if (jiraState.sprintEndDate) {
+        const today = new Date(getLocalDateStr(0) + "T00:00:00");
+        const end = new Date(jiraState.sprintEndDate + "T00:00:00");
+        const diff = Math.round((end - today) / (1000 * 60 * 60 * 24));
+        daysBadge.textContent = diff === 1 ? "1 day left" : `${diff} days left`;
+      } else {
+        daysBadge.textContent = "-- days left";
+      }
+    }
+
+    const blocked = issues.filter((i) => /block|flag|imped/i.test(i.status));
+    const blockedCountEl = document.getElementById("jira-blocked-count");
+    if (blockedCountEl) blockedCountEl.textContent = blocked.length;
+
+    const blockedEl = document.getElementById("jira-widget-blocked");
+    if (blockedEl) {
+      if (!blocked.length) {
+        blockedEl.innerHTML = `<p class="muted">No blocked or flagged tickets.</p>`;
+      } else {
+        blockedEl.innerHTML = `<ul class="jira-mini-list">` +
+          blocked.slice(0, 4).map((i) =>
+            `<li><span class="jira-mini-key">${escapeHtml(i.key)}</span><span>${escapeHtml(i.summary)}</span></li>`
+          ).join("") +
+          `</ul>`;
       }
     }
   }
