@@ -5,6 +5,7 @@
   const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
   const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
   const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
+  const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
   const THEME_KEY = "pm_cockpit_theme";
   const VIEW_KEY = "pm_cockpit_active_view";
   const FOLDER_EXPECTED_KEY = "pm_cockpit_folder_expected";
@@ -60,6 +61,7 @@
   let todosState = loadTodos();
   let notesState = loadNotes();
   let jiraState = loadJira();
+  let profileState = loadProfile();
   let piCalendar = [];
   let ui = {
     activeView: "intent",
@@ -443,11 +445,12 @@
         start: normalizedStart,
         end: normalizedEnd,
         status: "not-started",
-        team: "",
+        team: (profileState.team || "").trim(),
         engLead: "",
         why: (whyEl?.value || "").trim(),
         waitingOn: "",
         docs: [],
+        epics: [],
         updatedAt: new Date().toISOString(),
       };
       state.intents.unshift(newItem);
@@ -606,6 +609,33 @@
     }
 
     // Jira View Events
+    document.getElementById("btn-assign-epic")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = document.getElementById("epic-assign-popover");
+      const search = document.getElementById("epic-assign-search");
+      if (!pop) return;
+      const willOpen = pop.classList.contains("hidden");
+      pop.classList.toggle("hidden", !willOpen);
+      if (willOpen) {
+        if (search) search.value = "";
+        renderAssignEpicList("");
+        search?.focus();
+      }
+    });
+    document.getElementById("epic-assign-search")?.addEventListener("input", (e) => {
+      renderAssignEpicList(e.target.value);
+    });
+    document.getElementById("btn-new-intent-epic")?.addEventListener("click", () => {
+      if (!ui.selectedId) return;
+      openJiraCreateModal("Epic", { intentId: ui.selectedId });
+    });
+    document.addEventListener("click", (e) => {
+      const pop = document.getElementById("epic-assign-popover");
+      if (!pop || pop.classList.contains("hidden")) return;
+      if (!pop.contains(e.target) && e.target.id !== "btn-assign-epic") {
+        pop.classList.add("hidden");
+      }
+    });
     document.getElementById("btn-jira-create-story")?.addEventListener("click", () => openJiraCreateModal("Story"));
     document.getElementById("btn-jira-create-epic")?.addEventListener("click", () => openJiraCreateModal("Epic"));
     document.getElementById("btn-close-jira-create")?.addEventListener("click", () => {
@@ -692,6 +722,19 @@
     });
     document.getElementById("btn-settings-connect-folder")?.addEventListener("click", connectLocalFolder);
     document.getElementById("btn-settings-forget-folder")?.addEventListener("click", forgetSavedFolder);
+    const aboutTeamInput = document.getElementById("settings-about-team");
+    aboutTeamInput?.addEventListener("input", () => {
+      profileState.team = aboutTeamInput.value.trim();
+      saveProfile();
+      const statusEl = document.getElementById("settings-about-status");
+      if (statusEl) {
+        statusEl.textContent = "Saved ✓";
+        clearTimeout(ui.aboutSaveTimer);
+        ui.aboutSaveTimer = setTimeout(() => {
+          statusEl.textContent = "";
+        }, 1800);
+      }
+    });
     document.getElementById("btn-banner-reconnect")?.addEventListener("click", reconnectOrPickFolder);
     document.getElementById("btn-banner-dismiss")?.addEventListener("click", () => {
       ui.folderBannerDismissed = true;
@@ -812,6 +855,7 @@
           item.why,
           item.waitingOn,
           ...(item.docs || []).map((d) => d.name),
+          ...(item.epics || []).map((e) => `${e.key || e} ${e.summary || ""}`),
         ]
           .join(" ")
           .toLowerCase();
@@ -990,11 +1034,13 @@
         : `<span class="muted">No next action</span>`;
 
       const spanLabel = formatSpan(item);
+      const epicCount = (item.epics || []).length;
 
       card.innerHTML = `
         <div class="card-top">
           <h3 class="card-title">${escapeHtml(item.title)}</h3>
           <div class="card-badges">
+            ${epicCount ? `<span class="badge badge-epic-count">${epicCount} ${epicCount === 1 ? "epic" : "epics"}</span>` : ""}
             ${spanLabel ? `<span class="badge badge-horizon">${escapeHtml(spanLabel)}</span>` : ""}
             <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(formatStatus(item.status))}</span>
           </div>
@@ -1052,8 +1098,173 @@
       editing: false,
     }));
     renderInspectorDocs();
+    document.getElementById("epic-assign-popover")?.classList.add("hidden");
+    renderInspectorEpics(item);
     els.saveFeedback.classList.remove("is-saving");
     els.saveFeedback.textContent = "";
+  }
+
+  function normalizeEpicsList(epics) {
+    const seen = new Set();
+    const out = [];
+    (epics || []).forEach((ep) => {
+      const key = String(typeof ep === "string" ? ep : ep?.key || "").trim().toUpperCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push({
+        key,
+        summary: typeof ep === "object" && ep?.summary ? String(ep.summary).trim() : "",
+      });
+    });
+    return out;
+  }
+
+  function getEpicOwnerMap() {
+    const map = new Map();
+    state.intents.forEach((intent) => {
+      normalizeEpicsList(intent.epics).forEach((ep) => {
+        if (!map.has(ep.key)) map.set(ep.key, intent);
+      });
+    });
+    return map;
+  }
+
+  function assignEpicToIntent(intentId, epicObj) {
+    const key = String(epicObj?.key || "").trim().toUpperCase();
+    if (!key) return;
+    const summary = (epicObj?.summary || "").trim();
+
+    // Enforce 1 intent -> N epics: remove from any other parent intent first
+    state.intents.forEach((intent) => {
+      if (intent.id !== intentId && Array.isArray(intent.epics)) {
+        const before = intent.epics.length;
+        intent.epics = normalizeEpicsList(intent.epics).filter((e) => e.key !== key);
+        if (intent.epics.length !== before) {
+          intent.updatedAt = new Date().toISOString();
+        }
+      }
+    });
+
+    const target = state.intents.find((i) => i.id === intentId);
+    if (!target) return;
+    const list = normalizeEpicsList(target.epics);
+    if (!list.some((e) => e.key === key)) {
+      list.push({ key, summary });
+    }
+    target.epics = list;
+    target.updatedAt = new Date().toISOString();
+
+    persistState();
+    renderIntentList();
+    if (ui.selectedId === intentId) {
+      renderInspectorEpics(target);
+    }
+  }
+
+  function unlinkEpicFromIntent(intentId, epicKey) {
+    const key = String(epicKey || "").trim().toUpperCase();
+    const target = state.intents.find((i) => i.id === intentId);
+    if (!target) return;
+    target.epics = normalizeEpicsList(target.epics).filter((e) => e.key !== key);
+    target.updatedAt = new Date().toISOString();
+    persistState();
+    renderIntentList();
+    if (ui.selectedId === intentId) {
+      renderInspectorEpics(target);
+    }
+  }
+
+  function renderInspectorEpics(item) {
+    const container = document.getElementById("field-epics-list");
+    if (!container) return;
+    const linked = normalizeEpicsList(item?.epics);
+    if (!linked.length) {
+      container.innerHTML = `<div class="docs-empty">No epics linked yet.</div>`;
+      return;
+    }
+
+    const knownMap = new Map(getKnownEpics().map((ep) => [ep.key.toUpperCase(), ep]));
+    const issueMap = new Map(jiraState.issues.map((i) => [i.key.toUpperCase(), i]));
+    const baseUrl = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+
+    container.innerHTML = "";
+    linked.forEach((ep) => {
+      const live = issueMap.get(ep.key);
+      const known = knownMap.get(ep.key);
+      const summary = live?.summary || known?.summary || ep.summary || ep.key;
+      const status = live?.status || known?.status || "";
+      const cat = (live?.statusCategory || "").toLowerCase();
+      const url = live?.url || (baseUrl ? `${baseUrl}/browse/${encodeURIComponent(ep.key)}` : "");
+
+      const row = document.createElement("div");
+      row.className = "epic-chip-row";
+
+      const keyHtml = url
+        ? `<a class="epic-chip-key" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ep.key)}</a>`
+        : `<span class="epic-chip-key">${escapeHtml(ep.key)}</span>`;
+
+      const statusClass = cat === "done" || /done|closed/i.test(status)
+        ? "is-done"
+        : cat === "inprogress" || /progress|active/i.test(status)
+          ? "is-inprogress"
+          : "";
+
+      row.innerHTML = `
+        <div class="epic-chip-main">
+          ${keyHtml}
+          <span class="epic-chip-summary" title="${escapeHtml(summary)}">${escapeHtml(summary)}</span>
+        </div>
+        <div class="epic-chip-meta">
+          ${status ? `<span class="epic-status-pill ${statusClass}">${escapeHtml(status)}</span>` : ""}
+          <button type="button" class="epic-unlink-btn" title="Unlink epic from intent" aria-label="Unlink ${escapeHtml(ep.key)}">×</button>
+        </div>
+      `;
+
+      row.querySelector(".epic-unlink-btn")?.addEventListener("click", () => {
+        unlinkEpicFromIntent(item.id, ep.key);
+      });
+
+      container.appendChild(row);
+    });
+  }
+
+  function renderAssignEpicList(query = "") {
+    const listEl = document.getElementById("epic-assign-list");
+    if (!listEl) return;
+    const currentIntent = state.intents.find((i) => i.id === ui.selectedId);
+    const alreadyLinked = new Set(normalizeEpicsList(currentIntent?.epics).map((e) => e.key));
+    const ownerMap = getEpicOwnerMap();
+    const q = query.trim().toLowerCase();
+
+    const candidates = getKnownEpics()
+      .filter((ep) => !alreadyLinked.has(ep.key.toUpperCase()))
+      .filter((ep) => !q || `${ep.key} ${ep.summary}`.toLowerCase().includes(q));
+
+    if (!candidates.length) {
+      listEl.innerHTML = `<div class="docs-empty">No matching epics available.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = "";
+    candidates.forEach((ep) => {
+      const owner = ownerMap.get(ep.key.toUpperCase());
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "epic-assign-option";
+      btn.innerHTML = `
+        <span class="epic-assign-option-main">
+          <span class="epic-chip-key">${escapeHtml(ep.key)}</span>
+          <span class="epic-assign-option-summary">${escapeHtml(ep.summary)}</span>
+        </span>
+        ${owner ? `<span class="epic-assign-owner" title="Will move from ${escapeHtml(owner.title)}">in: ${escapeHtml(owner.title)}</span>` : ""}
+      `;
+      btn.addEventListener("click", () => {
+        if (!ui.selectedId) return;
+        assignEpicToIntent(ui.selectedId, ep);
+        document.getElementById("epic-assign-popover")?.classList.add("hidden");
+      });
+      listEl.appendChild(btn);
+    });
   }
 
   function normalizeDocsForSave(docs) {
@@ -1288,11 +1499,12 @@
       start: defaultSpan,
       end: defaultSpan,
       status: "not-started",
-      team: "",
+      team: (profileState.team || "").trim(),
       engLead: "",
       why: "",
       waitingOn: "",
       docs: [],
+      epics: [],
       updatedAt: new Date().toISOString(),
     };
     state.intents.unshift(newItem);
@@ -1747,6 +1959,10 @@
     if (els.jiraJql) els.jiraJql.value = cfg.jql || "assignee = currentUser() ORDER BY updated DESC";
     if (els.jiraEmail) els.jiraEmail.value = cfg.email || "";
     if (els.jiraToken) els.jiraToken.value = cfg.token || "";
+    const aboutTeamInput = document.getElementById("settings-about-team");
+    if (aboutTeamInput && document.activeElement !== aboutTeamInput) {
+      aboutTeamInput.value = profileState.team || "";
+    }
   }
 
   // =========================================================================
@@ -3585,6 +3801,27 @@
     localStorage.setItem(JIRA_STORAGE_KEY, JSON.stringify(jiraState, null, 2));
   }
 
+  function loadProfile() {
+    try {
+      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            team: typeof parsed.team === "string" ? parsed.team : "",
+          };
+        }
+      }
+    } catch (err) {
+      console.warn("Could not parse profile settings:", err);
+    }
+    return { team: "" };
+  }
+
+  function saveProfile() {
+    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profileState, null, 2));
+  }
+
   function switchSettingsTab(tabName) {
     const target = tabName || "appearance";
     document.querySelectorAll(".settings-tab").forEach((btn) => {
@@ -3770,9 +4007,10 @@
     e.target.value = "";
   }
 
-  function openJiraCreateModal(issueType = "Story") {
+  function openJiraCreateModal(issueType = "Story", opts = {}) {
     const modal = document.getElementById("jira-create-modal");
     if (!modal) return;
+    ui.creatingEpicForIntentId = issueType === "Epic" && opts.intentId ? opts.intentId : null;
     const projectKey = (jiraState.config?.defaultProject || "BILL").toUpperCase();
     document.getElementById("jira-create-title").textContent = `Create ${issueType} (${projectKey})`;
     document.getElementById("jira-create-type").value = issueType;
@@ -3780,7 +4018,16 @@
     document.getElementById("jira-create-desc").value = "";
     const statusEl = document.getElementById("jira-create-status");
     const hasLiveConfig = Boolean(jiraState.config?.baseUrl && jiraState.syncSource !== "Mock (throwaway)");
-    statusEl.textContent = hasLiveConfig ? "" : "Mock mode: will add issue locally";
+    const targetIntent = ui.creatingEpicForIntentId
+      ? state.intents.find((i) => i.id === ui.creatingEpicForIntentId)
+      : null;
+    if (targetIntent) {
+      statusEl.textContent = hasLiveConfig
+        ? `Will link to: ${targetIntent.title}`
+        : `Mock mode: will add locally & link to "${targetIntent.title}"`;
+    } else {
+      statusEl.textContent = hasLiveConfig ? "" : "Mock mode: will add issue locally";
+    }
     modal.classList.remove("hidden");
     document.getElementById("jira-create-summary").focus();
   }
@@ -3817,6 +4064,10 @@
       jiraState.syncSource = "Mock (throwaway)";
       persistJira();
       renderJira();
+      if (type === "Epic" && ui.creatingEpicForIntentId) {
+        assignEpicToIntent(ui.creatingEpicForIntentId, { key, summary });
+        ui.creatingEpicForIntentId = null;
+      }
       document.getElementById("jira-create-modal")?.classList.add("hidden");
       if (els.jiraSyncStatus) {
         els.jiraSyncStatus.textContent = `Created ${key} (Mock) ✓`;
@@ -3868,6 +4119,10 @@
       jiraState.lastSyncedAt = new Date().toISOString();
       persistJira();
       renderJira();
+      if (type === "Epic" && ui.creatingEpicForIntentId) {
+        assignEpicToIntent(ui.creatingEpicForIntentId, { key, summary });
+        ui.creatingEpicForIntentId = null;
+      }
       document.getElementById("jira-create-modal")?.classList.add("hidden");
     } catch (err) {
       statusEl.textContent = `Failed (${err.message}).`;
