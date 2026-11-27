@@ -35,23 +35,23 @@
         <button class="nav-item" data-view="todos">
           <span class="nav-icon">☑</span>
           <span class="nav-label">To-Dos</span>
-          <span class="nav-badge" id="nav-todos-count">0</span>
         </button>
         <button class="nav-item" data-view="notes">
           <span class="nav-icon">✎</span>
           <span class="nav-label">Notes</span>
-          <span class="nav-badge" id="nav-notes-count">0</span>
         </button>
         <hr class="nav-divider" />
         <button class="nav-item active" data-view="intent">
           <span class="nav-icon">◎</span>
           <span class="nav-label">Intent</span>
-          <span class="nav-badge" id="nav-intent-count">0</span>
+        </button>
+        <button class="nav-item" data-view="roadmap">
+          <span class="nav-icon">▤</span>
+          <span class="nav-label">Roadmap</span>
         </button>
         <button class="nav-item" data-view="jira">
           <span class="nav-icon">◈</span>
           <span class="nav-label">Jira</span>
-          <span class="nav-badge" id="nav-jira-count">0</span>
         </button>
       </nav>
 
@@ -201,8 +201,12 @@
               </div>
 
               <div class="form-group">
-                <label for="field-why">What Success Looks Like</label>
+                <label for="field-why">Business Value</label>
                 <textarea id="field-why" rows="3" placeholder="What changes if this succeeds?"></textarea>
+                <div class="field-helper">
+                  <span>Aim for 100–125 characters to fit cleanly on the Roadmap.</span>
+                  <span id="field-why-count" class="field-char-count">0 / 125</span>
+                </div>
               </div>
 
               <div class="form-group">
@@ -224,6 +228,27 @@
             </form>
           </aside>
         </div>
+      </section>
+
+      <!-- ROADMAP VIEW -->
+      <section class="view-section" id="view-roadmap">
+        <div class="controls-bar roadmap-toolbar">
+          <div class="segmented-control" id="roadmap-tl-spans" role="tablist" aria-label="Roadmap Timespan">
+            <button type="button" class="seg-btn" data-span="2pi-sprints">6 Sprints</button>
+            <button type="button" class="seg-btn" data-span="4pi">4 PIs</button>
+            <button type="button" class="seg-btn" data-span="6m">6 Months</button>
+            <button type="button" class="seg-btn active" data-span="12m-q">Full Year</button>
+          </div>
+          <div class="roadmap-shift-btns">
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-prev" title="Previous period">‹</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-today">Today</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-next" title="Next period">›</button>
+          </div>
+          <button type="button" class="pill" id="btn-rm-tl-compressed" aria-pressed="false">Compressed</button>
+          <button type="button" class="pill roadmap-done-toggle" id="btn-rm-tl-done" aria-pressed="false">Show Done</button>
+        </div>
+
+        <div class="roadmap-slide-frame" id="roadmap-timeline-canvas"></div>
       </section>
 
       <!-- TO-DOS VIEW -->
@@ -428,20 +453,26 @@
               <span class="jira-sync-status muted" id="jira-sync-status">Not synced</span>
             </div>
             <div class="jira-cmd-list">
-              <button type="button" class="btn btn-sm btn-primary jira-cmd-btn" id="btn-jira-create-story">
-                + Create Story
-              </button>
               <button type="button" class="btn btn-sm btn-primary jira-cmd-btn" id="btn-jira-create-epic">
                 + Create Epic
+              </button>
+              <button type="button" class="btn btn-sm btn-light-blue jira-cmd-btn" id="btn-jira-update-epic">
+                Update Epic Status
               </button>
 
               <div class="jira-cmd-divider"></div>
 
-              <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-open-mine">
-                Open My Issues ↗
+              <button type="button" class="btn btn-sm btn-primary jira-cmd-btn" id="btn-jira-create-story">
+                + Create Story
               </button>
-              <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-open-board">
-                Open Jira Home ↗
+              <button type="button" class="btn btn-sm btn-light-blue jira-cmd-btn" id="btn-jira-update-story">
+                Update Story Status
+              </button>
+
+              <div class="jira-cmd-divider"></div>
+
+              <button type="button" class="btn btn-sm btn-secondary jira-cmd-btn" id="btn-jira-open-backlog">
+                Open Team Backlog ↗
               </button>
             </div>
           </aside>
@@ -636,6 +667,46 @@
           <div class="modal-footer-btns">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-jira-create">Cancel</button>
             <button type="submit" class="btn btn-primary btn-sm" id="btn-submit-jira-create">Create Issue</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Update Epic Status Modal -->
+  <div class="modal-backdrop hidden" id="jira-epic-status-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="jira-epic-status-title">
+      <div class="modal-header">
+        <h2 id="jira-epic-status-title">Update Epic Status</h2>
+        <button class="btn btn-xs btn-ghost" id="btn-close-jira-epic-status">✕</button>
+      </div>
+      <form id="jira-epic-status-form" class="inspector-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="jira-epic-select" id="jira-status-target-label">Epic</label>
+            <select id="jira-epic-select" required></select>
+          </div>
+          <div class="form-group">
+            <label for="jira-epic-new-status">New Status</label>
+            <select id="jira-epic-new-status">
+              <option value="Backlog">Backlog</option>
+              <option value="Refinement">Refinement</option>
+              <option value="Ready">Ready</option>
+              <option value="In Progress" selected>In Progress</option>
+              <option value="In Review">In Review</option>
+              <option value="Accepted">Accepted</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="jira-epic-comment">Status Note (optional)</label>
+          <textarea id="jira-epic-comment" rows="3" placeholder="Optional comment to post to the Epic..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <span class="error-text" id="jira-epic-status-msg"></span>
+          <div class="modal-footer-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-jira-epic-status">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-submit-jira-epic-status">Update Status</button>
           </div>
         </div>
       </form>
