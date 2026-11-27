@@ -56,6 +56,29 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
+}
+
 code {
   font-family: var(--font-mono);
   font-size: 0.9em;
@@ -556,6 +579,36 @@ code {
   opacity: 0.65;
 }
 
+.intent-compact-toggle {
+  margin-left: auto;
+}
+
+.intent-list.is-compact {
+  gap: 5px;
+}
+
+.intent-list.is-compact .intent-card {
+  padding: 8px 12px;
+  gap: 0;
+  border-radius: var(--radius-sm);
+}
+
+.intent-list.is-compact .card-top {
+  align-items: center;
+}
+
+.intent-list.is-compact .card-title {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.intent-list.is-compact .card-why,
+.intent-list.is-compact .card-meta {
+  display: none;
+}
+
 .card-top {
   display: flex;
   align-items: flex-start;
@@ -605,7 +658,7 @@ code {
   color: var(--red);
 }
 
-.badge-paused, .badge-done {
+.badge-not-started, .badge-paused, .badge-done {
   background: var(--bg-elevated);
   color: var(--text-muted);
 }
@@ -747,8 +800,9 @@ code {
 
 .docs-list {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .docs-empty {
@@ -758,6 +812,7 @@ code {
 }
 
 .doc-row {
+  flex: 1 1 100%;
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: 6px;
@@ -782,14 +837,27 @@ code {
 }
 
 .doc-row-view {
+  flex: 0 1 auto;
+  display: inline-flex;
   align-items: center;
-  padding: 6px 9px;
+  gap: 5px;
+  max-width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 6px 3px 10px;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.doc-row-view:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
 }
 
 .doc-link {
   color: var(--accent);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -802,10 +870,33 @@ code {
 
 .doc-link-text {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.doc-pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  padding: 0 3px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.doc-pill-btn:hover {
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+
+.doc-pill-btn.is-remove:hover {
+  color: var(--red);
+  background: var(--red-soft);
 }
 
 .save-feedback {
@@ -1539,25 +1630,6 @@ code {
   min-height: 0;
   overflow-y: auto;
   padding-right: 10px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
-}
-
-.jira-widget-body::-webkit-scrollbar {
-  width: 5px;
-}
-
-.jira-widget-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.jira-widget-body::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 999px;
-}
-
-.jira-widget-body::-webkit-scrollbar-thumb:hover {
-  background: var(--text-dim);
 }
 
 .jira-widget-body p {
@@ -1911,6 +1983,17 @@ a.jira-mini-key:hover {
   margin-left: auto;
 }
 
+.roadmap-right-toggles {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roadmap-right-toggles .roadmap-done-toggle {
+  margin-left: 0;
+}
+
 /* Roadmap Views (Slide-Ready) */
 .roadmap-toolbar {
   flex-shrink: 0;
@@ -1920,6 +2003,97 @@ a.jira-mini-key:hover {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.roadmap-custom-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.roadmap-custom-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.roadmap-custom-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.roadmap-add-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rm-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.segmented-control-sm .seg-btn {
+  padding: 3px 10px;
+  font-size: 11.5px;
+}
+
+.roadmap-custom-inputs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rm-custom-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.rm-custom-field select,
+.rm-custom-field input[type="date"] {
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  color-scheme: dark;
+}
+
+.rm-custom-field input[type="date"]:invalid {
+  border-color: var(--red);
+}
+
+.rm-custom-sep {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .roadmap-slide-frame {
@@ -1974,6 +2148,7 @@ a.jira-mini-key:hover {
   display: inline-block;
 }
 
+.rm-dot.status-not-started { background: var(--text-muted); }
 .rm-dot.status-on-track { background: var(--green); }
 .rm-dot.status-at-risk { background: var(--amber); }
 .rm-dot.status-blocked { background: var(--red); }
@@ -2124,6 +2299,12 @@ a.jira-mini-key:hover {
   white-space: nowrap;
   z-index: 2;
   border: 1px solid transparent;
+}
+
+.rm-bar.status-not-started {
+  background: var(--bg-card-hover);
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
 }
 
 .rm-bar.status-on-track {
