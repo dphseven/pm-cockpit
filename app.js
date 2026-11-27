@@ -70,7 +70,10 @@
     showDoneTodos: false,
     pendingDoneIds: new Set(),
     pendingDoneTimers: {},
-    jiraStatusFilter: "all",
+    roadmapSpan: "12m-q",
+    roadmapOffset: 0,
+    roadmapCompressed: false,
+    roadmapShowDone: false,
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
     selectedNoteId: notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || notesState.notes[0]?.id || null,
@@ -92,10 +95,6 @@
     navItems: document.querySelectorAll(".nav-item"),
     viewSections: document.querySelectorAll(".view-section"),
     viewTitle: document.getElementById("view-title"),
-    navIntentCount: document.getElementById("nav-intent-count"),
-    navTodosCount: document.getElementById("nav-todos-count"),
-    navNotesCount: document.getElementById("nav-notes-count"),
-    navJiraCount: document.getElementById("nav-jira-count"),
     btnNewPrimary: document.getElementById("btn-new-intent"),
     btnImportMeetingsOpen: document.getElementById("btn-import-meetings-open"),
     importMeetingsModal: document.getElementById("import-meetings-modal"),
@@ -161,7 +160,7 @@
     tryAutoReconnectFolder();
     loadPiCalendar();
     const savedView = localStorage.getItem(VIEW_KEY);
-    if (savedView && ["intent", "todos", "notes", "jira", "settings"].includes(savedView)) {
+    if (savedView && ["intent", "roadmap", "todos", "notes", "jira", "settings"].includes(savedView)) {
       switchView(savedView);
     }
   }
@@ -243,6 +242,8 @@
         highlightNoteEditorMatches(true);
       } else if (ui.activeView === "jira") {
         renderJira();
+      } else if (ui.activeView === "roadmap") {
+        renderRoadmap();
       } else {
         renderIntentList();
       }
@@ -299,7 +300,10 @@
     });
     document.getElementById("btn-delete-intent").addEventListener("click", deleteSelectedIntent);
 
-    els.inspectorForm.addEventListener("input", () => scheduleIntentSave(false));
+    els.inspectorForm.addEventListener("input", () => {
+      updateWhyCharCount();
+      scheduleIntentSave(false);
+    });
     els.inspectorForm.addEventListener("change", (e) => {
       if (e.target && e.target.tagName === "SELECT") {
         scheduleIntentSave(true);
@@ -326,6 +330,38 @@
         ui.pendingDoneIds.clear();
       }
       renderTodos();
+    });
+
+    // Roadmap View Events
+    document.querySelectorAll("#roadmap-tl-spans .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.roadmapSpan = btn.dataset.span;
+        ui.roadmapOffset = 0;
+        syncRoadmapControls();
+        renderRoadmap();
+      });
+    });
+    document.getElementById("btn-rm-tl-prev")?.addEventListener("click", () => {
+      ui.roadmapOffset -= 1;
+      renderRoadmap();
+    });
+    document.getElementById("btn-rm-tl-next")?.addEventListener("click", () => {
+      ui.roadmapOffset += 1;
+      renderRoadmap();
+    });
+    document.getElementById("btn-rm-tl-today")?.addEventListener("click", () => {
+      ui.roadmapOffset = 0;
+      renderRoadmap();
+    });
+    document.getElementById("btn-rm-tl-compressed")?.addEventListener("click", () => {
+      ui.roadmapCompressed = !ui.roadmapCompressed;
+      syncRoadmapControls();
+      renderRoadmap();
+    });
+    document.getElementById("btn-rm-tl-done")?.addEventListener("click", () => {
+      ui.roadmapShowDone = !ui.roadmapShowDone;
+      syncRoadmapControls();
+      renderRoadmap();
     });
 
     // Notes View Events
@@ -410,20 +446,29 @@
       if (e.target.id === "jira-create-modal") e.target.classList.add("hidden");
     });
     document.getElementById("jira-create-form")?.addEventListener("submit", submitJiraCreate);
+    document.getElementById("btn-jira-update-epic")?.addEventListener("click", () => openJiraStatusModal("Epic"));
+    document.getElementById("btn-jira-update-story")?.addEventListener("click", () => openJiraStatusModal("Story"));
+    document.getElementById("btn-close-jira-epic-status")?.addEventListener("click", () => {
+      document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+    });
+    document.getElementById("btn-cancel-jira-epic-status")?.addEventListener("click", () => {
+      document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+    });
+    document.getElementById("jira-epic-status-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "jira-epic-status-modal") e.target.classList.add("hidden");
+    });
+    document.getElementById("jira-epic-status-form")?.addEventListener("submit", submitJiraEpicStatus);
     document.getElementById("btn-jira-cmd-export")?.addEventListener("click", () => downloadJson("jira.json", jiraState));
     document.getElementById("btn-export-intents")?.addEventListener("click", exportJsonFile);
     document.getElementById("btn-export-todos")?.addEventListener("click", () => downloadJson("todos.json", todosState));
     document.getElementById("btn-export-notes")?.addEventListener("click", () => downloadJson("notes.json", notesState));
     document.getElementById("btn-settings-raw-json")?.addEventListener("click", openRawJsonModal);
-    document.getElementById("btn-jira-open-mine")?.addEventListener("click", () => {
+    document.getElementById("btn-jira-open-backlog")?.addEventListener("click", () => {
       const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
       if (!base) { openJiraSettings(); return; }
-      window.open(`${base}/issues/?jql=${encodeURIComponent("assignee = currentUser() ORDER BY updated DESC")}`, "_blank", "noopener,noreferrer");
-    });
-    document.getElementById("btn-jira-open-board")?.addEventListener("click", () => {
-      const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
-      if (!base) { openJiraSettings(); return; }
-      window.open(base, "_blank", "noopener,noreferrer");
+      const proj = (jiraState.config?.defaultProject || "").trim().toUpperCase();
+      const jql = proj ? `project = ${proj} AND statusCategory != Done ORDER BY Rank ASC` : "statusCategory != Done ORDER BY Rank ASC";
+      window.open(`${base}/issues/?jql=${encodeURIComponent(jql)}`, "_blank", "noopener,noreferrer");
     });
     document.getElementById("btn-jira-cmd-mock")?.addEventListener("click", loadThrowawayJiraMock);
     document.getElementById("btn-jira-cmd-clear")?.addEventListener("click", () => {
@@ -510,7 +555,14 @@
     localStorage.setItem(VIEW_KEY, viewName);
     els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
     els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${viewName}`));
-    const labels = { intent: "Intent", todos: "To-Dos", notes: "Notes", jira: "Jira", settings: "Settings" };
+    const labels = {
+      intent: "Intent",
+      roadmap: "Roadmap",
+      todos: "To-Dos",
+      notes: "Notes",
+      jira: "Jira",
+      settings: "Settings",
+    };
     els.viewTitle.textContent = labels[viewName] || "Cockpit";
     const searchBox = els.searchInput?.closest(".search-box");
     if (viewName !== "notes") {
@@ -539,6 +591,13 @@
       els.btnImportMeetingsOpen?.classList.add("hidden");
       els.searchInput.placeholder = "Filter Jira key, summary, assignee...";
       renderJira();
+    } else if (viewName === "roadmap") {
+      searchBox?.classList.remove("hidden");
+      els.btnNewPrimary.classList.add("hidden");
+      els.btnImportMeetingsOpen?.classList.add("hidden");
+      els.searchInput.placeholder = "Filter roadmap by intent, team, lead...";
+      syncRoadmapControls();
+      renderRoadmap();
     } else if (viewName === "settings") {
       searchBox?.classList.add("hidden");
       els.btnNewPrimary.classList.add("hidden");
@@ -551,21 +610,15 @@
       els.btnImportMeetingsOpen?.classList.add("hidden");
       els.searchInput.placeholder = "Filter intents, docs, next actions...";
       renderIntentList();
+      renderInspector();
     }
   }
 
   function render() {
     els.focusInput.value = state.operatingFocus || "";
-    els.navIntentCount.textContent = state.intents.filter((i) => i.status !== "done").length;
-    if (els.navTodosCount) {
-      els.navTodosCount.textContent = todosState.todos.filter((t) => t.status !== "done").length;
-    }
-    updateNotesBadge();
-    if (els.navJiraCount) {
-      els.navJiraCount.textContent = jiraState.issues.length;
-    }
     renderIntentList();
     renderInspector();
+    if (ui.activeView === "roadmap") renderRoadmap();
     renderTodos();
     renderNotesList();
     renderNoteEditor();
@@ -613,16 +666,29 @@
     return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
   }
 
-  function parseSpanTimestamp(val) {
+  function parseSpanTimestamp(val, isEnd = false) {
+    if (!val) return null;
     const currentYear = new Date().getFullYear();
+
+    // PI: e.g. "PI 26.8" or "26.8"
+    const piMatch = val.match(/\b(\d{2}\.[1-9])\b/);
+    if (piMatch && piCalendar.length) {
+      const matching = piCalendar.filter((s) => s.pi === piMatch[1]);
+      if (matching.length) {
+        const edge = isEnd ? matching[matching.length - 1].endDate : matching[0].startDate;
+        return new Date(edge + "T00:00:00").getTime();
+      }
+    }
 
     // Quarter: e.g. "Q4", "Q1 2027", "2026 Q4"
     const qMatch = val.match(/\bQ([1-4])\b/i);
     if (qMatch) {
       const yMatch = val.match(/\b(20\d{2})\b/);
       const year = yMatch ? Number(yMatch[1]) : currentYear;
-      const month = (Number(qMatch[1]) - 1) * 3;
-      return new Date(year, month, 1).getTime();
+      const startMonth = (Number(qMatch[1]) - 1) * 3;
+      return isEnd
+        ? new Date(year, startMonth + 3, 0).getTime()
+        : new Date(year, startMonth, 1).getTime();
     }
 
     // Month name (with optional day & year): e.g. "Nov", "Nov 26", "Dec 20, 2026"
@@ -630,9 +696,13 @@
     const mMatch = val.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(\d{1,2}))?(?:[,\s]+(20\d{2}))?\b/i);
     if (mMatch) {
       const monthIdx = months.indexOf(mMatch[1].toLowerCase());
-      const day = mMatch[2] ? Number(mMatch[2]) : 1;
       const year = mMatch[3] ? Number(mMatch[3]) : currentYear;
-      return new Date(year, monthIdx, day).getTime();
+      if (mMatch[2]) {
+        return new Date(year, monthIdx, Number(mMatch[2])).getTime();
+      }
+      return isEnd
+        ? new Date(year, monthIdx + 1, 0).getTime()
+        : new Date(year, monthIdx, 1).getTime();
     }
 
     // Numeric dates: YYYY-MM-DD or MM/DD(/YYYY)
@@ -699,6 +769,14 @@
     });
   }
 
+  function updateWhyCharCount() {
+    const countEl = document.getElementById("field-why-count");
+    if (!countEl || !els.fieldWhy) return;
+    const len = els.fieldWhy.value.trim().length;
+    countEl.textContent = `${len} / 125`;
+    countEl.classList.toggle("is-over", len > 125);
+  }
+
   function renderInspector() {
     const item = state.intents.find((i) => i.id === ui.selectedId);
     if (!item) {
@@ -718,6 +796,7 @@
     els.fieldTeam.value = item.team || "";
     els.fieldEngLead.value = item.engLead || "";
     els.fieldWhy.value = item.why || "";
+    updateWhyCharCount();
     els.fieldWaiting.value = item.waitingOn || "";
     ui.draftDocs = (item.docs || []).map((d, idx) => ({
       id: d.id || `doc-${idx}-${Date.now().toString(36)}`,
@@ -968,7 +1047,6 @@
     item.updatedAt = new Date().toISOString();
 
     persistState();
-    els.navIntentCount.textContent = state.intents.filter((i) => i.status !== "done").length;
     renderIntentList();
     els.saveFeedback.classList.remove("is-saving");
     els.saveFeedback.textContent = "Saved ✓";
@@ -1239,6 +1317,7 @@
   // Command Palette
   const COMMANDS = [
     { label: "Go to Intent", shortcut: "View", action: () => switchView("intent") },
+    { label: "Go to Roadmap", shortcut: "View", action: () => switchView("roadmap") },
     { label: "Go to To-Dos", shortcut: "View", action: () => switchView("todos") },
     { label: "Go to Notes", shortcut: "View", action: () => switchView("notes") },
     { label: "Go to Jira", shortcut: "View", action: () => switchView("jira") },
@@ -1249,6 +1328,22 @@
       action: () => {
         if (ui.activeView !== "jira") switchView("jira");
         syncJiraNow();
+      },
+    },
+    {
+      label: "Update Epic Status",
+      shortcut: "Jira",
+      action: () => {
+        if (ui.activeView !== "jira") switchView("jira");
+        openJiraStatusModal("Epic");
+      },
+    },
+    {
+      label: "Update Story Status",
+      shortcut: "Jira",
+      action: () => {
+        if (ui.activeView !== "jira") switchView("jira");
+        openJiraStatusModal("Story");
       },
     },
     {
@@ -1373,6 +1468,300 @@
   }
 
   // =========================================================================
+  // ROADMAP VIEW
+  // =========================================================================
+  function syncRoadmapControls() {
+    document.querySelectorAll("#roadmap-tl-spans .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.span === ui.roadmapSpan);
+    });
+    const compBtn = document.getElementById("btn-rm-tl-compressed");
+    if (compBtn) {
+      compBtn.classList.toggle("active", ui.roadmapCompressed);
+      compBtn.setAttribute("aria-pressed", ui.roadmapCompressed ? "true" : "false");
+    }
+    const doneBtn = document.getElementById("btn-rm-tl-done");
+    if (doneBtn) {
+      doneBtn.classList.toggle("active", ui.roadmapShowDone);
+      doneBtn.setAttribute("aria-pressed", ui.roadmapShowDone ? "true" : "false");
+    }
+  }
+
+  function getRoadmapIntents() {
+    const q = ui.activeView === "roadmap" ? ui.searchQuery : "";
+    return state.intents
+      .filter((item) => {
+        if (!ui.roadmapShowDone && item.status === "done") return false;
+        if (q) {
+          const hay = [item.title, item.team, item.engLead, item.why, item.waitingOn, item.start, item.end]
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => compareSpanValues(a.start, b.start) || compareSpanValues(a.end, b.end));
+  }
+
+  function getRoadmapPiGroups() {
+    const groups = [];
+    const byPi = new Map();
+    piCalendar.forEach((s) => {
+      if (!byPi.has(s.pi)) {
+        const g = { pi: s.pi, sprints: [] };
+        byPi.set(s.pi, g);
+        groups.push(g);
+      }
+      byPi.get(s.pi).sprints.push(s);
+    });
+    return groups;
+  }
+
+  function getRoadmapWindow() {
+    const now = new Date();
+    const fmtRange = (d) => d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    const toStartMs = (iso) => new Date(iso + "T00:00:00").getTime();
+    const toEndMs = (iso) => new Date(iso + "T23:59:59").getTime();
+
+    if (ui.roadmapSpan === "2pi-sprints" && piCalendar.length) {
+      const curSprint = getCurrentSprint();
+      const curIdx = curSprint ? piCalendar.findIndex((s) => s.pi === curSprint.pi && s.sprint === curSprint.sprint) : 0;
+      const baseIdx = Math.max(0, curIdx);
+      const sprintCount = 6;
+      const maxStart = Math.max(0, piCalendar.length - sprintCount);
+      const startIdx = Math.min(maxStart, Math.max(0, baseIdx + ui.roadmapOffset));
+      const slice = piCalendar.slice(startIdx, startIdx + sprintCount);
+
+      if (slice.length) {
+        const columns = slice.map((s) => ({
+          label: `${s.pi} · S${s.sprint}`,
+          startMs: toStartMs(s.startDate),
+          endMs: toEndMs(s.endDate),
+        }));
+        const first = slice[0];
+        const last = slice[slice.length - 1];
+        return {
+          startMs: toStartMs(first.startDate),
+          endMs: toEndMs(last.endDate),
+          rangeLabel: `PI ${first.pi} S${first.sprint} – PI ${last.pi} S${last.sprint} (${fmtRange(new Date(first.startDate + "T00:00:00"))} – ${fmtRange(new Date(last.endDate + "T00:00:00"))})`,
+          columns,
+        };
+      }
+    }
+
+    if (ui.roadmapSpan === "4pi" && piCalendar.length) {
+      const piGroups = getRoadmapPiGroups();
+      const curSprint = getCurrentSprint();
+      const curPiIdx = curSprint ? piGroups.findIndex((g) => g.pi === curSprint.pi) : 0;
+      const baseIdx = Math.max(0, curPiIdx);
+      const piCount = 4;
+      const maxStart = Math.max(0, piGroups.length - piCount);
+      const startIdx = Math.min(maxStart, Math.max(0, baseIdx + ui.roadmapOffset));
+      const slice = piGroups.slice(startIdx, startIdx + piCount);
+
+      if (slice.length) {
+        const columns = slice.map((g) => ({
+          label: `PI ${g.pi}`,
+          startMs: toStartMs(g.sprints[0].startDate),
+          endMs: toEndMs(g.sprints[g.sprints.length - 1].endDate),
+        }));
+        const firstStart = slice[0].sprints[0].startDate;
+        const lastGroup = slice[slice.length - 1];
+        const lastEnd = lastGroup.sprints[lastGroup.sprints.length - 1].endDate;
+        return {
+          startMs: toStartMs(firstStart),
+          endMs: toEndMs(lastEnd),
+          rangeLabel: `PI ${slice[0].pi} – PI ${lastGroup.pi}`,
+          columns,
+        };
+      }
+    }
+
+    if (ui.roadmapSpan === "12m-q") {
+      const curQStartMonth = Math.floor(now.getMonth() / 3) * 3;
+      const winStart = new Date(now.getFullYear(), curQStartMonth + ui.roadmapOffset * 3, 1);
+      const winEnd = new Date(winStart.getFullYear(), winStart.getMonth() + 12, 0, 23, 59, 59);
+      const columns = [];
+      for (let i = 0; i < 4; i++) {
+        const qStart = new Date(winStart.getFullYear(), winStart.getMonth() + i * 3, 1);
+        const qEnd = new Date(qStart.getFullYear(), qStart.getMonth() + 3, 0, 23, 59, 59);
+        const qNum = Math.floor(qStart.getMonth() / 3) + 1;
+        columns.push({
+          label: `Q${qNum} ${qStart.getFullYear()}`,
+          startMs: qStart.getTime(),
+          endMs: qEnd.getTime(),
+        });
+      }
+      return {
+        startMs: winStart.getTime(),
+        endMs: winEnd.getTime(),
+        rangeLabel: `${fmtRange(winStart)} – ${fmtRange(winEnd)}`,
+        columns,
+      };
+    }
+
+    // Default: 6 Months
+    const winStart = new Date(now.getFullYear(), now.getMonth() + ui.roadmapOffset, 1);
+    const winEnd = new Date(winStart.getFullYear(), winStart.getMonth() + 6, 0, 23, 59, 59);
+    const columns = [];
+    for (let i = 0; i < 6; i++) {
+      const mStart = new Date(winStart.getFullYear(), winStart.getMonth() + i, 1);
+      const mEnd = new Date(mStart.getFullYear(), mStart.getMonth() + 1, 0, 23, 59, 59);
+      columns.push({
+        label: mStart.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+        startMs: mStart.getTime(),
+        endMs: mEnd.getTime(),
+      });
+    }
+    return {
+      startMs: winStart.getTime(),
+      endMs: winEnd.getTime(),
+      rangeLabel: `${fmtRange(winStart)} – ${fmtRange(winEnd)}`,
+      columns,
+    };
+  }
+
+  function buildRoadmapSlideHeader(rangeLabel) {
+    return `
+      <div class="roadmap-slide-header">
+        <div class="roadmap-slide-eyebrow">PRODUCT ROADMAP · ${escapeHtml(rangeLabel)}</div>
+        <div class="roadmap-legend">
+          <span class="rm-legend-item"><span class="rm-dot status-on-track"></span>On Track</span>
+          <span class="rm-legend-item"><span class="rm-dot status-at-risk"></span>At Risk</span>
+          <span class="rm-legend-item"><span class="rm-dot status-blocked"></span>Blocked</span>
+          <span class="rm-legend-item"><span class="rm-dot status-paused"></span>Paused</span>
+          ${ui.roadmapShowDone ? `<span class="rm-legend-item"><span class="rm-dot status-done"></span>Done</span>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function openIntentFromRoadmap(intentId) {
+    ui.selectedId = intentId;
+    switchView("intent");
+  }
+
+  function mapTimeToGridPct(ts, columns) {
+    const n = columns.length;
+    if (!n) return 0;
+    if (ts <= columns[0].startMs) return 0;
+    if (ts >= columns[n - 1].endMs) return 100;
+    for (let i = 0; i < n; i++) {
+      const c = columns[i];
+      if (ts <= c.endMs) {
+        if (ts <= c.startMs) return (i / n) * 100;
+        const frac = (ts - c.startMs) / Math.max(1, c.endMs - c.startMs);
+        return ((i + frac) / n) * 100;
+      }
+    }
+    return 100;
+  }
+
+  function renderRoadmap() {
+    const canvas = document.getElementById("roadmap-timeline-canvas");
+    if (!canvas) return;
+
+    const win = getRoadmapWindow();
+    const items = getRoadmapIntents();
+    const todayMs = Date.now();
+    const todayPct = todayMs >= win.startMs && todayMs <= win.endMs
+      ? mapTimeToGridPct(todayMs, win.columns)
+      : null;
+
+    const scheduled = [];
+    const unscheduled = [];
+    items.forEach((item) => {
+      const sMs = parseSpanTimestamp(item.start, false);
+      const eMs = parseSpanTimestamp(item.end, true);
+      let startMs = sMs ?? eMs;
+      let endMs = eMs ?? (sMs !== null ? parseSpanTimestamp(item.start, true) : null);
+      if (startMs === null || endMs === null) {
+        unscheduled.push(item);
+        return;
+      }
+      if (endMs < startMs) [startMs, endMs] = [endMs, startMs];
+      if (endMs < win.startMs || startMs > win.endMs) return;
+      const leftPct = mapTimeToGridPct(Math.max(startMs, win.startMs), win.columns);
+      const rightPct = mapTimeToGridPct(Math.min(endMs, win.endMs), win.columns);
+      const widthPct = Math.max(3, rightPct - leftPct);
+      scheduled.push({ item, leftPct, widthPct });
+    });
+
+    const colHeadersHtml = win.columns
+      .map((c) => `<div class="rm-gantt-col-hdr">${escapeHtml(c.label)}</div>`)
+      .join("");
+    const gridColsStyle = `grid-template-columns: repeat(${win.columns.length}, minmax(0, 1fr));`;
+
+    let rowsHtml = "";
+    if (!scheduled.length && !unscheduled.length) {
+      rowsHtml = `<div class="roadmap-empty">No intents match the current filter.</div>`;
+    } else {
+      scheduled.forEach((entry) => {
+        rowsHtml += buildTimelineRowHtml(entry, win.columns.length, gridColsStyle, todayPct);
+      });
+    }
+
+    let unscheduledHtml = "";
+    if (unscheduled.length) {
+      unscheduledHtml = `
+        <div class="rm-unscheduled">
+          <div class="rm-unscheduled-title">Unscheduled / Horizon TBD (${unscheduled.length})</div>
+          <div class="rm-unscheduled-chips">
+            ${unscheduled.map((it) => `
+              <button type="button" class="rm-unscheduled-chip" data-intent-id="${escapeHtml(it.id)}">
+                <span class="rm-dot status-${escapeHtml(it.status || "on-track")}"></span>
+                <span>${escapeHtml(it.title || "Untitled Intent")}</span>
+                ${it.team ? `<span class="muted">· ${escapeHtml(it.team)}</span>` : ""}
+              </button>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    const colTitle = ui.roadmapCompressed ? "Intent" : "Intent / Business Value";
+    canvas.innerHTML = `
+      ${buildRoadmapSlideHeader(win.rangeLabel)}
+      <div class="rm-gantt-wrap${ui.roadmapCompressed ? " is-compressed" : ""}">
+        <div class="rm-gantt-header">
+          <div class="rm-gantt-label-hdr">${colTitle}</div>
+          <div class="rm-gantt-cols" style="${gridColsStyle}">${colHeadersHtml}</div>
+        </div>
+        <div class="rm-gantt-body">
+          ${rowsHtml}
+        </div>
+      </div>
+      ${unscheduledHtml}
+    `;
+
+    canvas.querySelectorAll("[data-intent-id]").forEach((el) => {
+      el.addEventListener("click", () => openIntentFromRoadmap(el.dataset.intentId));
+    });
+  }
+
+  function buildTimelineRowHtml(entry, colCount, gridColsStyle, todayPct) {
+    const { item, leftPct, widthPct } = entry;
+    const spanText = formatSpan(item) || "Scheduled";
+    const bizValue = (item.why || "").trim();
+    const gridCells = Array.from({ length: colCount }, () => `<div class="rm-gantt-cell"></div>`).join("");
+    const todayLine = todayPct !== null ? `<div class="rm-today-line" style="left: ${todayPct.toFixed(2)}%"></div>` : "";
+    return `
+      <div class="rm-gantt-row" data-intent-id="${escapeHtml(item.id)}" title="${escapeHtml(bizValue || item.title || "Click to open in Intent view")}">
+        <div class="rm-gantt-label">
+          <div class="rm-row-title">${escapeHtml(item.title || "Untitled Intent")}</div>
+          ${!ui.roadmapCompressed && bizValue ? `<div class="rm-row-meta">${escapeHtml(bizValue)}</div>` : ""}
+        </div>
+        <div class="rm-gantt-track" style="${gridColsStyle}">
+          ${gridCells}
+          ${todayLine}
+          <div class="rm-bar status-${escapeHtml(item.status || "on-track")}" style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;">
+            <span class="rm-bar-text">${escapeHtml(spanText)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
   // TO-DOS PLANE (todos.json)
   // =========================================================================
 
@@ -1393,9 +1782,6 @@
 
   async function persistTodos() {
     localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todosState, null, 2));
-    if (els.navTodosCount) {
-      els.navTodosCount.textContent = todosState.todos.filter((t) => t.status !== "done").length;
-    }
     if (ui.dirHandle) {
       try {
         const fileHandle = await ui.dirHandle.getFileHandle("todos.json", { create: true });
@@ -1840,7 +2226,6 @@
 
   async function persistNotes() {
     localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesState, null, 2));
-    updateNotesBadge();
     if (ui.dirHandle) {
       try {
         const fileHandle = await ui.dirHandle.getFileHandle("notes.json", { create: true });
@@ -1851,12 +2236,6 @@
         console.warn("Folder sync write failed for notes.json:", err);
       }
     }
-  }
-
-  function updateNotesBadge() {
-    if (!els.navNotesCount) return;
-    const today = getLocalDateStr(0);
-    els.navNotesCount.textContent = notesState.notes.filter((n) => n.date === today).length;
   }
 
   function importSemicolonMeetings() {
@@ -2581,9 +2960,6 @@
 
   function persistJira() {
     localStorage.setItem(JIRA_STORAGE_KEY, JSON.stringify(jiraState, null, 2));
-    if (els.navJiraCount) {
-      els.navJiraCount.textContent = jiraState.issues.length;
-    }
   }
 
   function switchSettingsTab(tabName) {
@@ -2875,6 +3251,169 @@
     }
   }
 
+  function getKnownEpics() {
+    const map = new Map();
+    jiraState.issues
+      .filter((i) => /epic/i.test(i.type || ""))
+      .forEach((i) => map.set(i.key, { key: i.key, summary: i.summary, status: i.status || "In Progress" }));
+    [...SAMPLE_PI_EPICS.current, ...SAMPLE_PI_EPICS.next, ...SAMPLE_PI_EPICS.other].forEach((ep) => {
+      if (!map.has(ep.key)) {
+        map.set(ep.key, { key: ep.key, summary: ep.summary, status: ep.status || "In Progress" });
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function getKnownStories() {
+    return jiraState.issues
+      .filter((i) => !/epic/i.test(i.type || ""))
+      .map((i) => ({ key: i.key, summary: i.summary, status: i.status || "To Do", type: i.type || "Story" }));
+  }
+
+  function openJiraStatusModal(kind = "Epic") {
+    const modal = document.getElementById("jira-epic-status-modal");
+    const select = document.getElementById("jira-epic-select");
+    const statusSelect = document.getElementById("jira-epic-new-status");
+    const submitBtn = document.getElementById("btn-submit-jira-epic-status");
+    if (!modal || !select || !statusSelect) return;
+
+    const isStory = kind === "Story";
+    modal.dataset.statusKind = kind;
+    document.getElementById("jira-epic-status-title").textContent = isStory ? "Update Story Status" : "Update Epic Status";
+    const targetLabel = document.getElementById("jira-status-target-label");
+    if (targetLabel) targetLabel.textContent = isStory ? "Story" : "Epic";
+
+    const items = isStory ? getKnownStories() : getKnownEpics();
+    if (!items.length) {
+      select.innerHTML = `<option value="">No stories loaded — sync Jira or load mock data</option>`;
+      if (submitBtn) submitBtn.disabled = true;
+    } else {
+      select.innerHTML = items
+        .map((it) => `<option value="${escapeHtml(it.key)}">${escapeHtml(it.key)} — ${escapeHtml(it.summary)}</option>`)
+        .join("");
+      if (submitBtn) submitBtn.disabled = false;
+    }
+
+    const statusOptions = isStory
+      ? ["To Do", "In Progress", "Biz Review", "Blocked", "Done"]
+      : ["Backlog", "Refinement", "Ready", "In Progress", "In Review", "Accepted"];
+    statusSelect.innerHTML = statusOptions
+      .map((st) => `<option value="${st}"${st === "In Progress" ? " selected" : ""}>${st}</option>`)
+      .join("");
+
+    document.getElementById("jira-epic-comment").value = "";
+    const msgEl = document.getElementById("jira-epic-status-msg");
+    const hasLiveConfig = Boolean(jiraState.config?.baseUrl && jiraState.syncSource !== "Mock (throwaway)");
+    msgEl.textContent = hasLiveConfig ? "" : "Mock mode: will update locally";
+    modal.classList.remove("hidden");
+    select.focus();
+  }
+
+  async function submitJiraEpicStatus(e) {
+    e.preventDefault();
+    const key = document.getElementById("jira-epic-select")?.value;
+    const newStatus = document.getElementById("jira-epic-new-status")?.value;
+    const comment = (document.getElementById("jira-epic-comment")?.value || "").trim();
+    const msgEl = document.getElementById("jira-epic-status-msg");
+    if (!key || !newStatus) return;
+
+    const statusLower = newStatus.toLowerCase();
+    const newCat = statusLower === "accepted" || statusLower.includes("done")
+      ? "done"
+      : ["backlog", "refinement", "ready", "to do"].includes(statusLower)
+        ? "todo"
+        : "inprogress";
+    const kind = document.getElementById("jira-epic-status-modal")?.dataset.statusKind || "Epic";
+
+    const cfg = jiraState.config || {};
+    const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
+
+    if (!baseUrl || jiraState.syncSource === "Mock (throwaway)") {
+      const existing = jiraState.issues.find((i) => i.key === key);
+      if (existing) {
+        existing.status = newStatus;
+        existing.statusCategory = newCat;
+      } else {
+        const epicMeta = getKnownEpics().find((ep) => ep.key === key);
+        jiraState.issues.unshift({
+          key,
+          summary: epicMeta?.summary || key,
+          type: kind,
+          status: newStatus,
+          statusCategory: newCat,
+          assignee: "You",
+          priority: "Medium",
+          url: "",
+        });
+      }
+      jiraState.lastSyncedAt = new Date().toISOString();
+      jiraState.syncSource = "Mock (throwaway)";
+      persistJira();
+      renderJira();
+      document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+      if (els.jiraSyncStatus) {
+        els.jiraSyncStatus.textContent = `Updated ${key} → ${newStatus} (Mock) ✓`;
+      }
+      return;
+    }
+
+    msgEl.textContent = "Updating in Jira...";
+    const headers = { "Content-Type": "application/json", Accept: "application/json" };
+    const fetchOpts = { headers };
+    if (cfg.apiMode === "v3-cloud") {
+      headers.Authorization = "Basic " + btoa(`${cfg.email}:${cfg.token}`);
+    } else if (cfg.apiMode === "v2-token") {
+      headers.Authorization = `Bearer ${cfg.token}`;
+    } else {
+      fetchOpts.credentials = "include";
+    }
+
+    const apiPrefix = cfg.apiMode === "v3-cloud" ? "3" : "2";
+    const transUrl = `${baseUrl}/rest/api/${apiPrefix}/issue/${encodeURIComponent(key)}/transitions`;
+
+    try {
+      const trRes = await fetch(transUrl, { ...fetchOpts, method: "GET" });
+      if (!trRes.ok) throw new Error(`HTTP ${trRes.status} ${trRes.statusText}`);
+      const trData = await trRes.json();
+      const match = (trData.transitions || []).find(
+        (t) => (t.name || "").toLowerCase() === statusLower || (t.to?.name || "").toLowerCase() === statusLower
+      );
+      if (!match) {
+        throw new Error(`No transition found for "${newStatus}"`);
+      }
+
+      const postRes = await fetch(transUrl, {
+        ...fetchOpts,
+        method: "POST",
+        body: JSON.stringify({ transition: { id: match.id } }),
+      });
+      if (!postRes.ok) throw new Error(`HTTP ${postRes.status} ${postRes.statusText}`);
+
+      if (comment) {
+        const commentUrl = `${baseUrl}/rest/api/${apiPrefix}/issue/${encodeURIComponent(key)}/comment`;
+        const commentBody = cfg.apiMode === "v3-cloud"
+          ? { body: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: comment }] }] } }
+          : { body: comment };
+        await fetch(commentUrl, { ...fetchOpts, method: "POST", body: JSON.stringify(commentBody) });
+      }
+
+      const existing = jiraState.issues.find((i) => i.key === key);
+      if (existing) {
+        existing.status = newStatus;
+        existing.statusCategory = newCat;
+      }
+      jiraState.lastSyncedAt = new Date().toISOString();
+      persistJira();
+      renderJira();
+      document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+      if (els.jiraSyncStatus) {
+        els.jiraSyncStatus.textContent = `Updated ${key} → ${newStatus} ✓`;
+      }
+    } catch (err) {
+      msgEl.textContent = `Failed (${err.message}).`;
+    }
+  }
+
   function loadThrowawayJiraMock() {
     jiraState.issues = [
       { key: "BILL-412", summary: "Token retention policy sign-off with Security", type: "Story", status: "Blocked", statusCategory: "inprogress", assignee: "Alex Chen", priority: "Highest", url: "" },
@@ -3047,6 +3586,7 @@
       if (data && Array.isArray(data.sprints)) {
         piCalendar = data.sprints;
         renderJira();
+        if (ui.activeView === "roadmap") renderRoadmap();
       }
     } catch {
       // Ignore fetch errors (e.g. file:// origin); manual sprintEndDate still works
