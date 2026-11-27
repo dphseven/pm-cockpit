@@ -68,12 +68,24 @@
     todoStatusFilter: "all",
     todoPriorityFilter: "all",
     showDoneTodos: false,
+    intentCompact: false,
     pendingDoneIds: new Set(),
     pendingDoneTimers: {},
-    roadmapSpan: "12m-q",
+    roadmapSpan: "long-term",
     roadmapOffset: 0,
+    roadmapCustomOpen: false,
+    roadmapAddOpen: false,
+    roadmapCustomMode: "pi",
+    roadmapCustomPiStart: "",
+    roadmapCustomPiEnd: "",
+    roadmapCustomSprintStart: "",
+    roadmapCustomSprintEnd: "",
+    roadmapCustomMonthStart: "",
+    roadmapCustomMonthEnd: "",
+    roadmapCustomDateStart: getLocalDateStr(0),
+    roadmapCustomDateEnd: getLocalDateStr(90),
     roadmapCompressed: false,
-    roadmapShowDone: false,
+    roadmapShowDone: true,
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
     selectedNoteId: notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || notesState.notes[0]?.id || null,
@@ -281,6 +293,13 @@
       });
     });
 
+    document.getElementById("btn-intent-compact")?.addEventListener("click", (e) => {
+      ui.intentCompact = !ui.intentCompact;
+      e.currentTarget.classList.toggle("active", ui.intentCompact);
+      e.currentTarget.setAttribute("aria-pressed", ui.intentCompact ? "true" : "false");
+      renderIntentList();
+    });
+
     // Inspector & CRUD
     els.btnNewPrimary.addEventListener("click", () => {
       if (ui.activeView === "todos") {
@@ -303,6 +322,16 @@
     els.inspectorForm.addEventListener("input", () => {
       updateWhyCharCount();
       scheduleIntentSave(false);
+    });
+    [els.fieldStart, els.fieldEnd].forEach((input) => {
+      input?.addEventListener("blur", () => {
+        const refStart = input === els.fieldEnd ? els.fieldStart?.value || "" : "";
+        const normalized = normalizeSpanInput(input.value, refStart);
+        if (normalized !== input.value) {
+          input.value = normalized;
+          scheduleIntentSave(true);
+        }
+      });
     });
     els.inspectorForm.addEventListener("change", (e) => {
       if (e.target && e.target.tagName === "SELECT") {
@@ -333,25 +362,168 @@
     });
 
     // Roadmap View Events
-    document.querySelectorAll("#roadmap-tl-spans .seg-btn").forEach((btn) => {
+    document.querySelectorAll("#roadmap-tl-spans .seg-btn[data-span]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.dataset.span === "custom") {
+          ui.roadmapCustomOpen = ui.roadmapSpan === "custom" ? !ui.roadmapCustomOpen : true;
+        } else {
+          ui.roadmapCustomOpen = false;
+        }
         ui.roadmapSpan = btn.dataset.span;
         ui.roadmapOffset = 0;
         syncRoadmapControls();
         renderRoadmap();
       });
     });
+    document.addEventListener("click", (e) => {
+      if (ui.roadmapCustomOpen) {
+        const anchor = document.getElementById("roadmap-custom-anchor");
+        if (anchor && !anchor.contains(e.target)) {
+          ui.roadmapCustomOpen = false;
+          syncRoadmapControls();
+        }
+      }
+      if (ui.roadmapAddOpen) {
+        const addAnchor = document.getElementById("roadmap-add-anchor");
+        if (addAnchor && !addAnchor.contains(e.target)) {
+          ui.roadmapAddOpen = false;
+          syncRoadmapControls();
+        }
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && (ui.roadmapCustomOpen || ui.roadmapAddOpen)) {
+        ui.roadmapCustomOpen = false;
+        ui.roadmapAddOpen = false;
+        syncRoadmapControls();
+      }
+    });
+    document.getElementById("btn-rm-add")?.addEventListener("click", () => {
+      ui.roadmapAddOpen = !ui.roadmapAddOpen;
+      if (ui.roadmapAddOpen) ui.roadmapCustomOpen = false;
+      syncRoadmapControls();
+      if (ui.roadmapAddOpen) {
+        const form = document.getElementById("roadmap-add-popover");
+        form?.reset();
+        document.getElementById("rm-add-title")?.focus();
+      }
+    });
+    document.getElementById("btn-rm-add-cancel")?.addEventListener("click", () => {
+      ui.roadmapAddOpen = false;
+      syncRoadmapControls();
+    });
+    ["rm-add-start", "rm-add-end"].forEach((id) => {
+      const el = document.getElementById(id);
+      el?.addEventListener("blur", () => {
+        const refStart = id === "rm-add-end" ? (document.getElementById("rm-add-start")?.value || "") : "";
+        const normalized = normalizeSpanInput(el.value, refStart);
+        if (normalized !== el.value) el.value = normalized;
+      });
+    });
+    const addPopoverForm = document.getElementById("roadmap-add-popover");
+    addPopoverForm?.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        addPopoverForm.requestSubmit();
+      }
+    });
+    addPopoverForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const titleEl = document.getElementById("rm-add-title");
+      const startEl = document.getElementById("rm-add-start");
+      const endEl = document.getElementById("rm-add-end");
+      const whyEl = document.getElementById("rm-add-why");
+      const title = (titleEl?.value || "").trim();
+      if (!title) return;
+      const normalizedStart = normalizeSpanInput(startEl?.value || "");
+      const normalizedEnd = normalizeSpanInput(endEl?.value || "", normalizedStart);
+      const newItem = {
+        id: "int-" + Date.now().toString(36),
+        title,
+        start: normalizedStart,
+        end: normalizedEnd,
+        status: "not-started",
+        team: "",
+        engLead: "",
+        why: (whyEl?.value || "").trim(),
+        waitingOn: "",
+        docs: [],
+        updatedAt: new Date().toISOString(),
+      };
+      state.intents.unshift(newItem);
+      ui.roadmapAddOpen = false;
+      syncRoadmapControls();
+      persistState();
+      render();
+    });
     document.getElementById("btn-rm-tl-prev")?.addEventListener("click", () => {
-      ui.roadmapOffset -= 1;
+      if (ui.roadmapSpan === "custom") {
+        shiftCustomRoadmap(-1);
+      } else {
+        ui.roadmapOffset -= 1;
+      }
       renderRoadmap();
     });
     document.getElementById("btn-rm-tl-next")?.addEventListener("click", () => {
-      ui.roadmapOffset += 1;
+      if (ui.roadmapSpan === "custom") {
+        shiftCustomRoadmap(1);
+      } else {
+        ui.roadmapOffset += 1;
+      }
       renderRoadmap();
     });
     document.getElementById("btn-rm-tl-today")?.addEventListener("click", () => {
-      ui.roadmapOffset = 0;
+      if (ui.roadmapSpan === "custom") {
+        resetCustomRoadmapToToday();
+      } else {
+        ui.roadmapOffset = 0;
+      }
       renderRoadmap();
+    });
+    document.querySelectorAll("#roadmap-custom-mode .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.roadmapCustomMode = btn.dataset.mode;
+        syncRoadmapControls();
+        renderRoadmap();
+      });
+    });
+    document.getElementById("rm-custom-sel-start")?.addEventListener("change", (e) => {
+      updateCustomSelectRange("start", e.target.value);
+      syncRoadmapControls();
+      renderRoadmap();
+    });
+    document.getElementById("rm-custom-sel-end")?.addEventListener("change", (e) => {
+      updateCustomSelectRange("end", e.target.value);
+      syncRoadmapControls();
+      renderRoadmap();
+    });
+    document.getElementById("rm-custom-date-start")?.addEventListener("change", (e) => {
+      if (!e.target.value) return;
+      ui.roadmapCustomDateStart = e.target.value;
+      if (ui.roadmapCustomDateEnd && ui.roadmapCustomDateStart > ui.roadmapCustomDateEnd) {
+        ui.roadmapCustomDateEnd = ui.roadmapCustomDateStart;
+      }
+      syncRoadmapControls();
+      renderRoadmap();
+    });
+    document.getElementById("rm-custom-date-start")?.addEventListener("blur", (e) => {
+      if (!e.target.value) {
+        e.target.value = ui.roadmapCustomDateStart;
+      }
+    });
+    document.getElementById("rm-custom-date-end")?.addEventListener("change", (e) => {
+      if (!e.target.value) return;
+      ui.roadmapCustomDateEnd = e.target.value;
+      if (ui.roadmapCustomDateStart && ui.roadmapCustomDateEnd < ui.roadmapCustomDateStart) {
+        ui.roadmapCustomDateStart = ui.roadmapCustomDateEnd;
+      }
+      syncRoadmapControls();
+      renderRoadmap();
+    });
+    document.getElementById("rm-custom-date-end")?.addEventListener("blur", (e) => {
+      if (!e.target.value) {
+        e.target.value = ui.roadmapCustomDateEnd;
+      }
     });
     document.getElementById("btn-rm-tl-compressed")?.addEventListener("click", () => {
       ui.roadmapCompressed = !ui.roadmapCompressed;
@@ -666,6 +838,80 @@
     return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
   }
 
+  function normalizeSpanInput(raw, refStartRaw = "") {
+    const val = (raw || "").trim();
+    if (!val) return "";
+
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const currentQ = Math.floor(currentMonth / 3) + 1;
+    const refStartTs = refStartRaw ? parseSpanTimestamp(normalizeSpanInput(refStartRaw), false) : null;
+
+    const bumpIfBeforeRef = (candidate, bumpFn) => {
+      if (refStartTs === null) return candidate;
+      const candTs = parseSpanTimestamp(candidate, true);
+      if (candTs !== null && candTs < refStartTs) {
+        return bumpFn(candidate);
+      }
+      return candidate;
+    };
+
+    // Ambiguous PI without year prefix: e.g. "PI 8" -> "PI 27.8"
+    const piShortMatch = val.match(/^PI\s*([1-9])$/i);
+    if (piShortMatch) {
+      const piNum = Number(piShortMatch[1]);
+      const curSprint = getCurrentSprint();
+      let curPiYear = currentYear % 100;
+      let curPiNum = 0;
+      if (curSprint && curSprint.pi) {
+        const parts = curSprint.pi.split(".");
+        if (parts.length === 2) {
+          curPiYear = Number(parts[0]);
+          curPiNum = Number(parts[1]);
+        }
+      }
+      const targetYear = piNum <= curPiNum ? curPiYear + 1 : curPiYear;
+      return bumpIfBeforeRef(`PI ${targetYear}.${piNum}`, () => `PI ${targetYear + 1}.${piNum}`);
+    }
+
+    // Ambiguous quarter without year: e.g. "Q3" -> "Q3 2027"
+    const qShortMatch = val.match(/^Q([1-4])$/i);
+    if (qShortMatch) {
+      const qNum = Number(qShortMatch[1]);
+      const year = qNum < currentQ ? currentYear + 1 : currentYear;
+      return bumpIfBeforeRef(`Q${qNum} ${year}`, () => `Q${qNum} ${year + 1}`);
+    }
+
+    // Ambiguous month (+ optional day) without year: e.g. "Nov 26" -> "Nov 26 2026"
+    const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const mShortMatch = val.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(\d{1,2}))?$/i);
+    if (mShortMatch) {
+      const monthIdx = months.indexOf(mShortMatch[1].toLowerCase());
+      const year = monthIdx < currentMonth ? currentYear + 1 : currentYear;
+      const monthWord = mShortMatch[1].charAt(0).toUpperCase() + mShortMatch[1].slice(1).toLowerCase();
+      const base = mShortMatch[2] ? `${monthWord} ${Number(mShortMatch[2])} ${year}` : `${monthWord} ${year}`;
+      return bumpIfBeforeRef(base, () =>
+        mShortMatch[2] ? `${monthWord} ${Number(mShortMatch[2])} ${year + 1}` : `${monthWord} ${year + 1}`
+      );
+    }
+
+    // Ambiguous slash date without year: e.g. "9/26" -> "9/26/2027"
+    const slashShortMatch = val.match(/^(\d{1,2})\/(\d{1,2})$/);
+    if (slashShortMatch) {
+      const month = Number(slashShortMatch[1]);
+      const day = Number(slashShortMatch[2]);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        const year = month - 1 < currentMonth ? currentYear + 1 : currentYear;
+        return bumpIfBeforeRef(`${slashShortMatch[1]}/${slashShortMatch[2]}/${year}`, () =>
+          `${slashShortMatch[1]}/${slashShortMatch[2]}/${year + 1}`
+        );
+      }
+    }
+
+    return val;
+  }
+
   function parseSpanTimestamp(val, isEnd = false) {
     if (!val) return null;
     const currentYear = new Date().getFullYear();
@@ -721,6 +967,7 @@
   }
 
   function renderIntentList() {
+    els.intentList.classList.toggle("is-compact", ui.intentCompact);
     const items = getFilteredIntents();
     if (!items.length) {
       els.intentList.innerHTML = `
@@ -792,7 +1039,7 @@
     els.fieldTitle.value = item.title || "";
     els.fieldStart.value = item.start || "";
     els.fieldEnd.value = item.end || "";
-    els.fieldStatus.value = item.status || "on-track";
+    els.fieldStatus.value = item.status || "not-started";
     els.fieldTeam.value = item.team || "";
     els.fieldEngLead.value = item.engLead || "";
     els.fieldWhy.value = item.why || "";
@@ -826,7 +1073,7 @@
     if (els.fieldTitle.value.trim() !== (item.title || "")) return true;
     if (els.fieldStart.value.trim() !== (item.start || "")) return true;
     if (els.fieldEnd.value.trim() !== (item.end || "")) return true;
-    if (els.fieldStatus.value !== (item.status || "on-track")) return true;
+    if (els.fieldStatus.value !== (item.status || "not-started")) return true;
     if (els.fieldTeam.value.trim() !== (item.team || "")) return true;
     if (els.fieldEngLead.value.trim() !== (item.engLead || "")) return true;
     if (els.fieldWhy.value.trim() !== (item.why || "")) return true;
@@ -900,8 +1147,9 @@
 
         const editBtn = document.createElement("button");
         editBtn.type = "button";
-        editBtn.className = "btn btn-xs btn-ghost";
-        editBtn.textContent = "Edit";
+        editBtn.className = "doc-pill-btn";
+        editBtn.textContent = "✎";
+        editBtn.title = "Edit doc";
         editBtn.addEventListener("click", () => {
           doc.editing = true;
           renderInspectorDocs(index);
@@ -909,7 +1157,7 @@
 
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
-        removeBtn.className = "btn btn-xs btn-danger-ghost";
+        removeBtn.className = "doc-pill-btn is-remove";
         removeBtn.textContent = "✕";
         removeBtn.title = "Remove doc";
         removeBtn.addEventListener("click", () => {
@@ -929,20 +1177,28 @@
       const inputs = document.createElement("div");
       inputs.className = "doc-inputs";
 
+      const urlInput = document.createElement("input");
+      urlInput.type = "url";
+      urlInput.placeholder = "https://...";
+      urlInput.value = doc.url;
+
       const nameInput = document.createElement("input");
       nameInput.type = "text";
-      nameInput.placeholder = "Display name (e.g. Google)";
+      nameInput.placeholder = "Display name (e.g. PRD, Design Doc)";
       nameInput.value = doc.name;
       nameInput.addEventListener("input", () => {
         doc.name = nameInput.value;
       });
 
-      const urlInput = document.createElement("input");
-      urlInput.type = "url";
-      urlInput.placeholder = "https://...";
-      urlInput.value = doc.url;
       urlInput.addEventListener("input", () => {
         doc.url = urlInput.value;
+        if (!doc.name.trim()) {
+          const inferred = inferDocNameFromUrl(urlInput.value);
+          if (inferred) {
+            doc.name = inferred;
+            nameInput.value = inferred;
+          }
+        }
       });
 
       const doneBtn = document.createElement("button");
@@ -970,17 +1226,43 @@
         scheduleIntentSave(true);
       });
 
-      inputs.appendChild(nameInput);
       inputs.appendChild(urlInput);
+      inputs.appendChild(nameInput);
       row.appendChild(inputs);
       row.appendChild(doneBtn);
       row.appendChild(removeBtn);
       els.fieldDocsList.appendChild(row);
 
       if (index === focusIndex) {
-        nameInput.focus();
+        urlInput.focus();
       }
     });
+  }
+
+  function inferDocNameFromUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl.trim());
+      const host = u.hostname.toLowerCase();
+      const path = u.pathname;
+      if (host === "docs.google.com") {
+        if (path.startsWith("/document/")) return "Google Doc";
+        if (path.startsWith("/spreadsheets/")) return "Google Sheet";
+        if (path.startsWith("/presentation/")) return "Google Slides";
+        if (path.startsWith("/forms/")) return "Google Form";
+      }
+      if (host === "drive.google.com") return "Google Drive";
+      if (host.includes("atlassian.net") && /\/browse\/([A-Z]+-\d+)/i.test(path)) {
+        return path.match(/\/browse\/([A-Z]+-\d+)/i)[1].toUpperCase();
+      }
+      if (host === "github.com") {
+        const gh = path.match(/^\/[^/]+\/[^/]+\/(pull|issues)\/(\d+)/);
+        if (gh) return `${gh[1] === "pull" ? "PR" : "Issue"} #${gh[2]}`;
+      }
+      if (host.endsWith("figma.com")) return "Figma";
+    } catch {
+      // Ignore partial/invalid URLs while typing
+    }
+    return "";
   }
 
   function addDraftDoc() {
@@ -1005,7 +1287,7 @@
       title: "New PM Intent",
       start: defaultSpan,
       end: defaultSpan,
-      status: "on-track",
+      status: "not-started",
       team: "",
       engLead: "",
       why: "",
@@ -1088,7 +1370,7 @@
           title: item.title || item.name || "Untitled Intent",
           start: item.start || "",
           end: item.end || "",
-          status: item.status || "on-track",
+          status: item.status || "not-started",
           team: item.team || "",
           engLead: item.engLead || "",
           why: item.why || item.description || "",
@@ -1470,10 +1752,202 @@
   // =========================================================================
   // ROADMAP VIEW
   // =========================================================================
+  function getRoadmapMonthOptions() {
+    const now = new Date();
+    const opts = [];
+    for (let offset = -6; offset <= 24; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const val = `${y}-${String(m + 1).padStart(2, "0")}`;
+      opts.push({
+        value: val,
+        label: d.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
+        year: y,
+        month: m,
+      });
+    }
+    return opts;
+  }
+
+  function getCustomSelectConfig(mode = ui.roadmapCustomMode) {
+    if (mode === "pi") {
+      const groups = getRoadmapPiGroups();
+      const curSprint = getCurrentSprint();
+      const curIdx = curSprint ? Math.max(0, groups.findIndex((g) => g.pi === curSprint.pi)) : 0;
+      return {
+        options: groups.map((g) => ({ value: g.pi, label: `PI ${g.pi}`, group: g })),
+        startKey: "roadmapCustomPiStart",
+        endKey: "roadmapCustomPiEnd",
+        defaultStartIdx: curIdx,
+        defaultSpan: 3,
+      };
+    }
+    if (mode === "sprint") {
+      const curSprint = getCurrentSprint();
+      const curIdx = curSprint
+        ? Math.max(0, piCalendar.findIndex((s) => s.pi === curSprint.pi && s.sprint === curSprint.sprint))
+        : 0;
+      return {
+        options: piCalendar.map((s) => ({
+          value: `${s.pi}|${s.sprint}`,
+          label: `PI ${s.pi} · S${s.sprint}`,
+          sprint: s,
+        })),
+        startKey: "roadmapCustomSprintStart",
+        endKey: "roadmapCustomSprintEnd",
+        defaultStartIdx: curIdx,
+        defaultSpan: 5,
+      };
+    }
+    if (mode === "month") {
+      const opts = getRoadmapMonthOptions();
+      const now = new Date();
+      const curVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const curIdx = Math.max(0, opts.findIndex((o) => o.value === curVal));
+      return {
+        options: opts,
+        startKey: "roadmapCustomMonthStart",
+        endKey: "roadmapCustomMonthEnd",
+        defaultStartIdx: curIdx,
+        defaultSpan: 5,
+      };
+    }
+    return null;
+  }
+
+  function ensureCustomRangeDefaults() {
+    ["pi", "sprint", "month"].forEach((mode) => {
+      const cfg = getCustomSelectConfig(mode);
+      if (!cfg || !cfg.options.length) return;
+      const { options, startKey, endKey, defaultStartIdx, defaultSpan } = cfg;
+      if (!ui[startKey] || !options.some((o) => o.value === ui[startKey])) {
+        const sIdx = Math.min(options.length - 1, Math.max(0, defaultStartIdx));
+        ui[startKey] = options[sIdx].value;
+        if (!ui[endKey] || !options.some((o) => o.value === ui[endKey])) {
+          ui[endKey] = options[Math.min(options.length - 1, sIdx + defaultSpan)].value;
+        }
+      } else if (!ui[endKey] || !options.some((o) => o.value === ui[endKey])) {
+        ui[endKey] = ui[startKey];
+      }
+    });
+  }
+
+  function updateCustomSelectRange(which, value) {
+    const cfg = getCustomSelectConfig();
+    if (!cfg || !cfg.options.length) return;
+    const { options, startKey, endKey } = cfg;
+    if (which === "start") {
+      ui[startKey] = value;
+      const sIdx = options.findIndex((o) => o.value === ui[startKey]);
+      const eIdx = options.findIndex((o) => o.value === ui[endKey]);
+      if (sIdx !== -1 && eIdx !== -1 && sIdx > eIdx) {
+        ui[endKey] = ui[startKey];
+      }
+    } else {
+      ui[endKey] = value;
+      const sIdx = options.findIndex((o) => o.value === ui[startKey]);
+      const eIdx = options.findIndex((o) => o.value === ui[endKey]);
+      if (sIdx !== -1 && eIdx !== -1 && eIdx < sIdx) {
+        ui[startKey] = ui[endKey];
+      }
+    }
+  }
+
+  function populateCustomSelects() {
+    const cfg = getCustomSelectConfig();
+    const startSel = document.getElementById("rm-custom-sel-start");
+    const endSel = document.getElementById("rm-custom-sel-end");
+    if (!cfg || !startSel || !endSel) return;
+    const optionsHtml = cfg.options
+      .map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`)
+      .join("");
+    startSel.innerHTML = optionsHtml;
+    endSel.innerHTML = optionsHtml;
+    if (ui[cfg.startKey]) startSel.value = ui[cfg.startKey];
+    if (ui[cfg.endKey]) endSel.value = ui[cfg.endKey];
+  }
+
+  function addDaysToIso(iso, days) {
+    const [y, m, d] = iso.split("-").map(Number);
+    const dt = new Date(y, m - 1, d + days);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  }
+
+  function shiftCustomRoadmap(delta) {
+    const cfg = getCustomSelectConfig();
+    if (cfg && cfg.options.length) {
+      const { options, startKey, endKey } = cfg;
+      const sIdx = options.findIndex((o) => o.value === ui[startKey]);
+      const eIdx = options.findIndex((o) => o.value === ui[endKey]);
+      if (sIdx === -1 || eIdx === -1) return;
+      const span = Math.max(0, eIdx - sIdx);
+      const nextStart = Math.min(Math.max(0, options.length - 1 - span), Math.max(0, sIdx + delta));
+      ui[startKey] = options[nextStart].value;
+      ui[endKey] = options[Math.min(options.length - 1, nextStart + span)].value;
+    } else if (ui.roadmapCustomMode === "date") {
+      const sMs = new Date(ui.roadmapCustomDateStart + "T00:00:00").getTime();
+      const eMs = new Date(ui.roadmapCustomDateEnd + "T00:00:00").getTime();
+      const spanDays = Math.max(1, Math.round((eMs - sMs) / 86400000) + 1);
+      ui.roadmapCustomDateStart = addDaysToIso(ui.roadmapCustomDateStart, delta * spanDays);
+      ui.roadmapCustomDateEnd = addDaysToIso(ui.roadmapCustomDateEnd, delta * spanDays);
+    }
+    syncRoadmapControls();
+  }
+
+  function resetCustomRoadmapToToday() {
+    const cfg = getCustomSelectConfig();
+    if (cfg && cfg.options.length) {
+      const { options, startKey, endKey, defaultStartIdx, defaultSpan } = cfg;
+      const sIdx = options.findIndex((o) => o.value === ui[startKey]);
+      const eIdx = options.findIndex((o) => o.value === ui[endKey]);
+      const span = sIdx !== -1 && eIdx !== -1 ? Math.max(0, eIdx - sIdx) : defaultSpan;
+      const startIdx = Math.min(Math.max(0, options.length - 1 - span), Math.max(0, defaultStartIdx));
+      ui[startKey] = options[startIdx].value;
+      ui[endKey] = options[Math.min(options.length - 1, startIdx + span)].value;
+    } else if (ui.roadmapCustomMode === "date") {
+      const sMs = new Date(ui.roadmapCustomDateStart + "T00:00:00").getTime();
+      const eMs = new Date(ui.roadmapCustomDateEnd + "T00:00:00").getTime();
+      const spanDays = Math.max(1, Math.round((eMs - sMs) / 86400000));
+      const todayIso = getLocalDateStr(0);
+      ui.roadmapCustomDateStart = todayIso;
+      ui.roadmapCustomDateEnd = addDaysToIso(todayIso, spanDays);
+    }
+    syncRoadmapControls();
+  }
+
   function syncRoadmapControls() {
-    document.querySelectorAll("#roadmap-tl-spans .seg-btn").forEach((btn) => {
+    ensureCustomRangeDefaults();
+    document.querySelectorAll("#roadmap-tl-spans .seg-btn[data-span]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.span === ui.roadmapSpan);
     });
+    const customBar = document.getElementById("roadmap-custom-bar");
+    if (customBar) {
+      customBar.classList.toggle("hidden", !(ui.roadmapSpan === "custom" && ui.roadmapCustomOpen));
+    }
+    const addPopover = document.getElementById("roadmap-add-popover");
+    if (addPopover) {
+      addPopover.classList.toggle("hidden", !ui.roadmapAddOpen);
+    }
+    document.querySelectorAll("#roadmap-custom-mode .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === ui.roadmapCustomMode);
+    });
+    const isDateMode = ui.roadmapCustomMode === "date";
+    const selectInputs = document.getElementById("rm-custom-select-inputs");
+    const dateInputs = document.getElementById("rm-custom-date-inputs");
+    if (selectInputs) selectInputs.classList.toggle("hidden", isDateMode);
+    if (dateInputs) dateInputs.classList.toggle("hidden", !isDateMode);
+
+    if (!isDateMode) {
+      populateCustomSelects();
+    }
+
+    const dateStartEl = document.getElementById("rm-custom-date-start");
+    const dateEndEl = document.getElementById("rm-custom-date-end");
+    if (dateStartEl) dateStartEl.value = ui.roadmapCustomDateStart;
+    if (dateEndEl) dateEndEl.value = ui.roadmapCustomDateEnd;
+
     const compBtn = document.getElementById("btn-rm-tl-compressed");
     if (compBtn) {
       compBtn.classList.toggle("active", ui.roadmapCompressed);
@@ -1516,72 +1990,220 @@
     return groups;
   }
 
+  function buildDateRangeColumns(startIso, endIso) {
+    let sIso = startIso || getLocalDateStr(0);
+    let eIso = endIso || sIso;
+    if (eIso < sIso) [sIso, eIso] = [eIso, sIso];
+
+    const [sy, sm, sd] = sIso.split("-").map(Number);
+    const [ey, em, ed] = eIso.split("-").map(Number);
+    const winStart = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+    const winEnd = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+    const startMs = winStart.getTime();
+    const endMs = winEnd.getTime();
+    const totalDays = Math.max(1, Math.round((endMs - startMs) / 86400000));
+    const columns = [];
+
+    if (totalDays <= 21) {
+      for (let d = 0; d < totalDays; d++) {
+        const cStart = new Date(sy, sm - 1, sd + d, 0, 0, 0, 0);
+        const cEnd = new Date(sy, sm - 1, sd + d, 23, 59, 59, 999);
+        columns.push({
+          label: cStart.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+          startMs: cStart.getTime(),
+          endMs: Math.min(endMs, cEnd.getTime()),
+        });
+      }
+    } else if (totalDays <= 90) {
+      let cur = new Date(winStart);
+      while (cur.getTime() <= endMs) {
+        const nextEnd = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 6, 23, 59, 59, 999);
+        const clampedEnd = Math.min(endMs, nextEnd.getTime());
+        columns.push({
+          label: cur.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+          startMs: cur.getTime(),
+          endMs: clampedEnd,
+        });
+        cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 7, 0, 0, 0, 0);
+      }
+    } else if (totalDays <= 400) {
+      let cur = new Date(sy, sm - 1, 1, 0, 0, 0, 0);
+      while (cur.getTime() <= endMs) {
+        const mEnd = new Date(cur.getFullYear(), cur.getMonth() + 1, 0, 23, 59, 59, 999);
+        columns.push({
+          label: cur.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+          startMs: Math.max(startMs, cur.getTime()),
+          endMs: Math.min(endMs, mEnd.getTime()),
+        });
+        cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1, 0, 0, 0, 0);
+      }
+    } else {
+      const startQMonth = Math.floor((sm - 1) / 3) * 3;
+      let cur = new Date(sy, startQMonth, 1, 0, 0, 0, 0);
+      while (cur.getTime() <= endMs) {
+        const qEnd = new Date(cur.getFullYear(), cur.getMonth() + 3, 0, 23, 59, 59, 999);
+        const qNum = Math.floor(cur.getMonth() / 3) + 1;
+        columns.push({
+          label: `Q${qNum} ${cur.getFullYear()}`,
+          startMs: Math.max(startMs, cur.getTime()),
+          endMs: Math.min(endMs, qEnd.getTime()),
+        });
+        cur = new Date(cur.getFullYear(), cur.getMonth() + 3, 1, 0, 0, 0, 0);
+      }
+    }
+
+    const fmtFull = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return {
+      startMs,
+      endMs,
+      rangeLabel: `${fmtFull(winStart)} – ${fmtFull(winEnd)}`,
+      columns,
+    };
+  }
+
   function getRoadmapWindow() {
     const now = new Date();
     const fmtRange = (d) => d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
     const toStartMs = (iso) => new Date(iso + "T00:00:00").getTime();
     const toEndMs = (iso) => new Date(iso + "T23:59:59").getTime();
 
-    if (ui.roadmapSpan === "2pi-sprints" && piCalendar.length) {
-      const curSprint = getCurrentSprint();
-      const curIdx = curSprint ? piCalendar.findIndex((s) => s.pi === curSprint.pi && s.sprint === curSprint.sprint) : 0;
-      const baseIdx = Math.max(0, curIdx);
-      const sprintCount = 6;
-      const maxStart = Math.max(0, piCalendar.length - sprintCount);
-      const startIdx = Math.min(maxStart, Math.max(0, baseIdx + ui.roadmapOffset));
-      const slice = piCalendar.slice(startIdx, startIdx + sprintCount);
-
-      if (slice.length) {
-        const columns = slice.map((s) => ({
-          label: `${s.pi} · S${s.sprint}`,
-          startMs: toStartMs(s.startDate),
-          endMs: toEndMs(s.endDate),
-        }));
-        const first = slice[0];
-        const last = slice[slice.length - 1];
+    if (ui.roadmapSpan === "custom") {
+      ensureCustomRangeDefaults();
+      if (ui.roadmapCustomMode === "pi" && piCalendar.length) {
+        const piGroups = getRoadmapPiGroups();
+        let sIdx = piGroups.findIndex((g) => g.pi === ui.roadmapCustomPiStart);
+        let eIdx = piGroups.findIndex((g) => g.pi === ui.roadmapCustomPiEnd);
+        if (sIdx === -1) sIdx = 0;
+        if (eIdx === -1) eIdx = sIdx;
+        if (sIdx > eIdx) [sIdx, eIdx] = [eIdx, sIdx];
+        const slice = piGroups.slice(sIdx, eIdx + 1);
+        if (slice.length === 1) {
+          const g = slice[0];
+          const columns = g.sprints.map((s) => ({
+            label: `${s.pi} · S${s.sprint}`,
+            startMs: toStartMs(s.startDate),
+            endMs: toEndMs(s.endDate),
+          }));
+          const firstStart = g.sprints[0].startDate;
+          const lastEnd = g.sprints[g.sprints.length - 1].endDate;
+          return {
+            startMs: toStartMs(firstStart),
+            endMs: toEndMs(lastEnd),
+            rangeLabel: `PI ${g.pi} (${fmtRange(new Date(firstStart + "T00:00:00"))} – ${fmtRange(new Date(lastEnd + "T00:00:00"))})`,
+            columns,
+          };
+        }
+        if (slice.length > 1) {
+          const columns = slice.map((g) => ({
+            label: `PI ${g.pi}`,
+            startMs: toStartMs(g.sprints[0].startDate),
+            endMs: toEndMs(g.sprints[g.sprints.length - 1].endDate),
+          }));
+          const firstStart = slice[0].sprints[0].startDate;
+          const lastGroup = slice[slice.length - 1];
+          const lastEnd = lastGroup.sprints[lastGroup.sprints.length - 1].endDate;
+          return {
+            startMs: toStartMs(firstStart),
+            endMs: toEndMs(lastEnd),
+            rangeLabel: `PI ${slice[0].pi} – PI ${lastGroup.pi} (${fmtRange(new Date(firstStart + "T00:00:00"))} – ${fmtRange(new Date(lastEnd + "T00:00:00"))})`,
+            columns,
+          };
+        }
+      }
+      if (ui.roadmapCustomMode === "sprint" && piCalendar.length) {
+        const cfg = getCustomSelectConfig("sprint");
+        let sIdx = cfg.options.findIndex((o) => o.value === ui.roadmapCustomSprintStart);
+        let eIdx = cfg.options.findIndex((o) => o.value === ui.roadmapCustomSprintEnd);
+        if (sIdx === -1) sIdx = 0;
+        if (eIdx === -1) eIdx = sIdx;
+        if (sIdx > eIdx) [sIdx, eIdx] = [eIdx, sIdx];
+        const slice = cfg.options.slice(sIdx, eIdx + 1).map((o) => o.sprint);
+        if (slice.length) {
+          const columns = slice.map((s) => ({
+            label: `${s.pi} · S${s.sprint}`,
+            startMs: toStartMs(s.startDate),
+            endMs: toEndMs(s.endDate),
+          }));
+          const first = slice[0];
+          const last = slice[slice.length - 1];
+          const spanLabel = slice.length === 1
+            ? `PI ${first.pi} S${first.sprint}`
+            : `PI ${first.pi} S${first.sprint} – PI ${last.pi} S${last.sprint}`;
+          return {
+            startMs: toStartMs(first.startDate),
+            endMs: toEndMs(last.endDate),
+            rangeLabel: `${spanLabel} (${fmtRange(new Date(first.startDate + "T00:00:00"))} – ${fmtRange(new Date(last.endDate + "T00:00:00"))})`,
+            columns,
+          };
+        }
+      }
+      if (ui.roadmapCustomMode === "month") {
+        const cfg = getCustomSelectConfig("month");
+        let sIdx = cfg.options.findIndex((o) => o.value === ui.roadmapCustomMonthStart);
+        let eIdx = cfg.options.findIndex((o) => o.value === ui.roadmapCustomMonthEnd);
+        if (sIdx === -1) sIdx = 0;
+        if (eIdx === -1) eIdx = sIdx;
+        if (sIdx > eIdx) [sIdx, eIdx] = [eIdx, sIdx];
+        const slice = cfg.options.slice(sIdx, eIdx + 1);
+        const columns = slice.map((m) => {
+          const mStart = new Date(m.year, m.month, 1, 0, 0, 0, 0);
+          const mEnd = new Date(m.year, m.month + 1, 0, 23, 59, 59, 999);
+          return {
+            label: mStart.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+            startMs: mStart.getTime(),
+            endMs: mEnd.getTime(),
+          };
+        });
+        const first = columns[0];
+        const last = columns[columns.length - 1];
         return {
-          startMs: toStartMs(first.startDate),
-          endMs: toEndMs(last.endDate),
-          rangeLabel: `PI ${first.pi} S${first.sprint} – PI ${last.pi} S${last.sprint} (${fmtRange(new Date(first.startDate + "T00:00:00"))} – ${fmtRange(new Date(last.endDate + "T00:00:00"))})`,
+          startMs: first.startMs,
+          endMs: last.endMs,
+          rangeLabel: slice.length === 1
+            ? slice[0].label
+            : `${slice[0].label} – ${slice[slice.length - 1].label}`,
           columns,
         };
       }
+      return buildDateRangeColumns(ui.roadmapCustomDateStart, ui.roadmapCustomDateEnd);
     }
 
-    if (ui.roadmapSpan === "4pi" && piCalendar.length) {
+    if (ui.roadmapSpan === "now-next" && piCalendar.length) {
       const piGroups = getRoadmapPiGroups();
       const curSprint = getCurrentSprint();
       const curPiIdx = curSprint ? piGroups.findIndex((g) => g.pi === curSprint.pi) : 0;
       const baseIdx = Math.max(0, curPiIdx);
-      const piCount = 4;
+      const piCount = 2;
       const maxStart = Math.max(0, piGroups.length - piCount);
       const startIdx = Math.min(maxStart, Math.max(0, baseIdx + ui.roadmapOffset));
       const slice = piGroups.slice(startIdx, startIdx + piCount);
 
       if (slice.length) {
-        const columns = slice.map((g) => ({
-          label: `PI ${g.pi}`,
-          startMs: toStartMs(g.sprints[0].startDate),
-          endMs: toEndMs(g.sprints[g.sprints.length - 1].endDate),
+        const sprints = slice.flatMap((g) => g.sprints);
+        const columns = sprints.map((s) => ({
+          label: `${s.pi} · S${s.sprint}`,
+          startMs: toStartMs(s.startDate),
+          endMs: toEndMs(s.endDate),
         }));
-        const firstStart = slice[0].sprints[0].startDate;
+        const first = sprints[0];
+        const last = sprints[sprints.length - 1];
+        const firstGroup = slice[0];
         const lastGroup = slice[slice.length - 1];
-        const lastEnd = lastGroup.sprints[lastGroup.sprints.length - 1].endDate;
         return {
-          startMs: toStartMs(firstStart),
-          endMs: toEndMs(lastEnd),
-          rangeLabel: `PI ${slice[0].pi} – PI ${lastGroup.pi}`,
+          startMs: toStartMs(first.startDate),
+          endMs: toEndMs(last.endDate),
+          rangeLabel: `PI ${firstGroup.pi} – PI ${lastGroup.pi} (${fmtRange(new Date(first.startDate + "T00:00:00"))} – ${fmtRange(new Date(last.endDate + "T00:00:00"))})`,
           columns,
         };
       }
     }
 
-    if (ui.roadmapSpan === "12m-q") {
+    if (ui.roadmapSpan === "long-term") {
       const curQStartMonth = Math.floor(now.getMonth() / 3) * 3;
       const winStart = new Date(now.getFullYear(), curQStartMonth + ui.roadmapOffset * 3, 1);
-      const winEnd = new Date(winStart.getFullYear(), winStart.getMonth() + 12, 0, 23, 59, 59);
+      const winEnd = new Date(winStart.getFullYear(), winStart.getMonth() + 18, 0, 23, 59, 59);
       const columns = [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         const qStart = new Date(winStart.getFullYear(), winStart.getMonth() + i * 3, 1);
         const qEnd = new Date(qStart.getFullYear(), qStart.getMonth() + 3, 0, 23, 59, 59);
         const qNum = Math.floor(qStart.getMonth() / 3) + 1;
@@ -1599,7 +2221,7 @@
       };
     }
 
-    // Default: 6 Months
+    // Default / short-term: Next 6 Months
     const winStart = new Date(now.getFullYear(), now.getMonth() + ui.roadmapOffset, 1);
     const winEnd = new Date(winStart.getFullYear(), winStart.getMonth() + 6, 0, 23, 59, 59);
     const columns = [];
@@ -1625,6 +2247,7 @@
       <div class="roadmap-slide-header">
         <div class="roadmap-slide-eyebrow">PRODUCT ROADMAP · ${escapeHtml(rangeLabel)}</div>
         <div class="roadmap-legend">
+          <span class="rm-legend-item"><span class="rm-dot status-not-started"></span>Not Started</span>
           <span class="rm-legend-item"><span class="rm-dot status-on-track"></span>On Track</span>
           <span class="rm-legend-item"><span class="rm-dot status-at-risk"></span>At Risk</span>
           <span class="rm-legend-item"><span class="rm-dot status-blocked"></span>Blocked</span>
@@ -1704,11 +2327,11 @@
     if (unscheduled.length) {
       unscheduledHtml = `
         <div class="rm-unscheduled">
-          <div class="rm-unscheduled-title">Unscheduled / Horizon TBD (${unscheduled.length})</div>
+          <div class="rm-unscheduled-title">Not Slotted (${unscheduled.length})</div>
           <div class="rm-unscheduled-chips">
             ${unscheduled.map((it) => `
               <button type="button" class="rm-unscheduled-chip" data-intent-id="${escapeHtml(it.id)}">
-                <span class="rm-dot status-${escapeHtml(it.status || "on-track")}"></span>
+                <span class="rm-dot status-${escapeHtml(it.status || "not-started")}"></span>
                 <span>${escapeHtml(it.title || "Untitled Intent")}</span>
                 ${it.team ? `<span class="muted">· ${escapeHtml(it.team)}</span>` : ""}
               </button>
@@ -1753,7 +2376,7 @@
         <div class="rm-gantt-track" style="${gridColsStyle}">
           ${gridCells}
           ${todayLine}
-          <div class="rm-bar status-${escapeHtml(item.status || "on-track")}" style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;">
+          <div class="rm-bar status-${escapeHtml(item.status || "not-started")}" style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;">
             <span class="rm-bar-text">${escapeHtml(spanText)}</span>
           </div>
         </div>
@@ -3585,8 +4208,13 @@
       const data = await res.json();
       if (data && Array.isArray(data.sprints)) {
         piCalendar = data.sprints;
+        ensureCustomRangeDefaults();
+        populateCustomSelects();
         renderJira();
-        if (ui.activeView === "roadmap") renderRoadmap();
+        if (ui.activeView === "roadmap") {
+          syncRoadmapControls();
+          renderRoadmap();
+        }
       }
     } catch {
       // Ignore fetch errors (e.g. file:// origin); manual sprintEndDate still works
@@ -3610,6 +4238,7 @@
 
   function formatStatus(s) {
     return {
+      "not-started": "Not Started",
       "on-track": "On Track",
       "at-risk": "At Risk",
       blocked: "Blocked",

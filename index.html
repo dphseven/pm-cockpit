@@ -133,11 +133,14 @@
 
           <div class="status-pills" id="status-filters">
             <button class="pill active" data-status="all">All Statuses</button>
+            <button class="pill pill-muted" data-status="not-started">Not Started</button>
             <button class="pill pill-green" data-status="on-track">On Track</button>
             <button class="pill pill-amber" data-status="at-risk">At Risk</button>
             <button class="pill pill-red" data-status="blocked">Blocked</button>
             <button class="pill pill-muted" data-status="done">Done</button>
           </div>
+
+          <button type="button" class="pill intent-compact-toggle" id="btn-intent-compact" aria-pressed="false">Compact</button>
         </div>
 
         <!-- Intent Cards Grid / List -->
@@ -180,6 +183,7 @@
                 <div class="form-group">
                   <label for="field-status">Health</label>
                   <select id="field-status">
+                    <option value="not-started">Not Started</option>
                     <option value="on-track">On Track</option>
                     <option value="at-risk">At Risk</option>
                     <option value="blocked">Blocked</option>
@@ -234,18 +238,79 @@
       <section class="view-section" id="view-roadmap">
         <div class="controls-bar roadmap-toolbar">
           <div class="segmented-control" id="roadmap-tl-spans" role="tablist" aria-label="Roadmap Timespan">
-            <button type="button" class="seg-btn" data-span="2pi-sprints">6 Sprints</button>
-            <button type="button" class="seg-btn" data-span="4pi">4 PIs</button>
-            <button type="button" class="seg-btn" data-span="6m">6 Months</button>
-            <button type="button" class="seg-btn active" data-span="12m-q">Full Year</button>
+            <button type="button" class="seg-btn" data-span="now-next" title="Current PI plus the following PI">Now and Next</button>
+            <button type="button" class="seg-btn" data-span="short-term" title="Next 6 months">Short-Term</button>
+            <button type="button" class="seg-btn active" data-span="long-term" title="Next 18 months (6 quarters)">Long-Term</button>
+            <div class="roadmap-custom-anchor" id="roadmap-custom-anchor">
+              <button type="button" class="seg-btn" data-span="custom" id="btn-rm-tl-custom">Custom ▾</button>
+              <div class="roadmap-custom-bar roadmap-custom-popover hidden" id="roadmap-custom-bar" role="dialog" aria-label="Custom Roadmap Timeframe">
+                <div class="segmented-control segmented-control-sm" id="roadmap-custom-mode" role="tablist" aria-label="Custom Range Mode">
+                  <button type="button" class="seg-btn active" data-mode="pi">By PI</button>
+                  <button type="button" class="seg-btn" data-mode="sprint">By Sprint</button>
+                  <button type="button" class="seg-btn" data-mode="month">By Month</button>
+                  <button type="button" class="seg-btn" data-mode="date">Adhoc Dates</button>
+                </div>
+                <div class="roadmap-custom-inputs" id="rm-custom-select-inputs">
+                  <label class="rm-custom-field">
+                    <span>Start</span>
+                    <select id="rm-custom-sel-start"></select>
+                  </label>
+                  <span class="rm-custom-sep">→</span>
+                  <label class="rm-custom-field">
+                    <span>End</span>
+                    <select id="rm-custom-sel-end"></select>
+                  </label>
+                </div>
+                <div class="roadmap-custom-inputs hidden" id="rm-custom-date-inputs">
+                  <label class="rm-custom-field">
+                    <span>Start</span>
+                    <input type="date" id="rm-custom-date-start" />
+                  </label>
+                  <span class="rm-custom-sep">→</span>
+                  <label class="rm-custom-field">
+                    <span>End</span>
+                    <input type="date" id="rm-custom-date-end" />
+                  </label>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="roadmap-shift-btns">
             <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-prev" title="Previous period">‹</button>
             <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-today">Today</button>
             <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-next" title="Next period">›</button>
           </div>
-          <button type="button" class="pill" id="btn-rm-tl-compressed" aria-pressed="false">Compressed</button>
-          <button type="button" class="pill roadmap-done-toggle" id="btn-rm-tl-done" aria-pressed="false">Show Done</button>
+          <div class="roadmap-right-toggles">
+            <button type="button" class="pill" id="btn-rm-tl-compressed" aria-pressed="false">Compact</button>
+            <button type="button" class="pill roadmap-done-toggle active" id="btn-rm-tl-done" aria-pressed="true">Show Done</button>
+            <div class="roadmap-custom-anchor" id="roadmap-add-anchor">
+              <button type="button" class="btn btn-xs btn-primary" id="btn-rm-add">+ Add</button>
+              <form class="roadmap-add-popover hidden" id="roadmap-add-popover" aria-label="Add Roadmap Intent">
+                <div class="form-group">
+                  <label for="rm-add-title">Intent / Outcome</label>
+                  <input type="text" id="rm-add-title" required placeholder="e.g. Billing API v2 migration" />
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="rm-add-start">Start</label>
+                    <input type="text" id="rm-add-start" placeholder="e.g. PI 26.8, Q1 2027" />
+                  </div>
+                  <div class="form-group">
+                    <label for="rm-add-end">End</label>
+                    <input type="text" id="rm-add-end" placeholder="e.g. PI 27.1, Mar 2027" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="rm-add-why">Business Value</label>
+                  <textarea id="rm-add-why" rows="2" placeholder="What changes if this succeeds?"></textarea>
+                </div>
+                <div class="rm-add-actions">
+                  <button type="button" class="btn btn-xs btn-ghost" id="btn-rm-add-cancel">Cancel</button>
+                  <button type="submit" class="btn btn-xs btn-primary">Add Intent</button>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
 
         <div class="roadmap-slide-frame" id="roadmap-timeline-canvas"></div>
