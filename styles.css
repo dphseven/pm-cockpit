@@ -2316,7 +2316,7 @@ a.jira-mini-key:hover {
   grid-template-columns: 340px 1fr;
   height: 68px;
   border-bottom: 1px solid var(--border);
-  cursor: pointer;
+  cursor: default;
   transition: background 0.12s;
 }
 
@@ -2361,6 +2361,148 @@ a.jira-mini-key:hover {
   text-overflow: ellipsis;
 }
 
+.rm-row-title-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rm-expand-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-card-hover);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.3;
+}
+
+.rm-expand-btn:hover,
+.rm-expand-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.rm-gantt-row.rm-epic-row {
+  height: 40px;
+  background: rgba(255, 255, 255, 0.015);
+  cursor: default;
+}
+
+[data-theme="light"] .rm-gantt-row.rm-epic-row {
+  background: rgba(15, 23, 42, 0.02);
+}
+
+.rm-gantt-row.rm-epic-row .rm-gantt-track {
+  height: 40px;
+}
+
+.rm-gantt-wrap.is-compressed .rm-gantt-row.rm-epic-row,
+.rm-gantt-wrap.is-compressed .rm-gantt-row.rm-epic-row .rm-gantt-track {
+  height: 28px;
+}
+
+.rm-epic-label {
+  padding-left: 24px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rm-epic-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-epic-arrow {
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.rm-epic-key {
+  font-weight: 600;
+  color: var(--accent);
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+a.rm-epic-key:hover {
+  text-decoration: underline;
+}
+
+.rm-epic-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-epic-status {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.rm-epic-status.cat-inprogress {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #38bdf8;
+}
+
+.rm-epic-status.cat-done {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #34d399;
+}
+
+.rm-bar.rm-epic-bar {
+  height: 14px;
+  padding: 0 8px;
+  font-size: 9.5px;
+  font-weight: 500;
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+}
+
+.rm-bar.rm-epic-bar.cat-inprogress {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: var(--text);
+}
+
+.rm-bar.rm-epic-bar.cat-done {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: var(--text);
+}
+
+.rm-bar.rm-epic-bar.has-own-span {
+  border-style: solid;
+}
+
+.rm-epic-outside-note {
+  position: relative;
+  z-index: 2;
+  padding-left: 10px;
+  font-size: 10.5px;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
 .rm-row-meta {
   font-size: 11px;
   line-height: 1.35;
@@ -2369,6 +2511,20 @@ a.jira-mini-key:hover {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.rm-row-title[data-intent-id],
+.rm-row-meta[data-intent-id] {
+  cursor: pointer;
+}
+
+.rm-row-title[data-intent-id]:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.rm-row-meta[data-intent-id]:hover {
+  color: var(--text-muted);
 }
 
 .rm-gantt-track {
@@ -2710,6 +2866,34 @@ a.epic-chip-key:hover {
   flex-shrink: 0;
 }
 
+.epic-chip-meta input.epic-pi-input {
+  width: 68px;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  outline: none;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.epic-chip-meta input.epic-pi-input:hover {
+  border-color: var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.epic-chip-meta input.epic-pi-input:focus {
+  border-color: var(--accent);
+  background: var(--bg-input, var(--bg));
+  color: var(--text);
+  box-shadow: none;
+}
+
 .epic-status-pill {
   font-size: 10px;
   font-weight: 600;
@@ -2718,6 +2902,8 @@ a.epic-chip-key:hover {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .epic-status-pill.is-done {
