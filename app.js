@@ -8,6 +8,7 @@
   const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
   const THEME_KEY = "pm_cockpit_theme";
   const VIEW_KEY = "pm_cockpit_active_view";
+  const PREFS_STORAGE_KEY = "pm_cockpit_prefs_v1";
   const FOLDER_EXPECTED_KEY = "pm_cockpit_folder_expected";
   const IDB_NAME = "pm_cockpit_db";
   const IDB_STORE = "handles";
@@ -66,6 +67,53 @@
   let jiraState = loadJira();
   let profileState = loadProfile();
   let piCalendar = [];
+  function loadViewPrefs() {
+    const defaults = {
+      intentCompact: false,
+      intentGroupByProduct: false,
+      roadmapCompressed: false,
+      roadmapShowDone: true,
+      roadmapGroupByProduct: false,
+    };
+    try {
+      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          return {
+            intentCompact: typeof parsed.intentCompact === "boolean" ? parsed.intentCompact : defaults.intentCompact,
+            intentGroupByProduct: typeof parsed.intentGroupByProduct === "boolean" ? parsed.intentGroupByProduct : defaults.intentGroupByProduct,
+            roadmapCompressed: typeof parsed.roadmapCompressed === "boolean" ? parsed.roadmapCompressed : defaults.roadmapCompressed,
+            roadmapShowDone: typeof parsed.roadmapShowDone === "boolean" ? parsed.roadmapShowDone : defaults.roadmapShowDone,
+            roadmapGroupByProduct: typeof parsed.roadmapGroupByProduct === "boolean" ? parsed.roadmapGroupByProduct : defaults.roadmapGroupByProduct,
+          };
+        }
+      }
+    } catch {
+      // Ignore malformed prefs
+    }
+    return defaults;
+  }
+
+  function saveViewPrefs() {
+    try {
+      localStorage.setItem(
+        PREFS_STORAGE_KEY,
+        JSON.stringify({
+          intentCompact: ui.intentCompact,
+          intentGroupByProduct: ui.intentGroupByProduct,
+          roadmapCompressed: ui.roadmapCompressed,
+          roadmapShowDone: ui.roadmapShowDone,
+          roadmapGroupByProduct: ui.roadmapGroupByProduct,
+        })
+      );
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  const initialViewPrefs = loadViewPrefs();
+
   let ui = {
     activeView: "intent",
     horizonFilter: "all",
@@ -73,7 +121,9 @@
     todoStatusFilter: "all",
     todoPriorityFilter: "all",
     showDoneTodos: false,
-    intentCompact: false,
+    intentCompact: initialViewPrefs.intentCompact,
+    intentGroupByProduct: initialViewPrefs.intentGroupByProduct,
+    collapsedProducts: new Set(),
     pendingDoneIds: new Set(),
     pendingDoneTimers: {},
     roadmapSpan: "long-term",
@@ -89,9 +139,10 @@
     roadmapCustomMonthEnd: "",
     roadmapCustomDateStart: getLocalDateStr(0),
     roadmapCustomDateEnd: getLocalDateStr(90),
-    roadmapCompressed: false,
-    roadmapShowDone: true,
+    roadmapCompressed: initialViewPrefs.roadmapCompressed,
+    roadmapShowDone: initialViewPrefs.roadmapShowDone,
     roadmapShowAllEpics: false,
+    roadmapGroupByProduct: initialViewPrefs.roadmapGroupByProduct,
     roadmapExpandedIntents: new Set(),
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
@@ -153,6 +204,7 @@
     fieldStart: document.getElementById("field-start"),
     fieldEnd: document.getElementById("field-end"),
     fieldStatus: document.getElementById("field-status"),
+    fieldProduct: document.getElementById("field-product"),
     fieldTeam: document.getElementById("field-team"),
     fieldEngLead: document.getElementById("field-eng-lead"),
     fieldWhy: document.getElementById("field-why"),
@@ -174,6 +226,8 @@
     renderDate();
     renderQuarterFilters();
     bindEvents();
+    syncIntentControls();
+    syncRoadmapControls();
     render();
     updateFolderBanner();
     tryAutoReconnectFolder();
@@ -300,10 +354,31 @@
       });
     });
 
-    document.getElementById("btn-intent-compact")?.addEventListener("click", (e) => {
+    document.querySelectorAll("[data-pref-key]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.prefKey;
+        const val = btn.dataset.prefVal === "true";
+        if (!key || !(key in ui)) return;
+        ui[key] = val;
+        saveViewPrefs();
+        syncIntentControls();
+        syncRoadmapControls();
+        renderSettings();
+        renderIntentList();
+        renderRoadmap();
+      });
+    });
+
+    document.getElementById("btn-intent-group-product")?.addEventListener("click", () => {
+      ui.intentGroupByProduct = !ui.intentGroupByProduct;
+      saveViewPrefs();
+      syncIntentControls();
+      renderIntentList();
+    });
+    document.getElementById("btn-intent-compact")?.addEventListener("click", () => {
       ui.intentCompact = !ui.intentCompact;
-      e.currentTarget.classList.toggle("active", ui.intentCompact);
-      e.currentTarget.setAttribute("aria-pressed", ui.intentCompact ? "true" : "false");
+      saveViewPrefs();
+      syncIntentControls();
       renderIntentList();
     });
 
@@ -533,6 +608,12 @@
         e.target.value = ui.roadmapCustomDateEnd;
       }
     });
+    document.getElementById("btn-rm-tl-group-product")?.addEventListener("click", () => {
+      ui.roadmapGroupByProduct = !ui.roadmapGroupByProduct;
+      saveViewPrefs();
+      syncRoadmapControls();
+      renderRoadmap();
+    });
     document.getElementById("btn-rm-tl-epics")?.addEventListener("click", () => {
       ui.roadmapShowAllEpics = !ui.roadmapShowAllEpics;
       if (ui.roadmapShowAllEpics) {
@@ -549,11 +630,13 @@
     });
     document.getElementById("btn-rm-tl-compressed")?.addEventListener("click", () => {
       ui.roadmapCompressed = !ui.roadmapCompressed;
+      saveViewPrefs();
       syncRoadmapControls();
       renderRoadmap();
     });
     document.getElementById("btn-rm-tl-done")?.addEventListener("click", () => {
       ui.roadmapShowDone = !ui.roadmapShowDone;
+      saveViewPrefs();
       syncRoadmapControls();
       renderRoadmap();
     });
@@ -877,6 +960,7 @@
         const hay = [
           item.title,
           item.team,
+          item.product,
           item.engLead,
           item.why,
           item.waitingOn,
@@ -1036,6 +1120,87 @@
     return null;
   }
 
+  function groupItemsByProduct(items, getProduct) {
+    const groupsMap = new Map();
+    items.forEach((entry) => {
+      const raw = (getProduct(entry) || "").trim();
+      const key = raw.toLowerCase();
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, { label: raw || "Other / Ungrouped", key: key || "__ungrouped__", items: [] });
+      }
+      groupsMap.get(key).items.push(entry);
+    });
+    return Array.from(groupsMap.values()).sort((a, b) => {
+      if (a.key === "__ungrouped__") return 1;
+      if (b.key === "__ungrouped__") return -1;
+      return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+    });
+  }
+
+  function renderProductDatalist() {
+    const dl = document.getElementById("product-datalist");
+    if (!dl) return;
+    const products = Array.from(
+      new Set(state.intents.map((i) => (i.product || "").trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    dl.innerHTML = products.map((p) => `<option value="${escapeHtml(p)}"></option>`).join("");
+  }
+
+  function buildIntentCardEl(item) {
+    const card = document.createElement("article");
+    card.className = "intent-card" +
+      (item.id === ui.selectedId ? " selected" : "") +
+      (item.status === "done" ? " is-done" : "");
+
+    const waitingHtml = item.waitingOn
+      ? `<span class="waiting-on">→ ${escapeHtml(item.waitingOn)}</span>`
+      : `<span class="muted">No next action</span>`;
+
+    const spanLabel = formatSpan(item);
+    const epicCount = (item.epics || []).length;
+    const productBadge = !ui.intentGroupByProduct && item.product
+      ? `<span class="badge badge-product">${escapeHtml(item.product)}</span>`
+      : "";
+
+    card.innerHTML = `
+      <div class="card-top">
+        <h3 class="card-title">${escapeHtml(item.title)}</h3>
+        <div class="card-badges">
+          ${productBadge}
+          ${epicCount ? `<span class="badge badge-epic-count">${epicCount} ${epicCount === 1 ? "epic" : "epics"}</span>` : ""}
+          ${spanLabel ? `<span class="badge badge-horizon">${escapeHtml(spanLabel)}</span>` : ""}
+          <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(formatStatus(item.status))}</span>
+        </div>
+      </div>
+      ${item.why ? `<p class="card-why">${escapeHtml(item.why)}</p>` : ""}
+      <div class="card-meta">
+        <div>${waitingHtml}</div>
+      </div>
+    `;
+
+    card.addEventListener("click", () => {
+      flushPendingIntentSave();
+      ui.selectedId = item.id;
+      renderIntentList();
+      renderInspector();
+    });
+
+    return card;
+  }
+
+  function syncIntentControls() {
+    const groupBtn = document.getElementById("btn-intent-group-product");
+    if (groupBtn) {
+      groupBtn.classList.toggle("active", ui.intentGroupByProduct);
+      groupBtn.setAttribute("aria-pressed", ui.intentGroupByProduct ? "true" : "false");
+    }
+    const compactBtn = document.getElementById("btn-intent-compact");
+    if (compactBtn) {
+      compactBtn.classList.toggle("active", ui.intentCompact);
+      compactBtn.setAttribute("aria-pressed", ui.intentCompact ? "true" : "false");
+    }
+  }
+
   function renderIntentList() {
     els.intentList.classList.toggle("is-compact", ui.intentCompact);
     const items = getFilteredIntents();
@@ -1049,42 +1214,38 @@
     }
 
     els.intentList.innerHTML = "";
-    items.forEach((item) => {
-      const card = document.createElement("article");
-      card.className = "intent-card" +
-        (item.id === ui.selectedId ? " selected" : "") +
-        (item.status === "done" ? " is-done" : "");
+    if (!ui.intentGroupByProduct) {
+      items.forEach((item) => els.intentList.appendChild(buildIntentCardEl(item)));
+      return;
+    }
 
-      const waitingHtml = item.waitingOn
-        ? `<span class="waiting-on">→ ${escapeHtml(item.waitingOn)}</span>`
-        : `<span class="muted">No next action</span>`;
-
-      const spanLabel = formatSpan(item);
-      const epicCount = (item.epics || []).length;
-
-      card.innerHTML = `
-        <div class="card-top">
-          <h3 class="card-title">${escapeHtml(item.title)}</h3>
-          <div class="card-badges">
-            ${epicCount ? `<span class="badge badge-epic-count">${epicCount} ${epicCount === 1 ? "epic" : "epics"}</span>` : ""}
-            ${spanLabel ? `<span class="badge badge-horizon">${escapeHtml(spanLabel)}</span>` : ""}
-            <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(formatStatus(item.status))}</span>
-          </div>
+    const groups = groupItemsByProduct(items, (it) => it.product);
+    groups.forEach((group) => {
+      const isCollapsed = ui.collapsedProducts.has(group.key);
+      const hdr = document.createElement("div");
+      hdr.className = "intent-group-header";
+      hdr.setAttribute("role", "button");
+      hdr.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+      hdr.innerHTML = `
+        <div class="intent-group-left">
+          <span>${isCollapsed ? "▸" : "▾"}</span>
+          <span>${escapeHtml(group.label)}</span>
         </div>
-        ${item.why ? `<p class="card-why">${escapeHtml(item.why)}</p>` : ""}
-        <div class="card-meta">
-          <div>${waitingHtml}</div>
-        </div>
+        <span class="intent-group-count">${group.items.length}</span>
       `;
-
-      card.addEventListener("click", () => {
-        flushPendingIntentSave();
-        ui.selectedId = item.id;
+      hdr.addEventListener("click", () => {
+        if (ui.collapsedProducts.has(group.key)) {
+          ui.collapsedProducts.delete(group.key);
+        } else {
+          ui.collapsedProducts.add(group.key);
+        }
         renderIntentList();
-        renderInspector();
       });
+      els.intentList.appendChild(hdr);
 
-      els.intentList.appendChild(card);
+      if (!isCollapsed) {
+        group.items.forEach((item) => els.intentList.appendChild(buildIntentCardEl(item)));
+      }
     });
   }
 
@@ -1112,6 +1273,8 @@
     els.fieldStart.value = item.start || "";
     els.fieldEnd.value = item.end || "";
     els.fieldStatus.value = item.status || "not-started";
+    if (els.fieldProduct) els.fieldProduct.value = item.product || "";
+    renderProductDatalist();
     els.fieldTeam.value = item.team || "";
     els.fieldEngLead.value = item.engLead || "";
     els.fieldWhy.value = item.why || "";
@@ -1368,6 +1531,7 @@
     if (els.fieldStart.value.trim() !== (item.start || "")) return true;
     if (els.fieldEnd.value.trim() !== (item.end || "")) return true;
     if (els.fieldStatus.value !== (item.status || "not-started")) return true;
+    if (els.fieldProduct && els.fieldProduct.value.trim() !== (item.product || "")) return true;
     if (els.fieldTeam.value.trim() !== (item.team || "")) return true;
     if (els.fieldEngLead.value.trim() !== (item.engLead || "")) return true;
     if (els.fieldWhy.value.trim() !== (item.why || "")) return true;
@@ -1607,6 +1771,7 @@
     item.start = els.fieldStart.value.trim();
     item.end = els.fieldEnd.value.trim();
     item.status = els.fieldStatus.value;
+    if (els.fieldProduct) item.product = els.fieldProduct.value.trim();
     item.team = els.fieldTeam.value.trim();
     item.engLead = els.fieldEngLead.value.trim();
     item.why = els.fieldWhy.value.trim();
@@ -1666,6 +1831,7 @@
           start: item.start || "",
           end: item.end || "",
           status: item.status || "not-started",
+          product: item.product || "",
           team: item.team || "",
           engLead: item.engLead || "",
           why: item.why || item.description || "",
@@ -2355,6 +2521,11 @@
     document.querySelectorAll("#settings-theme-group .seg-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeChoice === currentTheme);
     });
+    document.querySelectorAll("[data-pref-key]").forEach((btn) => {
+      const key = btn.dataset.prefKey;
+      const val = btn.dataset.prefVal === "true";
+      btn.classList.toggle("active", Boolean(ui[key]) === val);
+    });
     const folderStatus = document.getElementById("settings-folder-status");
     const expectedFolder = localStorage.getItem(FOLDER_EXPECTED_KEY);
     if (folderStatus) {
@@ -2591,6 +2762,11 @@
     if (epicsBtn) {
       epicsBtn.classList.toggle("active", ui.roadmapShowAllEpics);
       epicsBtn.setAttribute("aria-pressed", ui.roadmapShowAllEpics ? "true" : "false");
+    }
+    const rmProductBtn = document.getElementById("btn-rm-tl-group-product");
+    if (rmProductBtn) {
+      rmProductBtn.classList.toggle("active", ui.roadmapGroupByProduct);
+      rmProductBtn.setAttribute("aria-pressed", ui.roadmapGroupByProduct ? "true" : "false");
     }
     const doneBtn = document.getElementById("btn-rm-tl-done");
     if (doneBtn) {
@@ -2956,6 +3132,19 @@
     let rowsHtml = "";
     if (!scheduled.length && !unscheduled.length) {
       rowsHtml = `<div class="roadmap-empty">No intents match the current filter.</div>`;
+    } else if (ui.roadmapGroupByProduct) {
+      const groups = groupItemsByProduct(scheduled, (entry) => entry.item.product);
+      groups.forEach((group) => {
+        rowsHtml += `
+          <div class="rm-group-header">
+            <span>${escapeHtml(group.label)}</span>
+            <span class="rm-group-count">${group.items.length}</span>
+          </div>
+        `;
+        group.items.forEach((entry) => {
+          rowsHtml += buildTimelineRowHtml(entry, win, gridColsStyle, todayPct);
+        });
+      });
     } else {
       scheduled.forEach((entry) => {
         rowsHtml += buildTimelineRowHtml(entry, win, gridColsStyle, todayPct);

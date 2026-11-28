@@ -140,7 +140,10 @@
             <button class="pill pill-muted" data-status="done">Done</button>
           </div>
 
-          <button type="button" class="pill intent-compact-toggle" id="btn-intent-compact" aria-pressed="false">Compact</button>
+          <div class="intent-right-toggles">
+            <button type="button" class="pill" id="btn-intent-group-product" aria-pressed="false" title="Group intents by Product/Theme">By Product/Theme</button>
+            <button type="button" class="pill" id="btn-intent-compact" aria-pressed="false">Compact</button>
+          </div>
         </div>
 
         <!-- Intent Cards Grid / List -->
@@ -193,7 +196,12 @@
                 </div>
               </div>
 
-              <div class="form-row">
+              <div class="form-row form-row-3">
+                <div class="form-group">
+                  <label for="field-product">Product/Theme</label>
+                  <input type="text" id="field-product" list="product-datalist" placeholder="e.g. Authoring, Workflow SDK" autocomplete="off" />
+                  <datalist id="product-datalist"></datalist>
+                </div>
                 <div class="form-group">
                   <label for="field-team">Team/Squad</label>
                   <input type="text" id="field-team" placeholder="e.g. Billing Core" />
@@ -296,6 +304,7 @@
             <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-next" title="Next period">›</button>
           </div>
           <div class="roadmap-right-toggles">
+            <button type="button" class="pill" id="btn-rm-tl-group-product" aria-pressed="false" title="Group roadmap by Product/Theme">By Product/Theme</button>
             <button type="button" class="pill" id="btn-rm-tl-epics" aria-pressed="false" title="Expand or collapse epic sub-rows">Epics</button>
             <button type="button" class="pill" id="btn-rm-tl-compressed" aria-pressed="false">Compact</button>
             <button type="button" class="pill roadmap-done-toggle active" id="btn-rm-tl-done" aria-pressed="true">Show Done</button>
@@ -585,6 +594,70 @@
                 <div class="segmented-control" id="settings-theme-group" role="group" aria-label="Theme">
                   <button type="button" class="seg-btn" data-theme-choice="dark">Dark</button>
                   <button type="button" class="seg-btn" data-theme-choice="light">Light</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="settings-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">Intent View</h2>
+                <p class="settings-card-desc">Default layout and grouping options for the Intent view.</p>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">By Product/Theme</div>
+                  <div class="settings-row-hint">Group intent cards under collapsible Product/Theme headers.</div>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Intent By Product/Theme">
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByProduct" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByProduct" data-pref-val="true">On</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Compact</div>
+                  <div class="settings-row-hint">Use tighter spacing for intent cards.</div>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Intent Compact">
+                  <button type="button" class="seg-btn" data-pref-key="intentCompact" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentCompact" data-pref-val="true">On</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="settings-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">Roadmap View</h2>
+                <p class="settings-card-desc">Default layout and visibility options for the Roadmap view.</p>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">By Product/Theme</div>
+                  <div class="settings-row-hint">Group roadmap rows under Product/Theme swimlanes.</div>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Roadmap By Product/Theme">
+                  <button type="button" class="seg-btn" data-pref-key="roadmapGroupByProduct" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapGroupByProduct" data-pref-val="true">On</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Compact</div>
+                  <div class="settings-row-hint">Use condensed row heights on the roadmap timeline.</div>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Roadmap Compact">
+                  <button type="button" class="seg-btn" data-pref-key="roadmapCompressed" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapCompressed" data-pref-val="true">On</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
+                  <div class="settings-row-label">Show Done</div>
+                  <div class="settings-row-hint">Include completed intents on the roadmap timeline.</div>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Roadmap Show Done">
+                  <button type="button" class="seg-btn" data-pref-key="roadmapShowDone" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapShowDone" data-pref-val="true">On</button>
                 </div>
               </div>
             </article>
