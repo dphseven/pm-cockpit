@@ -880,6 +880,26 @@
     </div>
   </div>
 
+  <!-- Floating Image Resize Controls (outside contenteditable) -->
+  <div class="note-img-overlay hidden" id="note-img-overlay" aria-hidden="true">
+    <div class="note-img-toolbar">
+      <button type="button" class="note-img-size-btn" data-img-width="220" title="Small (220px)">S</button>
+      <button type="button" class="note-img-size-btn" data-img-width="380" title="Medium (380px)">M</button>
+      <button type="button" class="note-img-size-btn" data-img-width="580" title="Large (580px)">L</button>
+      <button type="button" class="note-img-size-btn" data-img-width="" title="Original / Full width">Full</button>
+      <button type="button" class="note-img-size-btn" data-img-action="zoom" title="Open full preview">⤢</button>
+    </div>
+    <div class="note-img-resize-handle" id="note-img-resize-handle" title="Drag to resize"></div>
+  </div>
+
+  <!-- Media Lightbox Modal -->
+  <div class="modal-backdrop media-lightbox-backdrop hidden" id="media-lightbox-modal" role="dialog" aria-modal="true" aria-label="Image Preview">
+    <div class="media-lightbox-content">
+      <button type="button" class="btn btn-xs btn-ghost media-lightbox-close" id="btn-close-media-lightbox" aria-label="Close preview">✕</button>
+      <img id="media-lightbox-img" src="" alt="Expanded note image" />
+    </div>
+  </div>
+
   <script defer src="app.js"></script>
 </body>
 </html>
