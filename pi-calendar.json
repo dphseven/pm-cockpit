@@ -12,6 +12,20 @@
   "sprints": [
     {
       "pi": "26.8",
+      "sprint": 1,
+      "label": "PI 26.8 · Sprint 1",
+      "startDate": "2026-10-29",
+      "endDate": "2026-11-11"
+    },
+    {
+      "pi": "26.8",
+      "sprint": 2,
+      "label": "PI 26.8 · Sprint 2",
+      "startDate": "2026-11-12",
+      "endDate": "2026-11-25"
+    },
+    {
+      "pi": "26.8",
       "sprint": 3,
       "label": "PI 26.8 · Sprint 3",
       "startDate": "2026-11-26",

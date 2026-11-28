@@ -39,7 +39,7 @@
       { key: "BILL-210", summary: "Usage-based metering & rating engine", priority: "Highest" },
       { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", priority: "High" },
       { key: "PLAT-840", summary: "Multi-region API gateway failover", priority: "High" },
-      { key: "CORE-152", summary: "SSO SAML metadata auto-rotation", priority: "High" },
+      { key: "CORE-152", summary: "SSO SAML metadata auto-rotation", priority: "High", status: "In Business Review" },
       { key: "BILL-224", summary: "Enterprise annual true-up invoicing", priority: "Medium" },
       { key: "PLAT-855", summary: "Webhook delivery observability dashboard", priority: "Medium" },
       { key: "GROW-231", summary: "Self-serve seat upgrade & proration", priority: "Medium" },
@@ -91,6 +91,8 @@
     roadmapCustomDateEnd: getLocalDateStr(90),
     roadmapCompressed: false,
     roadmapShowDone: true,
+    roadmapShowAllEpics: false,
+    roadmapExpandedIntents: new Set(),
     searchQuery: "",
     selectedId: state.intents[0] ? state.intents[0].id : null,
     selectedNoteId: notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || notesState.notes[0]?.id || null,
@@ -530,6 +532,20 @@
       if (!e.target.value) {
         e.target.value = ui.roadmapCustomDateEnd;
       }
+    });
+    document.getElementById("btn-rm-tl-epics")?.addEventListener("click", () => {
+      ui.roadmapShowAllEpics = !ui.roadmapShowAllEpics;
+      if (ui.roadmapShowAllEpics) {
+        getRoadmapIntents().forEach((it) => {
+          if (normalizeEpicsList(it.epics).length > 0) {
+            ui.roadmapExpandedIntents.add(it.id);
+          }
+        });
+      } else {
+        ui.roadmapExpandedIntents.clear();
+      }
+      syncRoadmapControls();
+      renderRoadmap();
     });
     document.getElementById("btn-rm-tl-compressed")?.addEventListener("click", () => {
       ui.roadmapCompressed = !ui.roadmapCompressed;
@@ -1121,9 +1137,14 @@
       const key = String(typeof ep === "string" ? ep : ep?.key || "").trim().toUpperCase();
       if (!key || seen.has(key)) return;
       seen.add(key);
+      const piFallback = typeof ep === "object" && ep?.pi ? String(ep.pi).trim() : "";
+      const start = typeof ep === "object" && ep?.start ? String(ep.start).trim() : piFallback;
+      const end = typeof ep === "object" && ep?.end ? String(ep.end).trim() : piFallback;
       out.push({
         key,
         summary: typeof ep === "object" && ep?.summary ? String(ep.summary).trim() : "",
+        start,
+        end,
       });
     });
     return out;
@@ -1159,7 +1180,10 @@
     if (!target) return;
     const list = normalizeEpicsList(target.epics);
     if (!list.some((e) => e.key === key)) {
-      list.push({ key, summary });
+      const live = jiraState.issues.find((i) => String(i.key || "").toUpperCase() === key);
+      const start = String(epicObj?.start || live?.start || "").trim();
+      const end = String(epicObj?.end || live?.end || start).trim();
+      list.push({ key, summary, start, end });
     }
     target.epics = list;
     target.updatedAt = new Date().toISOString();
@@ -1182,6 +1206,40 @@
     if (ui.selectedId === intentId) {
       renderInspectorEpics(target);
     }
+  }
+
+  function parseEpicSpanInput(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return { start: "", end: "" };
+    const rangeParts = trimmed.split(/\s*(?:→|->|\s+-\s+|\s+to\s+)\s*/i).filter(Boolean);
+    if (rangeParts.length >= 2) {
+      const s = normalizeSpanInput(rangeParts[0]);
+      const e = normalizeSpanInput(rangeParts[1], s);
+      return { start: s, end: e };
+    }
+    const single = normalizeSpanInput(trimmed);
+    return { start: single, end: single };
+  }
+
+  function formatEpicSpanInputValue(ep) {
+    if (!ep?.start && !ep?.end) return "";
+    if (ep.start && ep.end && ep.start !== ep.end) return `${ep.start} - ${ep.end}`;
+    return ep.start || ep.end || "";
+  }
+
+  function updateEpicSpanOnIntent(intentId, epicKey, rawSpan) {
+    const intent = state.intents.find((i) => i.id === intentId);
+    if (!intent) return;
+    const key = String(epicKey || "").trim().toUpperCase();
+    const list = normalizeEpicsList(intent.epics);
+    const ep = list.find((e) => e.key === key);
+    if (!ep) return;
+    const { start, end } = parseEpicSpanInput(rawSpan);
+    ep.start = start;
+    ep.end = end;
+    intent.epics = list;
+    persistState();
+    if (ui.activeView === "roadmap") renderRoadmap();
   }
 
   function renderInspectorEpics(item) {
@@ -1219,16 +1277,31 @@
           ? "is-inprogress"
           : "";
 
+      const spanInputVal = formatEpicSpanInputValue(ep);
       row.innerHTML = `
         <div class="epic-chip-main">
           ${keyHtml}
           <span class="epic-chip-summary" title="${escapeHtml(summary)}">${escapeHtml(summary)}</span>
+          ${status ? `<span class="epic-status-pill ${statusClass}">${escapeHtml(status)}</span>` : ""}
         </div>
         <div class="epic-chip-meta">
-          ${status ? `<span class="epic-status-pill ${statusClass}">${escapeHtml(status)}</span>` : ""}
+          <input type="text" class="epic-pi-input" value="${escapeHtml(spanInputVal)}" placeholder="+ PI" title="Local PI or span override (e.g. 27.1 or 27.1 - 27.2)" aria-label="PI or span for ${escapeHtml(ep.key)}" />
           <button type="button" class="epic-unlink-btn" title="Unlink epic from intent" aria-label="Unlink ${escapeHtml(ep.key)}">×</button>
         </div>
       `;
+
+      const piInput = row.querySelector(".epic-pi-input");
+      piInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          piInput.blur();
+        }
+      });
+      piInput?.addEventListener("blur", () => {
+        updateEpicSpanOnIntent(item.id, ep.key, piInput.value);
+        const updated = normalizeEpicsList(item.epics).find((e) => e.key === ep.key);
+        if (updated) piInput.value = formatEpicSpanInputValue(updated);
+      });
 
       row.querySelector(".epic-unlink-btn")?.addEventListener("click", () => {
         unlinkEpicFromIntent(item.id, ep.key);
@@ -2514,6 +2587,11 @@
       compBtn.classList.toggle("active", ui.roadmapCompressed);
       compBtn.setAttribute("aria-pressed", ui.roadmapCompressed ? "true" : "false");
     }
+    const epicsBtn = document.getElementById("btn-rm-tl-epics");
+    if (epicsBtn) {
+      epicsBtn.classList.toggle("active", ui.roadmapShowAllEpics);
+      epicsBtn.setAttribute("aria-pressed", ui.roadmapShowAllEpics ? "true" : "false");
+    }
     const doneBtn = document.getElementById("btn-rm-tl-done");
     if (doneBtn) {
       doneBtn.classList.toggle("active", ui.roadmapShowDone);
@@ -2880,7 +2958,7 @@
       rowsHtml = `<div class="roadmap-empty">No intents match the current filter.</div>`;
     } else {
       scheduled.forEach((entry) => {
-        rowsHtml += buildTimelineRowHtml(entry, win.columns.length, gridColsStyle, todayPct);
+        rowsHtml += buildTimelineRowHtml(entry, win, gridColsStyle, todayPct);
       });
     }
 
@@ -2917,22 +2995,46 @@
       ${unscheduledHtml}
     `;
 
+    canvas.querySelectorAll("[data-toggle-epics]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.toggleEpics;
+        if (!id) return;
+        if (ui.roadmapExpandedIntents.has(id)) {
+          ui.roadmapExpandedIntents.delete(id);
+        } else {
+          ui.roadmapExpandedIntents.add(id);
+        }
+        renderRoadmap();
+      });
+    });
+
     canvas.querySelectorAll("[data-intent-id]").forEach((el) => {
       el.addEventListener("click", () => openIntentFromRoadmap(el.dataset.intentId));
     });
   }
 
-  function buildTimelineRowHtml(entry, colCount, gridColsStyle, todayPct) {
+  function buildTimelineRowHtml(entry, win, gridColsStyle, todayPct) {
+    const colCount = win.columns.length;
     const { item, leftPct, widthPct } = entry;
     const spanText = formatSpan(item) || "Scheduled";
     const bizValue = (item.why || "").trim();
     const gridCells = Array.from({ length: colCount }, () => `<div class="rm-gantt-cell"></div>`).join("");
     const todayLine = todayPct !== null ? `<div class="rm-today-line" style="left: ${todayPct.toFixed(2)}%"></div>` : "";
-    return `
-      <div class="rm-gantt-row" data-intent-id="${escapeHtml(item.id)}" title="${escapeHtml(bizValue || item.title || "Click to open in Intent view")}">
+    const epics = normalizeEpicsList(item.epics);
+    const isExpanded = epics.length > 0 && ui.roadmapExpandedIntents.has(item.id);
+    const expandBtn = epics.length > 0
+      ? `<button type="button" class="rm-expand-btn" data-toggle-epics="${escapeHtml(item.id)}" aria-expanded="${isExpanded ? "true" : "false"}" title="${isExpanded ? "Collapse" : "Expand"} ${epics.length} ${epics.length === 1 ? "epic" : "epics"}">${isExpanded ? "▾" : "▸"} ${epics.length}</button>`
+      : "";
+
+    let html = `
+      <div class="rm-gantt-row">
         <div class="rm-gantt-label">
-          <div class="rm-row-title">${escapeHtml(item.title || "Untitled Intent")}</div>
-          ${!ui.roadmapCompressed && bizValue ? `<div class="rm-row-meta">${escapeHtml(bizValue)}</div>` : ""}
+          <div class="rm-row-title-line">
+            <div class="rm-row-title" data-intent-id="${escapeHtml(item.id)}" title="${escapeHtml(item.title || "Click to open in Intent view")}">${escapeHtml(item.title || "Untitled Intent")}</div>
+            ${expandBtn}
+          </div>
+          ${!ui.roadmapCompressed && bizValue ? `<div class="rm-row-meta" data-intent-id="${escapeHtml(item.id)}" title="${escapeHtml(bizValue)}">${escapeHtml(bizValue)}</div>` : ""}
         </div>
         <div class="rm-gantt-track" style="${gridColsStyle}">
           ${gridCells}
@@ -2943,6 +3045,73 @@
         </div>
       </div>
     `;
+
+    if (isExpanded) {
+      const jiraByKey = new Map((jiraState?.issues || []).map((iss) => [String(iss.key || "").toUpperCase(), iss]));
+      const baseUrl = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+      epics.forEach((ep) => {
+        const jiraIssue = jiraByKey.get(ep.key);
+        const summary = ep.summary || jiraIssue?.summary || "";
+        const statusLabel = jiraIssue?.status || "";
+        const catClass = jiraIssue?.statusCategory ? `cat-${escapeHtml(jiraIssue.statusCategory)}` : "";
+        const jiraUrl = jiraIssue?.url || (baseUrl ? `${baseUrl}/browse/${encodeURIComponent(ep.key)}` : "");
+        const keyHtml = jiraUrl
+          ? `<a class="rm-epic-key" href="${escapeHtml(jiraUrl)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(ep.key)} in Jira">${escapeHtml(ep.key)}</a>`
+          : `<span class="rm-epic-key" title="Configure Jira Base URL in Settings to link">${escapeHtml(ep.key)}</span>`;
+
+        // Determine epic timeline bar: use own start/end if present, else inherit parent intent span
+        let barHtml = "";
+        const hasOwnSpan = Boolean(ep.start || ep.end);
+        if (hasOwnSpan) {
+          const sMs = parseSpanTimestamp(ep.start, false);
+          const eMs = parseSpanTimestamp(ep.end, true);
+          let epStartMs = sMs ?? eMs;
+          let epEndMs = eMs ?? (sMs !== null ? parseSpanTimestamp(ep.start, true) : null);
+          if (epStartMs !== null && epEndMs !== null) {
+            if (epEndMs < epStartMs) [epStartMs, epEndMs] = [epEndMs, epStartMs];
+            if (epEndMs < win.startMs || epStartMs > win.endMs) {
+              barHtml = `<span class="rm-epic-outside-note">Outside window (${escapeHtml(formatSpan(ep))})</span>`;
+            } else {
+              const epLeft = mapTimeToGridPct(Math.max(epStartMs, win.startMs), win.columns);
+              const epRight = mapTimeToGridPct(Math.min(epEndMs, win.endMs), win.columns);
+              const epWidth = Math.max(3, epRight - epLeft);
+              barHtml = `
+                <div class="rm-bar rm-epic-bar has-own-span ${catClass}" style="left: ${epLeft.toFixed(2)}%; width: ${epWidth.toFixed(2)}%;">
+                  <span class="rm-bar-text">${escapeHtml(formatSpan(ep) || ep.key)}</span>
+                </div>
+              `;
+            }
+          }
+        }
+        if (!barHtml) {
+          barHtml = `
+            <div class="rm-bar rm-epic-bar ${catClass}" style="left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%;">
+              <span class="rm-bar-text">${escapeHtml(ep.key)}</span>
+            </div>
+          `;
+        }
+
+        html += `
+          <div class="rm-gantt-row rm-epic-row" title="${escapeHtml(summary ? `${ep.key}: ${summary}` : ep.key)}">
+            <div class="rm-gantt-label rm-epic-label">
+              <div class="rm-epic-title">
+                <span class="rm-epic-arrow">↳</span>
+                ${keyHtml}
+                ${summary ? `<span class="rm-epic-summary">${escapeHtml(summary)}</span>` : ""}
+              </div>
+              ${statusLabel ? `<span class="rm-epic-status ${catClass}">${escapeHtml(statusLabel)}</span>` : ""}
+            </div>
+            <div class="rm-gantt-track" style="${gridColsStyle}">
+              ${gridCells}
+              ${todayLine}
+              ${barHtml}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    return html;
   }
 
   // =========================================================================
@@ -4321,6 +4490,67 @@
     await fetchJiraDirect();
   }
 
+  function extractPiSpanFromJiraItem(item) {
+    const f = item?.fields || {};
+    const directStart = item?.start ? normalizeSpanInput(String(item.start)) : "";
+    const directEnd = item?.end ? normalizeSpanInput(String(item.end), directStart) : "";
+    if (directStart || directEnd) {
+      return { start: directStart || directEnd, end: directEnd || directStart };
+    }
+    if (item?.pi) {
+      const piNorm = normalizeSpanInput(String(item.pi));
+      return { start: piNorm, end: piNorm };
+    }
+    const candidates = [
+      ...(Array.isArray(f.fixVersions) ? f.fixVersions.map((v) => v?.name || "") : []),
+      ...(Array.isArray(f.labels) ? f.labels : []),
+      ...(Array.isArray(item?.fixVersions) ? item.fixVersions.map((v) => (typeof v === "string" ? v : v?.name || "")) : []),
+    ];
+    const piMatches = [];
+    for (const raw of candidates) {
+      const m = String(raw).match(/(?:^|[^0-9])(\d{2}\.\d)(?:$|[^0-9])/);
+      if (m) piMatches.push(`PI ${m[1]}`);
+    }
+    if (piMatches.length > 0) {
+      return { start: piMatches[0], end: piMatches[piMatches.length - 1] };
+    }
+    return { start: "", end: "" };
+  }
+
+  function syncJiraEpicsToIntents() {
+    if (!Array.isArray(jiraState?.issues) || !Array.isArray(state?.intents)) return;
+    const jiraByKey = new Map(jiraState.issues.map((iss) => [String(iss.key || "").toUpperCase(), iss]));
+    let changed = false;
+
+    state.intents.forEach((intent) => {
+      if (!Array.isArray(intent.epics) || intent.epics.length === 0) return;
+      const list = normalizeEpicsList(intent.epics);
+      list.forEach((ep) => {
+        const live = jiraByKey.get(ep.key);
+        if (!live) return;
+        if (live.summary && live.summary !== ep.summary) {
+          ep.summary = live.summary;
+          changed = true;
+        }
+        if (live.start || live.end) {
+          const nextStart = live.start || live.end;
+          const nextEnd = live.end || live.start;
+          if (ep.start !== nextStart || ep.end !== nextEnd) {
+            ep.start = nextStart;
+            ep.end = nextEnd;
+            changed = true;
+          }
+        }
+      });
+      intent.epics = list;
+    });
+
+    if (changed) {
+      persistState();
+      render();
+    }
+  }
+
   function normalizeJiraPayload(parsed) {
     const rawList = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.issues) ? parsed.issues : null;
     if (!rawList) {
@@ -4329,6 +4559,7 @@
     const base = (jiraState.config?.baseUrl || "").replace(/\/+$/, "");
 
     return rawList.map((item) => {
+      const span = extractPiSpanFromJiraItem(item);
       if (item.fields) {
         const f = item.fields;
         const catKey = (f.status?.statusCategory?.key || "").toLowerCase();
@@ -4340,6 +4571,8 @@
           statusCategory: catKey === "indeterminate" ? "inprogress" : catKey === "done" ? "done" : "todo",
           assignee: f.assignee?.displayName || "Unassigned",
           priority: f.priority?.name || "",
+          start: span.start,
+          end: span.end,
           url: base && item.key ? `${base}/browse/${item.key}` : "",
         };
       }
@@ -4355,6 +4588,8 @@
         statusCategory: cat,
         assignee: item.assignee || "Unassigned",
         priority: item.priority || "",
+        start: span.start,
+        end: span.end,
         url: item.url || (base && item.key ? `${base}/browse/${item.key}` : ""),
       };
     });
@@ -4391,8 +4626,8 @@
     }
 
     const endpoint = apiMode === "v3-cloud"
-      ? `${baseUrl}/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee`
-      : `${baseUrl}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee`;
+      ? `${baseUrl}/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee,fixVersions,labels`
+      : `${baseUrl}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee,fixVersions,labels`;
 
     try {
       const res = await fetch(endpoint, fetchOpts);
@@ -4404,6 +4639,7 @@
       jiraState.lastSyncedAt = new Date().toISOString();
       jiraState.syncSource = "Direct API";
       persistJira();
+      syncJiraEpicsToIntents();
       renderJira();
       if (els.jiraFetchError) {
         els.jiraFetchError.textContent = `Synced ${jiraState.issues.length} issues ✓`;
@@ -4426,6 +4662,7 @@
         jiraState.lastSyncedAt = new Date().toISOString();
         jiraState.syncSource = file.name;
         persistJira();
+        syncJiraEpicsToIntents();
         renderJira();
         if (els.jiraFetchError) {
           els.jiraFetchError.textContent = `Imported ${jiraState.issues.length} issues from ${file.name} ✓`;
@@ -4728,7 +4965,7 @@
       { key: "BILL-412", summary: "Token retention policy sign-off with Security", type: "Story", status: "Blocked", statusCategory: "inprogress", assignee: "Alex Chen", priority: "Highest", url: "" },
       { key: "BILL-418", summary: "Self-serve invoice PDF export endpoint", type: "Story", status: "In Progress", statusCategory: "inprogress", assignee: "Maya Patel", priority: "High", url: "" },
       { key: "PLAT-903", summary: "API Gateway p99 latency alert thresholds", type: "Task", status: "In Review", statusCategory: "inprogress", assignee: "Jordan Lee", priority: "High", url: "" },
-      { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", type: "Epic", status: "In Progress", statusCategory: "inprogress", assignee: "You", priority: "Medium", url: "" },
+      { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", type: "Epic", status: "In Business Review", statusCategory: "inprogress", assignee: "You", priority: "Medium", url: "" },
       { key: "CORE-104", summary: "Audit log retention schema migration", type: "Bug", status: "To Do", statusCategory: "todo", assignee: "Unassigned", priority: "High", url: "" },
       { key: "CORE-109", summary: "SSO session timeout edge case on Island", type: "Bug", status: "To Do", statusCategory: "todo", assignee: "Unassigned", priority: "Medium", url: "" },
       { key: "BILL-390", summary: "Stripe webhook idempotency hardening", type: "Story", status: "Done", statusCategory: "done", assignee: "Alex Chen", priority: "High", url: "" },
