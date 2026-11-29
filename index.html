@@ -451,7 +451,7 @@
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
               <span class="jira-cell-title">Current PI Epics <span class="muted" id="jira-current-pi-label"></span></span>
-              <span class="tag" id="jira-current-pi-count">10</span>
+              <span class="tag" id="jira-current-pi-count">0</span>
             </div>
             <div class="jira-widget-body" id="jira-widget-current-pi"></div>
           </article>
@@ -508,7 +508,7 @@
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
               <span class="jira-cell-title">Next PI Epics <span class="muted" id="jira-next-pi-label"></span></span>
-              <span class="tag" id="jira-next-pi-count">4</span>
+              <span class="tag" id="jira-next-pi-count">0</span>
             </div>
             <div class="jira-widget-body" id="jira-widget-next-pi"></div>
           </article>
@@ -528,7 +528,7 @@
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
               <span class="jira-cell-title">Other Epics</span>
-              <span class="tag" id="jira-other-epics-count">3</span>
+              <span class="tag" id="jira-other-epics-count">0</span>
             </div>
             <div class="jira-widget-body" id="jira-widget-other-epics"></div>
           </article>
@@ -750,6 +750,7 @@
                   <div class="form-group">
                     <label for="jira-jql">JQL Query</label>
                     <input type="text" id="jira-jql" placeholder="assignee = currentUser() ORDER BY updated DESC" />
+                    <span class="settings-row-hint">Used by Sync Jira to fetch up to 50 issues for all Jira widgets. Filter by project, sprint, or <code>statusCategory != Done</code> to exclude old tickets.</span>
                   </div>
                   <div class="form-group">
                     <label for="jira-default-project">Project Key</label>
@@ -782,15 +783,14 @@
             <article class="settings-card">
               <div class="settings-card-header">
                 <h2 class="settings-card-title">Developer &amp; Testing</h2>
-                <p class="settings-card-desc">Load sample Jira data or clear cached issues.</p>
+                <p class="settings-card-desc">Reset cached Jira issues stored locally.</p>
               </div>
               <div class="settings-row">
                 <div class="settings-row-info">
                   <div class="settings-row-label">Jira Cache</div>
-                  <div class="settings-row-hint">Populate throwaway mock tickets or reset cached Jira state.</div>
+                  <div class="settings-row-hint">Clear cached Jira issues from local storage.</div>
                 </div>
                 <div class="settings-inline-btns">
-                  <button type="button" class="btn btn-sm btn-ghost" id="btn-jira-cmd-mock">Load Mock Data</button>
                   <button type="button" class="btn btn-sm btn-danger-ghost" id="btn-jira-cmd-clear">Clear Cached Issues</button>
                 </div>
               </div>
