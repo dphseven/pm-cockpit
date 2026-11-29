@@ -1,6 +1,107 @@
 /* PM Cockpit — Pure HTML/JS/CSS Operating Plane (No build step required) */
 
 (function () {
+  const SCRIPT_BASE_URL =
+    typeof document !== "undefined" && document.currentScript && document.currentScript.src
+      ? new URL(".", document.currentScript.src).href
+      : "";
+
+  const DEFAULT_ENV = {
+    mode: "standalone",
+    envLabel: "",
+    assetBasePath: "",
+    piCalendarUrl: "",
+    storage: null,
+    jira: null,
+    capabilities: {
+      folderSync: true,
+      jiraSync: true,
+    },
+    onInit: null,
+  };
+
+  const incomingEnv = (typeof window !== "undefined" && window.CockpitEnv) || {};
+  const ENV = Object.assign({}, DEFAULT_ENV, incomingEnv, {
+    capabilities: Object.assign({}, DEFAULT_ENV.capabilities, incomingEnv.capabilities || {}),
+  });
+  if (typeof window !== "undefined") {
+    window.CockpitEnv = ENV;
+  }
+
+  function resolveAssetUrl(relPath) {
+    const cleanRel = String(relPath || "").replace(/^\/+/, "");
+    if (ENV.assetBasePath) {
+      const base = String(ENV.assetBasePath).replace(/\/+$/, "");
+      return `${base}/${cleanRel}`;
+    }
+    if (SCRIPT_BASE_URL) {
+      return new URL(cleanRel, SCRIPT_BASE_URL).href;
+    }
+    return cleanRel;
+  }
+
+  function readDomainStorage(domain, storageKey) {
+    const loader = ENV.storage && (ENV.storage.loadState || ENV.storage.load);
+    if (typeof loader === "function") {
+      try {
+        const externalVal = loader(domain, storageKey);
+        if (externalVal !== null && externalVal !== undefined) {
+          return externalVal;
+        }
+      } catch (err) {
+        console.warn(`CockpitEnv.storage load failed for "${domain}":`, err);
+      }
+    }
+    const raw = localStorage.getItem(storageKey);
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  async function writeDomainStorage(domain, data, storageKey) {
+    if (!(ENV.storage && ENV.storage.skipLocalStorage)) {
+      localStorage.setItem(storageKey, JSON.stringify(data, null, 2));
+    }
+    const saver = ENV.storage && (ENV.storage.saveState || ENV.storage.save);
+    if (typeof saver === "function") {
+      try {
+        await saver(domain, data, storageKey);
+      } catch (err) {
+        console.warn(`CockpitEnv.storage save failed for "${domain}":`, err);
+      }
+    }
+  }
+
+  async function jiraFetch(url, options = {}) {
+    if (ENV.jira && typeof ENV.jira.fetch === "function") {
+      return ENV.jira.fetch(url, options, jiraState.config);
+    }
+    if (ENV.jira && ENV.jira.proxyUrl) {
+      const proxyHeaders = Object.assign({}, options.headers || {}, {
+        "X-Jira-Target": url,
+      });
+      return fetch(ENV.jira.proxyUrl, Object.assign({}, options, { headers: proxyHeaders }));
+    }
+    return fetch(url, options);
+  }
+
+  function applyEnvironmentUi() {
+    if (ENV.envLabel) {
+      const brandText = document.querySelector(".brand-text");
+      if (brandText && !document.getElementById("cockpit-env-badge")) {
+        const badge = document.createElement("span");
+        badge.id = "cockpit-env-badge";
+        badge.className = "env-badge";
+        badge.textContent = ENV.envLabel;
+        brandText.appendChild(badge);
+      }
+    }
+    if (ENV.capabilities && ENV.capabilities.folderSync === false) {
+      const btn = document.getElementById("btn-connect-folder");
+      const banner = document.getElementById("folder-reconnect-banner");
+      if (btn) btn.classList.add("hidden");
+      if (banner) banner.classList.add("hidden");
+    }
+  }
+
   const STORAGE_KEY = "pm_cockpit_intent_v1";
   const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
   const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
@@ -17,13 +118,6 @@
   const MEDIA_ASSETS_DIR = "assets";
   const mediaUrlCache = new Map();
 
-  const SAMPLE_DATA = {
-    operatingFocus: "",
-    intents: [],
-  };
-
-  const SAMPLE_TODOS = [];
-
   function getLocalDateStr(offsetDays = 0) {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
@@ -32,34 +126,6 @@
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
   }
-
-  const SAMPLE_NOTES = [];
-
-  const SAMPLE_PI_EPICS = {
-    current: [
-      { key: "BILL-210", summary: "Usage-based metering & rating engine", priority: "Highest" },
-      { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", priority: "High" },
-      { key: "PLAT-840", summary: "Multi-region API gateway failover", priority: "High" },
-      { key: "CORE-152", summary: "SSO SAML metadata auto-rotation", priority: "High", status: "In Business Review" },
-      { key: "BILL-224", summary: "Enterprise annual true-up invoicing", priority: "Medium" },
-      { key: "PLAT-855", summary: "Webhook delivery observability dashboard", priority: "Medium" },
-      { key: "GROW-231", summary: "Self-serve seat upgrade & proration", priority: "Medium" },
-      { key: "CORE-164", summary: "Audit log streaming to S3 / Splunk", priority: "Medium" },
-      { key: "PLAT-869", summary: "Rate-limiter v2 per-tenant quotas", priority: "Low" },
-      { key: "GROW-244", summary: "In-app trial expiration nudges", priority: "Low" },
-    ],
-    next: [
-      { key: "BILL-304", summary: "Automated enterprise dunning & retries", priority: "High" },
-      { key: "CORE-188", summary: "Customer-managed encryption keys (CMEK)", priority: "High" },
-      { key: "PLAT-910", summary: "GraphQL federation gateway rollout", priority: "Medium" },
-      { key: "GROW-270", summary: "Team templates & workspace cloning", priority: "Medium" },
-    ],
-    other: [
-      { key: "PLAT-712", summary: "Developer portal self-serve API keys", priority: "Medium" },
-      { key: "GROW-179", summary: "In-app onboarding checklist & telemetry", priority: "Low" },
-      { key: "CORE-121", summary: "Legacy v1 REST deprecation cleanup", priority: "Low" },
-    ],
-  };
 
   let state = loadState();
   let todosState = loadTodos();
@@ -76,10 +142,8 @@
       roadmapGroupByProduct: false,
     };
     try {
-      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
+      const parsed = readDomainStorage("prefs", PREFS_STORAGE_KEY);
+      if (parsed && typeof parsed === "object") {
           return {
             intentCompact: typeof parsed.intentCompact === "boolean" ? parsed.intentCompact : defaults.intentCompact,
             intentGroupByProduct: typeof parsed.intentGroupByProduct === "boolean" ? parsed.intentGroupByProduct : defaults.intentGroupByProduct,
@@ -88,7 +152,6 @@
             roadmapGroupByProduct: typeof parsed.roadmapGroupByProduct === "boolean" ? parsed.roadmapGroupByProduct : defaults.roadmapGroupByProduct,
           };
         }
-      }
     } catch {
       // Ignore malformed prefs
     }
@@ -97,15 +160,16 @@
 
   function saveViewPrefs() {
     try {
-      localStorage.setItem(
-        PREFS_STORAGE_KEY,
-        JSON.stringify({
+      writeDomainStorage(
+        "prefs",
+        {
           intentCompact: ui.intentCompact,
           intentGroupByProduct: ui.intentGroupByProduct,
           roadmapCompressed: ui.roadmapCompressed,
           roadmapShowDone: ui.roadmapShowDone,
           roadmapGroupByProduct: ui.roadmapGroupByProduct,
-        })
+        },
+        PREFS_STORAGE_KEY
       );
     } catch {
       // Ignore storage failures
@@ -223,6 +287,7 @@
 
   function init() {
     applySavedTheme();
+    applyEnvironmentUi();
     renderDate();
     renderQuarterFilters();
     bindEvents();
@@ -230,11 +295,41 @@
     syncRoadmapControls();
     render();
     updateFolderBanner();
-    tryAutoReconnectFolder();
+    if (!ENV.capabilities || ENV.capabilities.folderSync !== false) {
+      tryAutoReconnectFolder();
+    }
     loadPiCalendar();
     const savedView = localStorage.getItem(VIEW_KEY);
     if (savedView && ["intent", "roadmap", "todos", "notes", "jira", "settings"].includes(savedView)) {
       switchView(savedView);
+    }
+    if (typeof ENV.onInit === "function") {
+      try {
+        ENV.onInit({
+          env: ENV,
+          getState: () => ({
+            intent: state,
+            todos: todosState,
+            notes: notesState,
+            jira: jiraState,
+            profile: profileState,
+          }),
+          switchView,
+          reloadAll: () => {
+            state = loadState();
+            todosState = loadTodos();
+            notesState = loadNotes();
+            jiraState = loadJira();
+            profileState = loadProfile();
+            render();
+            renderTodos();
+            renderNotesList();
+            renderJira();
+          },
+        });
+      } catch (err) {
+        console.warn("CockpitEnv.onInit failed:", err);
+      }
     }
   }
 
@@ -254,24 +349,21 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.intents)) {
-          return {
-            operatingFocus: parsed.operatingFocus || "",
-            intents: parsed.intents,
-          };
-        }
+      const parsed = readDomainStorage("intent", STORAGE_KEY);
+      if (parsed && Array.isArray(parsed.intents)) {
+        return {
+          operatingFocus: parsed.operatingFocus || "",
+          intents: parsed.intents,
+        };
       }
     } catch (err) {
-      console.warn("Could not parse localStorage state, using sample data.", err);
+      console.warn("Could not parse localStorage state, starting empty.", err);
     }
-    return structuredClone(SAMPLE_DATA);
+    return { operatingFocus: "", intents: [] };
   }
 
   async function persistState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state, null, 2));
+    await writeDomainStorage("intent", state, STORAGE_KEY);
     if (ui.dirHandle) {
       try {
         const fileHandle = await ui.dirHandle.getFileHandle("intent.json", { create: true });
@@ -780,7 +872,6 @@
       const jql = proj ? `project = ${proj} AND statusCategory != Done ORDER BY Rank ASC` : "statusCategory != Done ORDER BY Rank ASC";
       window.open(`${base}/issues/?jql=${encodeURIComponent(jql)}`, "_blank", "noopener,noreferrer");
     });
-    document.getElementById("btn-jira-cmd-mock")?.addEventListener("click", loadThrowawayJiraMock);
     document.getElementById("btn-jira-cmd-clear")?.addEventListener("click", () => {
       jiraState.issues = [];
       jiraState.lastSyncedAt = "";
@@ -3309,21 +3400,18 @@
 
   function loadTodos() {
     try {
-      const raw = localStorage.getItem(TODOS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.todos)) {
-          return { todos: parsed.todos };
-        }
+      const parsed = readDomainStorage("todos", TODOS_STORAGE_KEY);
+      if (parsed && Array.isArray(parsed.todos)) {
+        return { todos: parsed.todos };
       }
     } catch (err) {
-      console.warn("Could not parse todos localStorage, using sample data.", err);
+      console.warn("Could not parse todos localStorage, starting empty.", err);
     }
-    return structuredClone({ todos: SAMPLE_TODOS });
+    return { todos: [] };
   }
 
   async function persistTodos() {
-    localStorage.setItem(TODOS_STORAGE_KEY, JSON.stringify(todosState, null, 2));
+    await writeDomainStorage("todos", todosState, TODOS_STORAGE_KEY);
     if (ui.dirHandle) {
       try {
         const fileHandle = await ui.dirHandle.getFileHandle("todos.json", { create: true });
@@ -3838,21 +3926,18 @@
 
   function loadNotes() {
     try {
-      const raw = localStorage.getItem(NOTES_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.notes)) {
-          return { notes: parsed.notes };
-        }
+      const parsed = readDomainStorage("notes", NOTES_STORAGE_KEY);
+      if (parsed && Array.isArray(parsed.notes)) {
+        return { notes: parsed.notes };
       }
     } catch (err) {
-      console.warn("Could not parse notes localStorage, using sample data.", err);
+      console.warn("Could not parse notes localStorage, starting empty.", err);
     }
-    return structuredClone({ notes: SAMPLE_NOTES });
+    return { notes: [] };
   }
 
   async function persistNotes() {
-    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notesState, null, 2));
+    await writeDomainStorage("notes", notesState, NOTES_STORAGE_KEY);
     if (ui.dirHandle) {
       try {
         const fileHandle = await ui.dirHandle.getFileHandle("notes.json", { create: true });
@@ -4555,28 +4640,30 @@
   // =========================================================================
 
   function loadJira() {
+    const envJira = ENV.jira || {};
     try {
-      const raw = localStorage.getItem(JIRA_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.issues)) {
-          return {
-            config: parsed.config || {},
-            sprintEndDate: parsed.sprintEndDate || "",
-            lastSyncedAt: parsed.lastSyncedAt || "",
-            syncSource: parsed.syncSource || "",
-            issues: parsed.issues,
-          };
-        }
+      const parsed = readDomainStorage("jira", JIRA_STORAGE_KEY);
+      if (parsed && Array.isArray(parsed.issues)) {
+        const cfg = parsed.config || {};
+        if (!cfg.baseUrl && envJira.defaultBaseUrl) cfg.baseUrl = envJira.defaultBaseUrl;
+        if (!cfg.apiMode && envJira.defaultApiMode) cfg.apiMode = envJira.defaultApiMode;
+        if (!cfg.jql && envJira.defaultJql) cfg.jql = envJira.defaultJql;
+        return {
+          config: cfg,
+          sprintEndDate: parsed.sprintEndDate || "",
+          lastSyncedAt: parsed.lastSyncedAt || "",
+          syncSource: parsed.syncSource || "",
+          issues: parsed.issues,
+        };
       }
     } catch (err) {
       console.warn("Could not parse jira localStorage.", err);
     }
     return {
       config: {
-        baseUrl: "",
-        apiMode: "v2-token",
-        jql: "assignee = currentUser() ORDER BY updated DESC",
+        baseUrl: envJira.defaultBaseUrl || "",
+        apiMode: envJira.defaultApiMode || "v2-token",
+        jql: envJira.defaultJql || "assignee = currentUser() ORDER BY updated DESC",
         email: "",
         token: "",
       },
@@ -4587,19 +4674,16 @@
   }
 
   function persistJira() {
-    localStorage.setItem(JIRA_STORAGE_KEY, JSON.stringify(jiraState, null, 2));
+    writeDomainStorage("jira", jiraState, JIRA_STORAGE_KEY);
   }
 
   function loadProfile() {
     try {
-      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          return {
-            team: typeof parsed.team === "string" ? parsed.team : "",
-          };
-        }
+      const parsed = readDomainStorage("profile", PROFILE_STORAGE_KEY);
+      if (parsed && typeof parsed === "object") {
+        return {
+          team: typeof parsed.team === "string" ? parsed.team : "",
+        };
       }
     } catch (err) {
       console.warn("Could not parse profile settings:", err);
@@ -4608,7 +4692,7 @@
   }
 
   function saveProfile() {
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profileState, null, 2));
+    writeDomainStorage("profile", profileState, PROFILE_STORAGE_KEY);
   }
 
   function switchSettingsTab(tabName) {
@@ -4819,7 +4903,7 @@
       : `${baseUrl}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee,fixVersions,labels`;
 
     try {
-      const res = await fetch(endpoint, fetchOpts);
+      const res = await jiraFetch(endpoint, fetchOpts);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
@@ -4874,16 +4958,16 @@
     document.getElementById("jira-create-summary").value = "";
     document.getElementById("jira-create-desc").value = "";
     const statusEl = document.getElementById("jira-create-status");
-    const hasLiveConfig = Boolean(jiraState.config?.baseUrl && jiraState.syncSource !== "Mock (throwaway)");
+    const hasLiveConfig = Boolean(jiraState.config?.baseUrl);
     const targetIntent = ui.creatingEpicForIntentId
       ? state.intents.find((i) => i.id === ui.creatingEpicForIntentId)
       : null;
-    if (targetIntent) {
-      statusEl.textContent = hasLiveConfig
-        ? `Will link to: ${targetIntent.title}`
-        : `Mock mode: will add locally & link to "${targetIntent.title}"`;
+    if (!hasLiveConfig) {
+      statusEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
+    } else if (targetIntent) {
+      statusEl.textContent = `Will link to: ${targetIntent.title}`;
     } else {
-      statusEl.textContent = hasLiveConfig ? "" : "Mock mode: will add issue locally";
+      statusEl.textContent = "";
     }
     modal.classList.remove("hidden");
     document.getElementById("jira-create-summary").focus();
@@ -4902,33 +4986,8 @@
     const cfg = jiraState.config || {};
     const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
 
-    // Mocked connection if no live baseUrl or currently using Mock data
-    if (!baseUrl || jiraState.syncSource === "Mock (throwaway)") {
-      const nextNum = 420 + jiraState.issues.length + 1;
-      const key = `${projectKey}-${nextNum}`;
-      jiraState.issues.unshift({
-        key,
-        summary,
-        description,
-        type,
-        status: "To Do",
-        statusCategory: "todo",
-        assignee: "You",
-        priority,
-        url: "",
-      });
-      jiraState.lastSyncedAt = new Date().toISOString();
-      jiraState.syncSource = "Mock (throwaway)";
-      persistJira();
-      renderJira();
-      if (type === "Epic" && ui.creatingEpicForIntentId) {
-        assignEpicToIntent(ui.creatingEpicForIntentId, { key, summary });
-        ui.creatingEpicForIntentId = null;
-      }
-      document.getElementById("jira-create-modal")?.classList.add("hidden");
-      if (els.jiraSyncStatus) {
-        els.jiraSyncStatus.textContent = `Created ${key} (Mock) ✓`;
-      }
+    if (!baseUrl) {
+      statusEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
       return;
     }
 
@@ -4959,7 +5018,7 @@
     });
 
     try {
-      const res = await fetch(endpoint, fetchOpts);
+      const res = await jiraFetch(endpoint, fetchOpts);
       if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
       const created = await res.json();
       const key = created.key || `${projectKey}-NEW`;
@@ -4991,11 +5050,6 @@
     jiraState.issues
       .filter((i) => /epic/i.test(i.type || ""))
       .forEach((i) => map.set(i.key, { key: i.key, summary: i.summary, status: i.status || "In Progress" }));
-    [...SAMPLE_PI_EPICS.current, ...SAMPLE_PI_EPICS.next, ...SAMPLE_PI_EPICS.other].forEach((ep) => {
-      if (!map.has(ep.key)) {
-        map.set(ep.key, { key: ep.key, summary: ep.summary, status: ep.status || "In Progress" });
-      }
-    });
     return Array.from(map.values());
   }
 
@@ -5020,7 +5074,7 @@
 
     const items = isStory ? getKnownStories() : getKnownEpics();
     if (!items.length) {
-      select.innerHTML = `<option value="">No stories loaded — sync Jira or load mock data</option>`;
+      select.innerHTML = `<option value="">No ${isStory ? "stories" : "epics"} loaded — sync Jira first</option>`;
       if (submitBtn) submitBtn.disabled = true;
     } else {
       select.innerHTML = items
@@ -5038,8 +5092,8 @@
 
     document.getElementById("jira-epic-comment").value = "";
     const msgEl = document.getElementById("jira-epic-status-msg");
-    const hasLiveConfig = Boolean(jiraState.config?.baseUrl && jiraState.syncSource !== "Mock (throwaway)");
-    msgEl.textContent = hasLiveConfig ? "" : "Mock mode: will update locally";
+    const hasLiveConfig = Boolean(jiraState.config?.baseUrl);
+    msgEl.textContent = hasLiveConfig ? "" : "Configure Jira Base URL in Settings → Jira Integration first.";
     modal.classList.remove("hidden");
     select.focus();
   }
@@ -5063,32 +5117,8 @@
     const cfg = jiraState.config || {};
     const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
 
-    if (!baseUrl || jiraState.syncSource === "Mock (throwaway)") {
-      const existing = jiraState.issues.find((i) => i.key === key);
-      if (existing) {
-        existing.status = newStatus;
-        existing.statusCategory = newCat;
-      } else {
-        const epicMeta = getKnownEpics().find((ep) => ep.key === key);
-        jiraState.issues.unshift({
-          key,
-          summary: epicMeta?.summary || key,
-          type: kind,
-          status: newStatus,
-          statusCategory: newCat,
-          assignee: "You",
-          priority: "Medium",
-          url: "",
-        });
-      }
-      jiraState.lastSyncedAt = new Date().toISOString();
-      jiraState.syncSource = "Mock (throwaway)";
-      persistJira();
-      renderJira();
-      document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
-      if (els.jiraSyncStatus) {
-        els.jiraSyncStatus.textContent = `Updated ${key} → ${newStatus} (Mock) ✓`;
-      }
+    if (!baseUrl) {
+      msgEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
       return;
     }
 
@@ -5107,7 +5137,7 @@
     const transUrl = `${baseUrl}/rest/api/${apiPrefix}/issue/${encodeURIComponent(key)}/transitions`;
 
     try {
-      const trRes = await fetch(transUrl, { ...fetchOpts, method: "GET" });
+      const trRes = await jiraFetch(transUrl, { ...fetchOpts, method: "GET" });
       if (!trRes.ok) throw new Error(`HTTP ${trRes.status} ${trRes.statusText}`);
       const trData = await trRes.json();
       const match = (trData.transitions || []).find(
@@ -5117,7 +5147,7 @@
         throw new Error(`No transition found for "${newStatus}"`);
       }
 
-      const postRes = await fetch(transUrl, {
+      const postRes = await jiraFetch(transUrl, {
         ...fetchOpts,
         method: "POST",
         body: JSON.stringify({ transition: { id: match.id } }),
@@ -5129,7 +5159,7 @@
         const commentBody = cfg.apiMode === "v3-cloud"
           ? { body: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: comment }] }] } }
           : { body: comment };
-        await fetch(commentUrl, { ...fetchOpts, method: "POST", body: JSON.stringify(commentBody) });
+        await jiraFetch(commentUrl, { ...fetchOpts, method: "POST", body: JSON.stringify(commentBody) });
       }
 
       const existing = jiraState.issues.find((i) => i.key === key);
@@ -5147,23 +5177,6 @@
     } catch (err) {
       msgEl.textContent = `Failed (${err.message}).`;
     }
-  }
-
-  function loadThrowawayJiraMock() {
-    jiraState.issues = [
-      { key: "BILL-412", summary: "Token retention policy sign-off with Security", type: "Story", status: "Blocked", statusCategory: "inprogress", assignee: "Alex Chen", priority: "Highest", url: "" },
-      { key: "BILL-418", summary: "Self-serve invoice PDF export endpoint", type: "Story", status: "In Progress", statusCategory: "inprogress", assignee: "Maya Patel", priority: "High", url: "" },
-      { key: "PLAT-903", summary: "API Gateway p99 latency alert thresholds", type: "Task", status: "In Review", statusCategory: "inprogress", assignee: "Jordan Lee", priority: "High", url: "" },
-      { key: "GROW-215", summary: "Zero-touch workspace provisioning flow", type: "Epic", status: "In Business Review", statusCategory: "inprogress", assignee: "You", priority: "Medium", url: "" },
-      { key: "CORE-104", summary: "Audit log retention schema migration", type: "Bug", status: "To Do", statusCategory: "todo", assignee: "Unassigned", priority: "High", url: "" },
-      { key: "CORE-109", summary: "SSO session timeout edge case on Island", type: "Bug", status: "To Do", statusCategory: "todo", assignee: "Unassigned", priority: "Medium", url: "" },
-      { key: "BILL-390", summary: "Stripe webhook idempotency hardening", type: "Story", status: "Done", statusCategory: "done", assignee: "Alex Chen", priority: "High", url: "" },
-    ];
-    jiraState.sprintEndDate = jiraState.sprintEndDate || getLocalDateStr(5);
-    jiraState.lastSyncedAt = new Date().toISOString();
-    jiraState.syncSource = "Mock (throwaway)";
-    persistJira();
-    renderJira();
   }
 
   function renderJiraKeyEl(key) {
@@ -5185,7 +5198,7 @@
     if (countEl) countEl.textContent = filtered.length;
     if (!bodyEl) return;
     if (!filtered.length) {
-      bodyEl.innerHTML = `<p class="muted">No matching epics.</p>`;
+      bodyEl.innerHTML = `<p class="muted">${query ? "No matching epics." : "No epics loaded."}</p>`;
       return;
     }
     const prioClass = (p) => `prio-${String(p || "low").toLowerCase()}`;
@@ -5286,9 +5299,10 @@
     }
 
     const jiraQuery = ui.activeView === "jira" ? ui.searchQuery : "";
-    renderEpicWidget("jira-widget-current-pi", "jira-current-pi-count", SAMPLE_PI_EPICS.current, jiraQuery);
-    renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", SAMPLE_PI_EPICS.next, jiraQuery);
-    renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", SAMPLE_PI_EPICS.other, jiraQuery);
+    const syncedEpics = issues.filter((i) => /epic/i.test(i.type || ""));
+    renderEpicWidget("jira-widget-current-pi", "jira-current-pi-count", syncedEpics, jiraQuery);
+    renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", [], jiraQuery);
+    renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", [], jiraQuery);
 
     const blocked = issues.filter((i) => {
       if (!/block|flag|imped/i.test(i.status)) return false;
@@ -5315,7 +5329,8 @@
   // PI / Sprint Calendar
   async function loadPiCalendar() {
     try {
-      const res = await fetch("pi-calendar.json");
+      const url = ENV.piCalendarUrl || resolveAssetUrl("reference-data/pi-calendar.json");
+      const res = await fetch(url);
       if (!res.ok) return;
       const data = await res.json();
       if (data && Array.isArray(data.sprints)) {

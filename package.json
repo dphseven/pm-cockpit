@@ -1,0 +1,12 @@
+{
+  "name": "pm-cockpit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PM Cockpit — local-first operating plane for Product Managers",
+  "scripts": {
+    "test:smoke": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
+}
