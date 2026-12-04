@@ -36,7 +36,7 @@ No accounts, no cloud lock-in, and no build step required.
 - **OS:** Windows or macOS
 - **Browser:** A Chromium-based browser (**Chrome, Edge, Brave, or Arc**) is required for **Local Data Folder** sync.
   - *Safari and Firefox* do not support the File System Access API; in those browsers, data stays in browser `localStorage` and can be backed up via JSON export/import in **Settings → Data & Sync**.
-- **Local Web Server:** Python (`python` on Windows, `python3` on macOS) or Node.js (`npx serve .`), or any static file server to run on `http://localhost`.
+- **Local Web Server:** Python (`python` on Windows, `python3` on macOS). `python app/server.py` (or `python server.py` from inside `app/`) is required for ES modules, `/adapters/*` & `/reference-data/*` overrides, and `POST /proxy`.
 
 ---
 
@@ -76,7 +76,7 @@ Runtime files live inside `app/` so upstream updates never overwrite your work-s
 
 The pill turns green (**`Synced: <folder-name>`**) and keeps `intent.json`, `todos.json`, and `notes.json` in sync automatically. When you reopen the app on a new day, click **Reconnect Folder** to resume syncing.
 
-*(If you open `index.html` directly via `file://` or use a non-Chromium browser, folder sync won't be available and data will stay in browser `localStorage`—you can still export/import JSON backups from **Settings → Data & Sync**.)*
+*(Note: Opening `index.html` directly via `file://` is not supported because browsers block ES module imports on `file://` origins. Always use `python app/server.py`.)*
 
 ---
 

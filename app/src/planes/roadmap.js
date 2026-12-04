@@ -11,13 +11,13 @@
  *   and contiguous.
  */
 
-import { resolveAssetUrl } from "../core/env.js";
+import { loadJiraAdapter } from "../core/adapterLoader.js";
 import { store, ui, saveViewPrefs } from "../core/state.js";
 import { getLocalDateStr, groupItemsByProduct, formatSpan, escapeHtml, normalizeEpicsList } from "../core/utils.js";
 import { getCurrentSprint, compareSpanValues, normalizeSpanInput, parseSpanTimestamp } from "../core/span.js";
 import { switchView, render } from "../ui/navigation.js";
 
-const { getIssueBrowseUrl } = await import(resolveAssetUrl("adapters/jiraAdapter.js"));
+const { getIssueBrowseUrl } = await loadJiraAdapter();
 
 let persistIntentStateFn = null;
 

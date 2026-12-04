@@ -9,8 +9,10 @@ fallback to `app/src/integrations/<stem>.default.js`, and provides a generic
 
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import mimetypes
 import os
 from pathlib import Path
+import ssl
 import sys
 import urllib.error
 import urllib.parse
@@ -56,6 +58,63 @@ def resolve_adapter_path(filename: str) -> Path | None:
     return None
 
 
+def resolve_reference_data_path(filename: str) -> Path | None:
+    """Resolve `/reference-data/<filename>` from external COCKPIT_HOME first, then `app/reference-data/`."""
+    if not filename or "/" in filename or "\\" in filename or ".." in filename:
+        return None
+
+    external_path = get_cockpit_home() / "reference-data" / filename
+    if external_path.is_file():
+        return external_path
+
+    default_path = APP_DIR / "reference-data" / filename
+    if default_path.is_file():
+        return default_path
+
+    return None
+
+
+def build_ssl_context() -> ssl.SSLContext:
+    """Build an SSLContext supporting custom CA bundles, Windows cert stores, and opt-in insecure mode."""
+    ctx = ssl.create_default_context()
+    if os.environ.get("COCKPIT_INSECURE_SSL", "").strip() == "1":
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+
+    ca_file = (os.environ.get("COCKPIT_CA_BUNDLE", "").strip() or os.environ.get("SSL_CERT_FILE", "").strip())
+    if ca_file and Path(ca_file).is_file():
+        ctx.load_verify_locations(cafile=ca_file)
+
+    if sys.platform == "win32" and hasattr(ssl, "enum_certificates"):
+        pem_certs = []
+        for store_name in ("ROOT", "CA"):
+            try:
+                for cert_bytes, encoding, _trust in ssl.enum_certificates(store_name):
+                    if encoding == "x509_asn":
+                        try:
+                            pem_certs.append(ssl.DER_cert_to_PEM_cert(cert_bytes))
+                        except Exception:
+                            pass
+            except OSError:
+                pass
+        if pem_certs:
+            try:
+                ctx.load_verify_locations(cadata="\n".join(pem_certs))
+            except ssl.SSLError:
+                pass
+
+    return ctx
+
+
+def build_url_opener():
+    """Build a urllib opener with enterprise SSL context and optional direct proxy bypass."""
+    handlers = [urllib.request.HTTPSHandler(context=build_ssl_context())]
+    if os.environ.get("COCKPIT_DIRECT_PROXY", "").strip() == "1":
+        handlers.insert(0, urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener(*handlers)
+
+
 class CockpitRequestHandler(SimpleHTTPRequestHandler):
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
@@ -72,10 +131,21 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(APP_DIR), **kwargs)
 
+    def end_headers(self) -> None:
+        if not getattr(self, "_skip_default_cache_control", False):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def do_GET(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == "/health":
+            self._handle_health_get()
+            return
         if parsed.path.startswith("/adapters/"):
             self._handle_adapter_get(parsed.path[len("/adapters/"):])
+            return
+        if parsed.path.startswith("/reference-data/"):
+            self._handle_reference_data_get(parsed.path[len("/reference-data/"):])
             return
         if parsed.path == "/favicon.ico" and not (APP_DIR / "favicon.ico").is_file():
             self.send_response(204)
@@ -101,6 +171,14 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             return
         self.send_error(404, "Not Found")
 
+    def _handle_health_get(self) -> None:
+        body = json.dumps({"status": "ok", "app": "pm-cockpit"}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _handle_adapter_get(self, rel_name: str) -> None:
         filename = urllib.parse.unquote(rel_name)
         target = resolve_adapter_path(filename)
@@ -112,7 +190,23 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/javascript; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _handle_reference_data_get(self, rel_name: str) -> None:
+        filename = urllib.parse.unquote(rel_name)
+        target = resolve_reference_data_path(filename)
+        if target is None:
+            self.send_error(404, f"Reference data not found: {filename}")
+            return
+
+        data = target.read_bytes()
+        content_type, _ = mimetypes.guess_type(target.name)
+        if target.suffix.lower() == ".json":
+            content_type = "application/json; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
@@ -161,8 +255,9 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
                 data = str(body_val).encode("utf-8")
 
         req = urllib.request.Request(target_url, data=data, headers=req_headers, method=method)
+        opener = build_url_opener()
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with opener.open(req, timeout=30) as resp:
                 resp_body = resp.read()
                 self._relay_upstream_response(resp.status, resp.headers.items(), resp_body)
         except urllib.error.HTTPError as err:
