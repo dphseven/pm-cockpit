@@ -686,7 +686,7 @@
             <article class="settings-card">
               <div class="settings-card-header">
                 <h2 class="settings-card-title">Data &amp; Sync</h2>
-                <p class="settings-card-desc">Manage local folder synchronization, backups, and raw JSON.</p>
+                <p class="settings-card-desc">Manage local folder synchronization and JSON backups.</p>
               </div>
               <div class="settings-row">
                 <div class="settings-row-info">
@@ -708,20 +708,12 @@
                   <div class="settings-row-hint">Download local snapshots for migration or backup.</div>
                 </div>
                 <div class="settings-inline-btns">
+                  <button type="button" class="btn btn-xs btn-primary" id="btn-export-all">All</button>
                   <button type="button" class="btn btn-xs btn-secondary" id="btn-export-intents">intent.json</button>
                   <button type="button" class="btn btn-xs btn-secondary" id="btn-export-todos">todos.json</button>
                   <button type="button" class="btn btn-xs btn-secondary" id="btn-export-notes">notes.json</button>
                   <button type="button" class="btn btn-xs btn-secondary" id="btn-jira-cmd-export">jira.json</button>
                 </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label">Raw Intent JSON</div>
-                  <div class="settings-row-hint">Inspect, copy, or paste <code>intent.json</code> directly.</div>
-                </div>
-                <button type="button" class="btn btn-sm btn-ghost" id="btn-settings-raw-json">
-                  Inspect / Edit JSON
-                </button>
               </div>
             </article>
           </div>
