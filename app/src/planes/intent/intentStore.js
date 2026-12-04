@@ -12,7 +12,8 @@
 import { readDomainStorage, writeDomainStorage } from "../../core/env.js";
 import { store, ui, els, STORAGE_KEY, writeFolderJson } from "../../core/state.js";
 import { downloadJson } from "../../core/utils.js";
-import { compareSpanValues } from "../../core/span.js";
+import { compareSpanValues, doesIntentMatchQuarter } from "../../core/span.js";
+import { stripHtml } from "../../core/richText.js";
 import { render } from "../../ui/navigation.js";
 
 export function loadState() {
@@ -39,8 +40,13 @@ export function getFilteredIntents() {
   return store.state.intents
     .filter((item) => {
       if (ui.horizonFilter !== "all") {
-        const spanText = [item.start, item.end, item.horizon].filter(Boolean).join(" ").toLowerCase();
-        if (!spanText.includes(ui.horizonFilter)) return false;
+        const qMatch = String(ui.horizonFilter).match(/^q([1-4])$/i);
+        if (qMatch) {
+          if (!doesIntentMatchQuarter(item, Number(qMatch[1]))) return false;
+        } else {
+          const spanText = [item.start, item.end, item.horizon].filter(Boolean).join(" ").toLowerCase();
+          if (!spanText.includes(ui.horizonFilter)) return false;
+        }
       }
       if (ui.statusFilter !== "all" && item.status !== ui.statusFilter) return false;
       if (ui.searchQuery) {
@@ -50,6 +56,7 @@ export function getFilteredIntents() {
           item.product,
           item.engLead,
           item.why,
+          stripHtml(item.scope || ""),
           item.waitingOn,
           ...(item.docs || []).map((d) => d.name),
           ...(item.epics || []).map((e) => `${e.key || e} ${e.summary || ""}`),
@@ -82,6 +89,7 @@ export function normalizeImportedJson(parsed) {
         team: item.team || "",
         engLead: item.engLead || "",
         why: item.why || item.description || "",
+        scope: item.scope || "",
         waitingOn: item.waitingOn || "",
         docs: Array.isArray(item.docs)
           ? item.docs.map((d, dIdx) => ({

@@ -160,3 +160,73 @@ export function parseSpanTimestamp(val, isEnd = false) {
 
   return null;
 }
+
+export function getQuarterDateRange(quarterNum, year) {
+  const startMonth = (quarterNum - 1) * 3;
+  return {
+    startTs: new Date(year, startMonth, 1).getTime(),
+    endTs: new Date(year, startMonth + 3, 0).getTime(),
+  };
+}
+
+export function getRollingQuarterYear(quarterNum, now = new Date()) {
+  const currentYear = now.getFullYear();
+  const currentQ = Math.floor(now.getMonth() / 3) + 1;
+  return quarterNum < currentQ ? currentYear + 1 : currentYear;
+}
+
+export function getDominantQuarter(val) {
+  const startTs = parseSpanTimestamp(val, false);
+  const endTs = parseSpanTimestamp(val, true);
+  if (startTs === null || endTs === null) return null;
+
+  const loTs = Math.min(startTs, endTs);
+  const hiTs = Math.max(startTs, endTs);
+  const startDate = new Date(loTs);
+  const endDate = new Date(hiTs);
+
+  let idx = startDate.getFullYear() * 4 + Math.floor(startDate.getMonth() / 3);
+  const endIdx = endDate.getFullYear() * 4 + Math.floor(endDate.getMonth() / 3);
+
+  let best = null;
+  let bestOverlap = -1;
+  const DAY_MS = 86400000;
+
+  while (idx <= endIdx) {
+    const year = Math.floor(idx / 4);
+    const quarter = (idx % 4) + 1;
+    const { startTs: qStart, endTs: qEnd } = getQuarterDateRange(quarter, year);
+    const overlap = Math.min(hiTs, qEnd) - Math.max(loTs, qStart) + DAY_MS;
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      best = { quarter, year };
+    }
+    idx += 1;
+  }
+
+  return best;
+}
+
+export function doesIntentMatchQuarter(item, targetQuarterNum, now = new Date()) {
+  const targetYear = getRollingQuarterYear(targetQuarterNum, now);
+  const targetIdx = targetYear * 4 + (targetQuarterNum - 1);
+
+  const startDom = getDominantQuarter(item?.start || "");
+  const endDom = getDominantQuarter(item?.end || item?.start || "");
+
+  if (startDom && endDom) {
+    const startIdx = startDom.year * 4 + (startDom.quarter - 1);
+    const endIdx = endDom.year * 4 + (endDom.quarter - 1);
+    const lo = Math.min(startIdx, endIdx);
+    const hi = Math.max(startIdx, endIdx);
+    return targetIdx >= lo && targetIdx <= hi;
+  }
+
+  if (startDom || endDom) {
+    const only = startDom || endDom;
+    return only.year * 4 + (only.quarter - 1) === targetIdx;
+  }
+
+  const spanText = [item?.start, item?.end, item?.horizon].filter(Boolean).join(" ").toLowerCase();
+  return spanText.includes(`q${targetQuarterNum}`);
+}

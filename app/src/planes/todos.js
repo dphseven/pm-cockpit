@@ -60,7 +60,23 @@ export function getFilteredTodos() {
     });
 }
 
+function clearPendingTodoResort() {
+  if (ui.todoSortTimer) {
+    clearTimeout(ui.todoSortTimer);
+    ui.todoSortTimer = null;
+  }
+}
+
+function scheduleTodoResort(delayMs = 900) {
+  clearPendingTodoResort();
+  ui.todoSortTimer = setTimeout(() => {
+    ui.todoSortTimer = null;
+    renderTodos();
+  }, delayMs);
+}
+
 export function addTodo() {
+  clearPendingTodoResort();
   const newTodo = {
     id: "todo-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     status: "todo",
@@ -109,9 +125,14 @@ export function renderTodos(focusTodoId = null) {
     statusBtn.textContent = statusLabels[curStatus];
     statusBtn.title = "Click to cycle status";
     statusBtn.addEventListener("click", () => {
-      const next = statusOrder[(statusOrder.indexOf(curStatus) + 1) % statusOrder.length];
+      const current = statusOrder.includes(todo.status) ? todo.status : "todo";
+      const next = statusOrder[(statusOrder.indexOf(current) + 1) % statusOrder.length];
       todo.status = next;
       todo.updatedAt = new Date().toISOString();
+
+      statusBtn.dataset.status = next;
+      statusBtn.textContent = statusLabels[next];
+      tr.classList.toggle("todo-row-done", next === "done");
 
       if (ui.pendingDoneTimers[todo.id]) {
         clearTimeout(ui.pendingDoneTimers[todo.id]);
@@ -130,7 +151,7 @@ export function renderTodos(focusTodoId = null) {
       }
 
       persistTodos();
-      renderTodos();
+      scheduleTodoResort();
     });
     tdStatus.appendChild(statusBtn);
 
@@ -146,11 +167,14 @@ export function renderTodos(focusTodoId = null) {
     prioBtn.textContent = prioLabels[curPrio];
     prioBtn.title = "Click to cycle priority";
     prioBtn.addEventListener("click", () => {
-      const next = prioOrder[(prioOrder.indexOf(curPrio) + 1) % prioOrder.length];
+      const current = prioOrder.includes(todo.priority) ? todo.priority : "none";
+      const next = prioOrder[(prioOrder.indexOf(current) + 1) % prioOrder.length];
       todo.priority = next;
       todo.updatedAt = new Date().toISOString();
+      prioBtn.dataset.priority = next;
+      prioBtn.textContent = prioLabels[next];
       persistTodos();
-      renderTodos();
+      scheduleTodoResort();
     });
     tdPriority.appendChild(prioBtn);
 
@@ -165,8 +189,11 @@ export function renderTodos(focusTodoId = null) {
     starBtn.addEventListener("click", () => {
       todo.starred = !todo.starred;
       todo.updatedAt = new Date().toISOString();
+      starBtn.classList.toggle("is-starred", todo.starred);
+      starBtn.textContent = todo.starred ? "★" : "☆";
+      starBtn.title = todo.starred ? "Remove emphasis" : "Emphasize";
       persistTodos();
-      renderTodos();
+      scheduleTodoResort();
     });
     tdStar.appendChild(starBtn);
 
@@ -257,6 +284,7 @@ export function renderTodos(focusTodoId = null) {
     delBtn.textContent = "✕";
     delBtn.title = "Delete to-do";
     delBtn.addEventListener("click", () => {
+      clearPendingTodoResort();
       store.todosState.todos = store.todosState.todos.filter((t) => t.id !== todo.id);
       persistTodos();
       renderTodos();
@@ -282,6 +310,7 @@ export function renderTodos(focusTodoId = null) {
 export function bindTodoEvents() {
   els.todoStatusBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
+      clearPendingTodoResort();
       ui.todoStatusFilter = btn.dataset.todoStatus;
       els.todoStatusBtns.forEach((b) => b.classList.toggle("active", b === btn));
       renderTodos();
@@ -290,6 +319,7 @@ export function bindTodoEvents() {
 
   els.todoPriorityBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
+      clearPendingTodoResort();
       ui.todoPriorityFilter = btn.dataset.todoPriority;
       els.todoPriorityBtns.forEach((b) => b.classList.toggle("active", b === btn));
       renderTodos();
@@ -297,6 +327,7 @@ export function bindTodoEvents() {
   });
 
   document.getElementById("btn-toggle-done-todos")?.addEventListener("click", (e) => {
+    clearPendingTodoResort();
     ui.showDoneTodos = !ui.showDoneTodos;
     e.currentTarget.classList.toggle("active", ui.showDoneTodos);
     e.currentTarget.setAttribute("aria-pressed", ui.showDoneTodos ? "true" : "false");
