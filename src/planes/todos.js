@@ -1,0 +1,310 @@
+/**
+ * @fileoverview To-Dos plane (`todos.json`): filtering, priority/star sorting, inline
+ * status/priority cycling, rich-text editing, and source-note jump links.
+ *
+ * Guidelines & Agent Considerations:
+ * - `ui.pendingDoneIds` / `ui.pendingDoneTimers` give users a 1.2s grace window before
+ *   newly completed to-dos disappear when "Show Done" is off.
+ * - Cross-plane navigation to a source meeting note uses `registerTodosNoteOpener()`
+ *   (wired to `openNoteById` in `main.js`).
+ * - Always pass `todo.html` through `sanitizeTodoHtml()` before rendering or saving.
+ */
+
+import { writeDomainStorage, readDomainStorage } from "../core/env.js";
+import { store, ui, els, TODOS_STORAGE_KEY, writeFolderJson } from "../core/state.js";
+import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
+
+let openNoteByIdHandler = null;
+
+export function registerTodosNoteOpener(fn) {
+  openNoteByIdHandler = fn;
+}
+
+export function loadTodos() {
+  try {
+    const parsed = readDomainStorage("todos", TODOS_STORAGE_KEY);
+    if (parsed && Array.isArray(parsed.todos)) {
+      return { todos: parsed.todos };
+    }
+  } catch (err) {
+    console.warn("Could not parse todos localStorage, starting empty.", err);
+  }
+  return { todos: [] };
+}
+
+export async function persistTodos() {
+  await writeDomainStorage("todos", store.todosState, TODOS_STORAGE_KEY);
+  await writeFolderJson("todos.json", store.todosState);
+}
+
+export function getFilteredTodos() {
+  return store.todosState.todos
+    .filter((t) => {
+      if (ui.todoStatusFilter !== "all" && t.status !== ui.todoStatusFilter) return false;
+      if (ui.todoStatusFilter !== "done" && t.status === "done" && !ui.showDoneTodos && !ui.pendingDoneIds.has(t.id)) {
+        return false;
+      }
+      if (ui.todoPriorityFilter !== "all" && (t.priority || "none") !== ui.todoPriorityFilter) return false;
+      if (ui.searchQuery) {
+        const plain = stripHtml(t.html || "");
+        const hay = [plain, t.requestor, t.priority, t.status].join(" ").toLowerCase();
+        if (!hay.includes(ui.searchQuery)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const sDiff = (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
+      if (sDiff !== 0) return sDiff;
+      const rank = { P0: 4, P1: 3, P2: 2, someday: 1, none: 0 };
+      return (rank[b.priority || "none"] ?? 0) - (rank[a.priority || "none"] ?? 0);
+    });
+}
+
+export function addTodo() {
+  const newTodo = {
+    id: "todo-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    status: "todo",
+    priority: "none",
+    starred: false,
+    html: "",
+    targetDate: "",
+    blocked: false,
+    requestor: "",
+    updatedAt: new Date().toISOString(),
+  };
+  store.todosState.todos.unshift(newTodo);
+  persistTodos();
+  renderTodos(newTodo.id);
+}
+
+export function renderTodos(focusTodoId = null) {
+  if (!els.todosTbody) return;
+  const items = getFilteredTodos();
+
+  if (!items.length) {
+    els.todosTbody.innerHTML = `
+      <tr>
+        <td colspan="8" style="text-align:center; padding: 32px;" class="muted">
+          No to-dos match the current filter. Click <strong>+ New To-Do</strong> to add one.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  els.todosTbody.innerHTML = "";
+  items.forEach((todo) => {
+    const tr = document.createElement("tr");
+    if (todo.status === "done") tr.classList.add("todo-row-done");
+
+    // 1. Status Cycle Pill (To-Do -> Doing -> Done -> To-Do)
+    const tdStatus = document.createElement("td");
+    const statusOrder = ["todo", "doing", "done"];
+    const statusLabels = { todo: "To-Do", doing: "Doing", done: "Done" };
+    const curStatus = statusOrder.includes(todo.status) ? todo.status : "todo";
+    const statusBtn = document.createElement("button");
+    statusBtn.type = "button";
+    statusBtn.className = "cycle-pill status-cycle";
+    statusBtn.dataset.status = curStatus;
+    statusBtn.textContent = statusLabels[curStatus];
+    statusBtn.title = "Click to cycle status";
+    statusBtn.addEventListener("click", () => {
+      const next = statusOrder[(statusOrder.indexOf(curStatus) + 1) % statusOrder.length];
+      todo.status = next;
+      todo.updatedAt = new Date().toISOString();
+
+      if (ui.pendingDoneTimers[todo.id]) {
+        clearTimeout(ui.pendingDoneTimers[todo.id]);
+        delete ui.pendingDoneTimers[todo.id];
+      }
+
+      if (next === "done" && !ui.showDoneTodos && ui.todoStatusFilter !== "done") {
+        ui.pendingDoneIds.add(todo.id);
+        ui.pendingDoneTimers[todo.id] = setTimeout(() => {
+          ui.pendingDoneIds.delete(todo.id);
+          delete ui.pendingDoneTimers[todo.id];
+          renderTodos();
+        }, 1200);
+      } else {
+        ui.pendingDoneIds.delete(todo.id);
+      }
+
+      persistTodos();
+      renderTodos();
+    });
+    tdStatus.appendChild(statusBtn);
+
+    // 2. Priority Cycle Pill (None -> P0 -> P1 -> P2 -> Some Day -> None)
+    const tdPriority = document.createElement("td");
+    const prioOrder = ["none", "P0", "P1", "P2", "someday"];
+    const prioLabels = { none: "None", P0: "P0", P1: "P1", P2: "P2", someday: "Some Day" };
+    const curPrio = prioOrder.includes(todo.priority) ? todo.priority : "none";
+    const prioBtn = document.createElement("button");
+    prioBtn.type = "button";
+    prioBtn.className = "cycle-pill priority-cycle";
+    prioBtn.dataset.priority = curPrio;
+    prioBtn.textContent = prioLabels[curPrio];
+    prioBtn.title = "Click to cycle priority";
+    prioBtn.addEventListener("click", () => {
+      const next = prioOrder[(prioOrder.indexOf(curPrio) + 1) % prioOrder.length];
+      todo.priority = next;
+      todo.updatedAt = new Date().toISOString();
+      persistTodos();
+      renderTodos();
+    });
+    tdPriority.appendChild(prioBtn);
+
+    // 3. Star Toggle
+    const tdStar = document.createElement("td");
+    tdStar.style.textAlign = "center";
+    const starBtn = document.createElement("button");
+    starBtn.type = "button";
+    starBtn.className = "star-toggle" + (todo.starred ? " is-starred" : "");
+    starBtn.textContent = todo.starred ? "★" : "☆";
+    starBtn.title = todo.starred ? "Remove emphasis" : "Emphasize";
+    starBtn.addEventListener("click", () => {
+      todo.starred = !todo.starred;
+      todo.updatedAt = new Date().toISOString();
+      persistTodos();
+      renderTodos();
+    });
+    tdStar.appendChild(starBtn);
+
+    // 4. To-Do Rich Text Editor
+    const tdTodo = document.createElement("td");
+    const wrap = document.createElement("div");
+    wrap.className = "todo-editor-wrap";
+
+    const editor = document.createElement("div");
+    editor.className = "todo-editor";
+    editor.contentEditable = "true";
+    editor.dataset.placeholder = "Describe the to-do...";
+    editor.innerHTML = sanitizeTodoHtml(todo.html || "");
+
+    attachRichTextBehaviors(editor, () => {
+      todo.html = sanitizeTodoHtml(editor.innerHTML);
+      todo.updatedAt = new Date().toISOString();
+      persistTodos();
+    });
+
+    wrap.appendChild(editor);
+    if (todo.sourceNoteId) {
+      const liveNote = store.notesState.notes.find((n) => n.id === todo.sourceNoteId);
+      const noteTitle = liveNote ? liveNote.title : (todo.sourceNoteTitle || "Meeting");
+      const noteDate = liveNote ? liveNote.date : (todo.sourceNoteDate || "");
+      const srcBtn = document.createElement("button");
+      srcBtn.type = "button";
+      srcBtn.className = "todo-source-link";
+      srcBtn.textContent = `↳ ${noteTitle}${noteDate ? ` (${noteDate})` : ""}`;
+      srcBtn.title = "Jump to source meeting note";
+      srcBtn.addEventListener("click", () => openNoteByIdHandler?.(todo.sourceNoteId));
+      wrap.appendChild(srcBtn);
+    }
+    tdTodo.appendChild(wrap);
+
+    // 5. Target Date
+    const tdDate = document.createElement("td");
+    tdDate.className = "col-date-cell";
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.className = "todo-date-input" + (todo.targetDate ? "" : " is-empty");
+    dateInput.value = todo.targetDate || "";
+    dateInput.title = todo.targetDate ? "" : "Set target date";
+    dateInput.addEventListener("change", () => {
+      todo.targetDate = dateInput.value;
+      dateInput.classList.toggle("is-empty", !dateInput.value);
+      dateInput.title = dateInput.value ? "" : "Set target date";
+      todo.updatedAt = new Date().toISOString();
+      persistTodos();
+    });
+    tdDate.appendChild(dateInput);
+
+    // 6. Blocked / Waiting Toggle
+    const tdBlocked = document.createElement("td");
+    const blkBtn = document.createElement("button");
+    blkBtn.type = "button";
+    blkBtn.className = "blocked-toggle" + (todo.blocked ? " is-blocked" : "");
+    blkBtn.textContent = todo.blocked ? "Yes" : "No";
+    blkBtn.addEventListener("click", () => {
+      todo.blocked = !todo.blocked;
+      blkBtn.classList.toggle("is-blocked", todo.blocked);
+      blkBtn.textContent = todo.blocked ? "Yes" : "No";
+      todo.updatedAt = new Date().toISOString();
+      persistTodos();
+    });
+    tdBlocked.appendChild(blkBtn);
+
+    // 7. Requestor
+    const tdReq = document.createElement("td");
+    const reqInput = document.createElement("input");
+    reqInput.type = "text";
+    reqInput.className = "todo-requestor-input";
+    reqInput.placeholder = "...";
+    reqInput.value = todo.requestor || "";
+    reqInput.addEventListener("input", () => {
+      todo.requestor = reqInput.value;
+      todo.updatedAt = new Date().toISOString();
+      persistTodos();
+    });
+    tdReq.appendChild(reqInput);
+
+    // 8. Delete Row
+    const tdActions = document.createElement("td");
+    tdActions.style.textAlign = "center";
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-xs btn-danger-ghost";
+    delBtn.textContent = "✕";
+    delBtn.title = "Delete to-do";
+    delBtn.addEventListener("click", () => {
+      store.todosState.todos = store.todosState.todos.filter((t) => t.id !== todo.id);
+      persistTodos();
+      renderTodos();
+    });
+    tdActions.appendChild(delBtn);
+
+    tr.appendChild(tdStatus);
+    tr.appendChild(tdPriority);
+    tr.appendChild(tdStar);
+    tr.appendChild(tdTodo);
+    tr.appendChild(tdDate);
+    tr.appendChild(tdBlocked);
+    tr.appendChild(tdReq);
+    tr.appendChild(tdActions);
+    els.todosTbody.appendChild(tr);
+
+    if (focusTodoId && todo.id === focusTodoId) {
+      editor.focus();
+    }
+  });
+}
+
+export function bindTodoEvents() {
+  els.todoStatusBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ui.todoStatusFilter = btn.dataset.todoStatus;
+      els.todoStatusBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      renderTodos();
+    });
+  });
+
+  els.todoPriorityBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ui.todoPriorityFilter = btn.dataset.todoPriority;
+      els.todoPriorityBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      renderTodos();
+    });
+  });
+
+  document.getElementById("btn-toggle-done-todos")?.addEventListener("click", (e) => {
+    ui.showDoneTodos = !ui.showDoneTodos;
+    e.currentTarget.classList.toggle("active", ui.showDoneTodos);
+    e.currentTarget.setAttribute("aria-pressed", ui.showDoneTodos ? "true" : "false");
+    if (ui.showDoneTodos) {
+      Object.values(ui.pendingDoneTimers).forEach((t) => clearTimeout(t));
+      ui.pendingDoneTimers = {};
+      ui.pendingDoneIds.clear();
+    }
+    renderTodos();
+  });
+}

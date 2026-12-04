@@ -1,0 +1,516 @@
+/**
+ * @fileoverview Jira plane (`jira.json`): sprint pulse metrics, epic/blocked widgets,
+ * Create Issue and Update Status modals, file import, and Settings form bindings.
+ *
+ * Guidelines & Agent Considerations:
+ * - All Jira REST transport, auth dialects, endpoints, and payload/PI normalization are
+ *   delegated to `src/integrations/jiraAdapter.js`. Keep this file focused on UI & local cache.
+ * - Post-sync Intent updates (`syncJiraEpicsToIntents`, `assignEpicToIntent`) are invoked
+ *   via `registerJiraHooks()` (wired in `main.js`) to avoid circular imports with `intent/`.
+ */
+
+import { ENV, readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { store, ui, els, JIRA_STORAGE_KEY } from "../core/state.js";
+import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
+import { getCurrentSprint } from "../core/span.js";
+import {
+  searchIssues,
+  createIssue,
+  updateIssueStatus,
+  normalizeJiraPayload,
+  getIssueBrowseUrl,
+} from "../integrations/jiraAdapter.js";
+import { switchView, switchSettingsTab, renderSettings } from "../ui/navigation.js";
+
+let jiraHooks = {};
+
+export function registerJiraHooks(hooks) {
+  jiraHooks = hooks || {};
+}
+
+export function loadJira() {
+  const envJira = ENV.jira || {};
+  try {
+    const parsed = readDomainStorage("jira", JIRA_STORAGE_KEY);
+    if (parsed && Array.isArray(parsed.issues)) {
+      const cfg = parsed.config || {};
+      if (!cfg.baseUrl && envJira.defaultBaseUrl) cfg.baseUrl = envJira.defaultBaseUrl;
+      if (!cfg.apiMode && envJira.defaultApiMode) cfg.apiMode = envJira.defaultApiMode;
+      if (!cfg.jql && envJira.defaultJql) cfg.jql = envJira.defaultJql;
+      return {
+        config: cfg,
+        sprintEndDate: parsed.sprintEndDate || "",
+        lastSyncedAt: parsed.lastSyncedAt || "",
+        syncSource: parsed.syncSource || "",
+        issues: parsed.issues,
+      };
+    }
+  } catch (err) {
+    console.warn("Could not parse jira localStorage.", err);
+  }
+  return {
+    config: {
+      baseUrl: envJira.defaultBaseUrl || "",
+      apiMode: envJira.defaultApiMode || "v2-token",
+      jql: envJira.defaultJql || "assignee = currentUser() ORDER BY updated DESC",
+      email: "",
+      token: "",
+    },
+    lastSyncedAt: "",
+    syncSource: "",
+    issues: [],
+  };
+}
+
+export function persistJira() {
+  writeDomainStorage("jira", store.jiraState, JIRA_STORAGE_KEY);
+}
+
+export function openJiraSettings() {
+  switchView("settings");
+  switchSettingsTab("jira");
+  els.jiraBaseUrl?.focus();
+}
+
+export function saveJiraConfigFromInputs() {
+  store.jiraState.config = {
+    ...(store.jiraState.config || {}),
+    baseUrl: (els.jiraBaseUrl?.value || "").trim().replace(/\/+$/, ""),
+    apiMode: els.jiraApiVersion?.value || "v2-token",
+    defaultProject: (els.jiraDefaultProject?.value || "").trim().toUpperCase(),
+    jql: (els.jiraJql?.value || "").trim() || "assignee = currentUser() ORDER BY updated DESC",
+    email: (els.jiraEmail?.value || "").trim(),
+    token: (els.jiraToken?.value || "").trim(),
+  };
+  persistJira();
+}
+
+export async function syncJiraNow() {
+  if (!store.jiraState.config?.baseUrl) {
+    openJiraSettings();
+    if (els.jiraFetchError) {
+      els.jiraFetchError.textContent = "Enter your Jira Base URL to sync.";
+    }
+    return;
+  }
+  renderSettings();
+  await fetchJiraDirect();
+}
+
+export async function fetchJiraDirect() {
+  saveJiraConfigFromInputs();
+  const { baseUrl } = store.jiraState.config;
+
+  if (!baseUrl) {
+    if (els.jiraFetchError) els.jiraFetchError.textContent = "Enter your Jira Base URL.";
+    return;
+  }
+
+  if (els.jiraFetchError) els.jiraFetchError.textContent = "Fetching...";
+  if (els.jiraSyncStatus) els.jiraSyncStatus.textContent = "Syncing...";
+
+  try {
+    store.jiraState.issues = await searchIssues(store.jiraState.config);
+    store.jiraState.lastSyncedAt = new Date().toISOString();
+    store.jiraState.syncSource = "Direct API";
+    persistJira();
+    jiraHooks.syncJiraEpicsToIntents?.();
+    renderJira();
+    if (els.jiraFetchError) {
+      els.jiraFetchError.textContent = `Synced ${store.jiraState.issues.length} issues ✓`;
+    }
+  } catch (err) {
+    if (els.jiraFetchError) {
+      els.jiraFetchError.textContent = `Fetch failed (${err.message}). If blocked by CORS, use Import jira.json.`;
+    }
+    renderJira();
+  }
+}
+
+export function handleJiraFileImport(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const baseUrl = store.jiraState.config?.baseUrl || "";
+      store.jiraState.issues = normalizeJiraPayload(JSON.parse(reader.result), baseUrl);
+      store.jiraState.lastSyncedAt = new Date().toISOString();
+      store.jiraState.syncSource = file.name;
+      persistJira();
+      jiraHooks.syncJiraEpicsToIntents?.();
+      renderJira();
+      if (els.jiraFetchError) {
+        els.jiraFetchError.textContent = `Imported ${store.jiraState.issues.length} issues from ${file.name} ✓`;
+      }
+    } catch (err) {
+      if (els.jiraFetchError) els.jiraFetchError.textContent = "Invalid jira.json: " + err.message;
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+}
+
+export function openJiraCreateModal(issueType = "Story", opts = {}) {
+  const modal = document.getElementById("jira-create-modal");
+  if (!modal) return;
+  ui.creatingEpicForIntentId = issueType === "Epic" && opts.intentId ? opts.intentId : null;
+  const projectKey = (store.jiraState.config?.defaultProject || "BILL").toUpperCase();
+  document.getElementById("jira-create-title").textContent = `Create ${issueType} (${projectKey})`;
+  document.getElementById("jira-create-type").value = issueType;
+  document.getElementById("jira-create-summary").value = "";
+  document.getElementById("jira-create-desc").value = "";
+  const statusEl = document.getElementById("jira-create-status");
+  const hasLiveConfig = Boolean(store.jiraState.config?.baseUrl);
+  const targetIntent = ui.creatingEpicForIntentId
+    ? store.state.intents.find((i) => i.id === ui.creatingEpicForIntentId)
+    : null;
+  if (!hasLiveConfig) {
+    statusEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
+  } else if (targetIntent) {
+    statusEl.textContent = `Will link to: ${targetIntent.title}`;
+  } else {
+    statusEl.textContent = "";
+  }
+  modal.classList.remove("hidden");
+  document.getElementById("jira-create-summary").focus();
+}
+
+async function submitJiraCreate(e) {
+  e.preventDefault();
+  const type = document.getElementById("jira-create-type").value;
+  const projectKey = (store.jiraState.config?.defaultProject || "BILL").toUpperCase();
+  const priority = document.getElementById("jira-create-priority").value;
+  const summary = document.getElementById("jira-create-summary").value.trim();
+  const description = document.getElementById("jira-create-desc").value.trim();
+  const statusEl = document.getElementById("jira-create-status");
+  if (!summary) return;
+
+  const cfg = store.jiraState.config || {};
+  const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
+
+  if (!baseUrl) {
+    statusEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
+    return;
+  }
+
+  statusEl.textContent = "Creating in Jira...";
+  try {
+    const created = await createIssue(cfg, { projectKey, type, summary, description, priority });
+    const key = created.key || `${projectKey}-NEW`;
+    store.jiraState.issues.unshift({
+      key,
+      summary,
+      type,
+      status: "To Do",
+      statusCategory: "todo",
+      assignee: "You",
+      priority,
+      url: getIssueBrowseUrl(baseUrl, key),
+    });
+    store.jiraState.lastSyncedAt = new Date().toISOString();
+    persistJira();
+    renderJira();
+    if (type === "Epic" && ui.creatingEpicForIntentId) {
+      jiraHooks.assignEpicToIntent?.(ui.creatingEpicForIntentId, { key, summary });
+      ui.creatingEpicForIntentId = null;
+    }
+    document.getElementById("jira-create-modal")?.classList.add("hidden");
+  } catch (err) {
+    statusEl.textContent = `Failed (${err.message}).`;
+  }
+}
+
+function getKnownEpics() {
+  const map = new Map();
+  store.jiraState.issues
+    .filter((i) => /epic/i.test(i.type || ""))
+    .forEach((i) => map.set(i.key, { key: i.key, summary: i.summary, status: i.status || "In Progress" }));
+  return Array.from(map.values());
+}
+
+function getKnownStories() {
+  return store.jiraState.issues
+    .filter((i) => !/epic/i.test(i.type || ""))
+    .map((i) => ({ key: i.key, summary: i.summary, status: i.status || "To Do", type: i.type || "Story" }));
+}
+
+export function openJiraStatusModal(kind = "Epic") {
+  const modal = document.getElementById("jira-epic-status-modal");
+  const select = document.getElementById("jira-epic-select");
+  const statusSelect = document.getElementById("jira-epic-new-status");
+  const submitBtn = document.getElementById("btn-submit-jira-epic-status");
+  if (!modal || !select || !statusSelect) return;
+
+  const isStory = kind === "Story";
+  modal.dataset.statusKind = kind;
+  document.getElementById("jira-epic-status-title").textContent = isStory ? "Update Story Status" : "Update Epic Status";
+  const targetLabel = document.getElementById("jira-status-target-label");
+  if (targetLabel) targetLabel.textContent = isStory ? "Story" : "Epic";
+
+  const items = isStory ? getKnownStories() : getKnownEpics();
+  if (!items.length) {
+    select.innerHTML = `<option value="">No ${isStory ? "stories" : "epics"} loaded — sync Jira first</option>`;
+    if (submitBtn) submitBtn.disabled = true;
+  } else {
+    select.innerHTML = items
+      .map((it) => `<option value="${escapeHtml(it.key)}">${escapeHtml(it.key)} — ${escapeHtml(it.summary)}</option>`)
+      .join("");
+    if (submitBtn) submitBtn.disabled = false;
+  }
+
+  const statusOptions = isStory
+    ? ["To Do", "In Progress", "Biz Review", "Blocked", "Done"]
+    : ["Backlog", "Refinement", "Ready", "In Progress", "In Review", "Accepted"];
+  statusSelect.innerHTML = statusOptions
+    .map((st) => `<option value="${st}"${st === "In Progress" ? " selected" : ""}>${st}</option>`)
+    .join("");
+
+  document.getElementById("jira-epic-comment").value = "";
+  const msgEl = document.getElementById("jira-epic-status-msg");
+  const hasLiveConfig = Boolean(store.jiraState.config?.baseUrl);
+  msgEl.textContent = hasLiveConfig ? "" : "Configure Jira Base URL in Settings → Jira Integration first.";
+  modal.classList.remove("hidden");
+  select.focus();
+}
+
+async function submitJiraEpicStatus(e) {
+  e.preventDefault();
+  const key = document.getElementById("jira-epic-select")?.value;
+  const newStatus = document.getElementById("jira-epic-new-status")?.value;
+  const comment = (document.getElementById("jira-epic-comment")?.value || "").trim();
+  const msgEl = document.getElementById("jira-epic-status-msg");
+  if (!key || !newStatus) return;
+
+  const statusLower = newStatus.toLowerCase();
+  const newCat = statusLower === "accepted" || statusLower.includes("done")
+    ? "done"
+    : ["backlog", "refinement", "ready", "to do"].includes(statusLower)
+      ? "todo"
+      : "inprogress";
+
+  const cfg = store.jiraState.config || {};
+  const baseUrl = (cfg.baseUrl || "").replace(/\/+$/, "");
+
+  if (!baseUrl) {
+    msgEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
+    return;
+  }
+
+  msgEl.textContent = "Updating in Jira...";
+  try {
+    await updateIssueStatus(cfg, { key, newStatus, comment });
+
+    const existing = store.jiraState.issues.find((i) => i.key === key);
+    if (existing) {
+      existing.status = newStatus;
+      existing.statusCategory = newCat;
+    }
+    store.jiraState.lastSyncedAt = new Date().toISOString();
+    persistJira();
+    renderJira();
+    document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+    if (els.jiraSyncStatus) {
+      els.jiraSyncStatus.textContent = `Updated ${key} → ${newStatus} ✓`;
+    }
+  } catch (err) {
+    msgEl.textContent = `Failed (${err.message}).`;
+  }
+}
+
+function renderJiraKeyEl(key) {
+  const safeKey = escapeHtml(key || "");
+  const href = getIssueBrowseUrl(store.jiraState.config?.baseUrl, key);
+  if (href) {
+    return `<a class="jira-mini-key" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="Open ${safeKey} in Jira">${safeKey}</a>`;
+  }
+  return `<span class="jira-mini-key" title="Configure Jira Base URL in Settings to open">${safeKey}</span>`;
+}
+
+function renderEpicWidget(bodyId, countId, epics, query) {
+  const bodyEl = document.getElementById(bodyId);
+  const countEl = document.getElementById(countId);
+  const filtered = query
+    ? epics.filter((ep) => `${ep.key} ${ep.summary} ${ep.priority}`.toLowerCase().includes(query))
+    : epics;
+  if (countEl) countEl.textContent = filtered.length;
+  if (!bodyEl) return;
+  if (!filtered.length) {
+    bodyEl.innerHTML = `<p class="muted">${query ? "No matching epics." : "No epics loaded."}</p>`;
+    return;
+  }
+  const prioClass = (p) => `prio-${String(p || "low").toLowerCase()}`;
+  bodyEl.innerHTML = `<ul class="jira-mini-list">` +
+    filtered.map((ep) =>
+      `<li>` +
+      `${renderJiraKeyEl(ep.key)}` +
+      `<span class="jira-mini-summary">${escapeHtml(ep.summary)}</span>` +
+      `<span class="jira-epic-prio ${prioClass(ep.priority)}">${escapeHtml(ep.priority)}</span>` +
+      `</li>`
+    ).join("") +
+    `</ul>`;
+}
+
+export function renderJira() {
+  if (els.jiraSyncStatus) {
+    if (store.jiraState.lastSyncedAt) {
+      const t = new Date(store.jiraState.lastSyncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      els.jiraSyncStatus.textContent = `${store.jiraState.syncSource || "Synced"} · ${t}`;
+    } else {
+      els.jiraSyncStatus.textContent = "Not synced";
+    }
+  }
+
+  const issues = store.jiraState.issues;
+  const stories = issues.filter((i) => !/epic/i.test(i.type));
+  const isBizReview = (i) => /biz\s*review|business\s*review/i.test(i.status || "");
+  const todoCount = stories.filter((i) => i.statusCategory === "todo" && !isBizReview(i)).length;
+  const bizReviewCount = stories.filter((i) => isBizReview(i) && i.statusCategory !== "done").length;
+  const progCount = stories.filter((i) => i.statusCategory === "inprogress" && !isBizReview(i)).length;
+  const doneCount = stories.filter((i) => i.statusCategory === "done").length;
+
+  const pTodo = document.getElementById("pulse-todo");
+  const pInProg = document.getElementById("pulse-inprog");
+  const pBizReview = document.getElementById("pulse-biz-review");
+  const pDone = document.getElementById("pulse-done");
+  if (pTodo) pTodo.textContent = todoCount;
+  if (pInProg) pInProg.textContent = progCount;
+  if (pBizReview) pBizReview.textContent = bizReviewCount;
+  if (pDone) pDone.textContent = doneCount;
+
+  const currentSprint = getCurrentSprint();
+  const sprintLabelEl = document.getElementById("jira-sprint-label");
+  if (sprintLabelEl) {
+    sprintLabelEl.textContent = currentSprint ? `· ${currentSprint.label}` : "";
+  }
+  const curPiLabelEl = document.getElementById("jira-current-pi-label");
+  if (curPiLabelEl) {
+    curPiLabelEl.textContent = currentSprint ? `· PI ${currentSprint.pi}` : "";
+  }
+  const nextPiSprint = currentSprint
+    ? store.piCalendar.find((s) => s.startDate > currentSprint.endDate && s.pi !== currentSprint.pi)
+    : null;
+  const nextPiLabelEl = document.getElementById("jira-next-pi-label");
+  if (nextPiLabelEl) {
+    nextPiLabelEl.textContent = nextPiSprint ? `· PI ${nextPiSprint.pi}` : "";
+  }
+
+  const effectiveEndDate = currentSprint?.endDate || store.jiraState.sprintEndDate || "";
+  const daysBadge = document.getElementById("jira-sprint-days");
+  if (daysBadge) {
+    if (effectiveEndDate) {
+      const today = new Date(getLocalDateStr(0) + "T00:00:00");
+      const end = new Date(effectiveEndDate + "T00:00:00");
+      const diff = Math.round((end - today) / (1000 * 60 * 60 * 24));
+      daysBadge.textContent = diff === 1 ? "1 day left" : `${diff} days left`;
+    } else {
+      daysBadge.textContent = "-- days left";
+    }
+  }
+
+  const timeMetaEl = document.getElementById("pulse-time-meta");
+  const timeFillEl = document.getElementById("pulse-time-fill");
+  if (timeMetaEl && timeFillEl) {
+    if (currentSprint) {
+      const todayDt = new Date(getLocalDateStr(0) + "T00:00:00");
+      const startDt = new Date(currentSprint.startDate + "T00:00:00");
+      const endDt = new Date(currentSprint.endDate + "T00:00:00");
+      const totalDays = Math.max(1, Math.round((endDt - startDt) / (1000 * 60 * 60 * 24)) + 1);
+      const elapsedDays = Math.min(totalDays, Math.max(1, Math.round((todayDt - startDt) / (1000 * 60 * 60 * 24)) + 1));
+      const timePct = Math.round((elapsedDays / totalDays) * 100);
+      const fmtShort = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      timeMetaEl.textContent = `Day ${elapsedDays} of ${totalDays} (${fmtShort(startDt)} → ${fmtShort(endDt)})`;
+      timeFillEl.style.width = `${timePct}%`;
+    } else {
+      timeMetaEl.textContent = "--";
+      timeFillEl.style.width = "0%";
+    }
+  }
+
+  const workMetaEl = document.getElementById("pulse-work-meta");
+  const workFillEl = document.getElementById("pulse-work-fill");
+  if (workMetaEl && workFillEl) {
+    const totalStories = stories.length;
+    const workPct = totalStories ? Math.round((doneCount / totalStories) * 100) : 0;
+    workMetaEl.textContent = `${doneCount} / ${totalStories} done (${workPct}%)`;
+    workFillEl.style.width = `${workPct}%`;
+  }
+
+  const jiraQuery = ui.activeView === "jira" ? ui.searchQuery : "";
+  const syncedEpics = issues.filter((i) => /epic/i.test(i.type || ""));
+  renderEpicWidget("jira-widget-current-pi", "jira-current-pi-count", syncedEpics, jiraQuery);
+  renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", [], jiraQuery);
+  renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", [], jiraQuery);
+
+  const blocked = issues.filter((i) => {
+    if (!/block|flag|imped/i.test(i.status)) return false;
+    if (!jiraQuery) return true;
+    return `${i.key} ${i.summary} ${i.assignee}`.toLowerCase().includes(jiraQuery);
+  });
+  const blockedCountEl = document.getElementById("jira-blocked-count");
+  if (blockedCountEl) blockedCountEl.textContent = blocked.length;
+
+  const blockedEl = document.getElementById("jira-widget-blocked");
+  if (blockedEl) {
+    if (!blocked.length) {
+      blockedEl.innerHTML = `<p class="muted">No blocked or flagged tickets.</p>`;
+    } else {
+      blockedEl.innerHTML = `<ul class="jira-mini-list">` +
+        blocked.map((i) =>
+          `<li>${renderJiraKeyEl(i.key)}<span class="jira-mini-summary">${escapeHtml(i.summary)}</span></li>`
+        ).join("") +
+        `</ul>`;
+    }
+  }
+}
+
+export function bindJiraEvents() {
+  document.getElementById("btn-jira-create-story")?.addEventListener("click", () => openJiraCreateModal("Story"));
+  document.getElementById("btn-jira-create-epic")?.addEventListener("click", () => openJiraCreateModal("Epic"));
+  document.getElementById("btn-close-jira-create")?.addEventListener("click", () => {
+    document.getElementById("jira-create-modal")?.classList.add("hidden");
+  });
+  document.getElementById("btn-cancel-jira-create")?.addEventListener("click", () => {
+    document.getElementById("jira-create-modal")?.classList.add("hidden");
+  });
+  document.getElementById("jira-create-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "jira-create-modal") e.target.classList.add("hidden");
+  });
+  document.getElementById("jira-create-form")?.addEventListener("submit", submitJiraCreate);
+  document.getElementById("btn-jira-update-epic")?.addEventListener("click", () => openJiraStatusModal("Epic"));
+  document.getElementById("btn-jira-update-story")?.addEventListener("click", () => openJiraStatusModal("Story"));
+  document.getElementById("btn-close-jira-epic-status")?.addEventListener("click", () => {
+    document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+  });
+  document.getElementById("btn-cancel-jira-epic-status")?.addEventListener("click", () => {
+    document.getElementById("jira-epic-status-modal")?.classList.add("hidden");
+  });
+  document.getElementById("jira-epic-status-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "jira-epic-status-modal") e.target.classList.add("hidden");
+  });
+  document.getElementById("jira-epic-status-form")?.addEventListener("submit", submitJiraEpicStatus);
+  document.getElementById("btn-jira-cmd-export")?.addEventListener("click", () => downloadJson("jira.json", store.jiraState));
+  document.getElementById("btn-jira-open-backlog")?.addEventListener("click", () => {
+    const base = (store.jiraState.config?.baseUrl || "").replace(/\/+$/, "");
+    if (!base) { openJiraSettings(); return; }
+    const proj = (store.jiraState.config?.defaultProject || "").trim().toUpperCase();
+    const jql = proj ? `project = ${proj} AND statusCategory != Done ORDER BY Rank ASC` : "statusCategory != Done ORDER BY Rank ASC";
+    window.open(`${base}/issues/?jql=${encodeURIComponent(jql)}`, "_blank", "noopener,noreferrer");
+  });
+  document.getElementById("btn-jira-cmd-clear")?.addEventListener("click", () => {
+    store.jiraState.issues = [];
+    store.jiraState.lastSyncedAt = "";
+    store.jiraState.syncSource = "";
+    persistJira();
+    renderJira();
+    if (els.jiraFetchError) els.jiraFetchError.textContent = "Cached issues cleared.";
+  });
+  [els.jiraBaseUrl, els.jiraApiVersion, els.jiraDefaultProject, els.jiraJql, els.jiraEmail, els.jiraToken].forEach((el) => {
+    el?.addEventListener("change", saveJiraConfigFromInputs);
+  });
+  document.getElementById("btn-jira-fetch")?.addEventListener("click", fetchJiraDirect);
+  document.getElementById("btn-jira-import-file")?.addEventListener("click", () => {
+    els.jiraFileInput?.click();
+  });
+  els.jiraFileInput?.addEventListener("change", handleJiraFileImport);
+}
