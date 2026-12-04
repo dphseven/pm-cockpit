@@ -246,6 +246,19 @@
               </div>
 
               <div class="form-group">
+                <label for="field-scope">Scope</label>
+                <div
+                  id="field-scope"
+                  class="intent-rich-editor"
+                  contenteditable="true"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="Scope"
+                  data-placeholder="In scope / out of scope, milestones, key deliverables..."
+                ></div>
+              </div>
+
+              <div class="form-group">
                 <label for="field-waiting">Next Action</label>
                 <input type="text" id="field-waiting" placeholder="e.g. Ping @alex-eng to review RFC by Thu" />
               </div>
@@ -848,6 +861,8 @@
           <div class="form-group">
             <label for="jira-create-priority">Priority</label>
             <select id="jira-create-priority">
+              <option value="Critical">Critical</option>
+              <option value="Major">Major</option>
               <option value="Highest">Highest</option>
               <option value="High">High</option>
               <option value="Medium" selected>Medium</option>

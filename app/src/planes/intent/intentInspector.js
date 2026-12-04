@@ -15,6 +15,7 @@ import { loadJiraAdapter } from "../../core/adapterLoader.js";
 import { store, ui, els } from "../../core/state.js";
 import { isSafeUrl, escapeHtml, normalizeEpicsList } from "../../core/utils.js";
 import { normalizeSpanInput } from "../../core/span.js";
+import { sanitizeTodoHtml, attachRichTextBehaviors } from "../../core/richText.js";
 import { render } from "../../ui/navigation.js";
 import { persistState } from "./intentStore.js";
 import { renderProductDatalist, renderIntentList } from "./intentList.js";
@@ -58,6 +59,7 @@ export function renderInspector() {
   els.fieldEngLead.value = item.engLead || "";
   els.fieldWhy.value = item.why || "";
   updateWhyCharCount();
+  if (els.fieldScope) els.fieldScope.innerHTML = sanitizeTodoHtml(item.scope || "");
   els.fieldWaiting.value = item.waitingOn || "";
   ui.draftDocs = (item.docs || []).map((d, idx) => ({
     id: d.id || `doc-${idx}-${Date.now().toString(36)}`,
@@ -336,6 +338,7 @@ function isInspectorDirty() {
   if (els.fieldTeam.value.trim() !== (item.team || "")) return true;
   if (els.fieldEngLead.value.trim() !== (item.engLead || "")) return true;
   if (els.fieldWhy.value.trim() !== (item.why || "")) return true;
+  if (els.fieldScope && sanitizeTodoHtml(els.fieldScope.innerHTML) !== sanitizeTodoHtml(item.scope || "")) return true;
   if (els.fieldWaiting.value.trim() !== (item.waitingOn || "")) return true;
 
   const currentDocs = normalizeDocsForSave(ui.draftDocs);
@@ -437,8 +440,8 @@ function renderInspectorDocs(focusIndex = -1) {
     inputs.className = "doc-inputs";
 
     const urlInput = document.createElement("input");
-    urlInput.type = "url";
-    urlInput.placeholder = "https://...";
+    urlInput.type = "text";
+    urlInput.placeholder = "https://... or PROJ-123";
     urlInput.value = doc.url;
 
     const nameInput = document.createElement("input");
@@ -448,6 +451,21 @@ function renderInspectorDocs(focusIndex = -1) {
     nameInput.addEventListener("input", () => {
       doc.name = nameInput.value;
     });
+
+    const applyNormalizedDocUrl = () => {
+      const normalized = normalizeDocUrlEntry(urlInput.value);
+      if (normalized !== urlInput.value) {
+        urlInput.value = normalized;
+      }
+      doc.url = normalized;
+      if (!doc.name.trim()) {
+        const inferred = inferDocNameFromUrl(normalized);
+        if (inferred) {
+          doc.name = inferred;
+          nameInput.value = inferred;
+        }
+      }
+    };
 
     urlInput.addEventListener("input", () => {
       doc.url = urlInput.value;
@@ -459,12 +477,14 @@ function renderInspectorDocs(focusIndex = -1) {
         }
       }
     });
+    urlInput.addEventListener("blur", applyNormalizedDocUrl);
 
     const doneBtn = document.createElement("button");
     doneBtn.type = "button";
     doneBtn.className = "btn btn-xs btn-secondary";
     doneBtn.textContent = "Done";
     doneBtn.addEventListener("click", () => {
+      applyNormalizedDocUrl();
       if (!doc.name.trim() && !doc.url.trim()) {
         ui.draftDocs.splice(index, 1);
       } else {
@@ -496,6 +516,15 @@ function renderInspectorDocs(focusIndex = -1) {
       urlInput.focus();
     }
   });
+}
+
+function normalizeDocUrlEntry(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (/^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(trimmed)) {
+    const browseUrl = getIssueBrowseUrl(store.jiraState.config?.baseUrl, trimmed.toUpperCase());
+    if (browseUrl) return browseUrl;
+  }
+  return trimmed;
 }
 
 function inferDocNameFromUrl(rawUrl) {
@@ -547,6 +576,7 @@ export function startNewIntent() {
     team: (store.profileState.team || "").trim(),
     engLead: "",
     why: "",
+    scope: "",
     waitingOn: "",
     docs: [],
     epics: [],
@@ -574,6 +604,7 @@ function saveInspectorForm() {
   item.team = els.fieldTeam.value.trim();
   item.engLead = els.fieldEngLead.value.trim();
   item.why = els.fieldWhy.value.trim();
+  if (els.fieldScope) item.scope = sanitizeTodoHtml(els.fieldScope.innerHTML);
   item.waitingOn = els.fieldWaiting.value.trim();
   item.docs = ui.draftDocs
     .map((d) => ({
@@ -649,6 +680,9 @@ export function bindInspectorEvents() {
     updateWhyCharCount();
     scheduleIntentSave(false);
   });
+  if (els.fieldScope) {
+    attachRichTextBehaviors(els.fieldScope, () => scheduleIntentSave(false));
+  }
   [els.fieldStart, els.fieldEnd].forEach((input) => {
     input?.addEventListener("blur", () => {
       const refStart = input === els.fieldEnd ? els.fieldStart?.value || "" : "";

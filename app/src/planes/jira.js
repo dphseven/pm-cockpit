@@ -14,7 +14,7 @@ import { ENV, readDomainStorage, writeDomainStorage } from "../core/env.js";
 import { loadJiraAdapter, getAdapterStatus } from "../core/adapterLoader.js";
 import { store, ui, els, JIRA_STORAGE_KEY } from "../core/state.js";
 import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
-import { getCurrentSprint } from "../core/span.js";
+import { getCurrentSprint, parseSpanTimestamp } from "../core/span.js";
 import { switchView, switchSettingsTab, renderSettings } from "../ui/navigation.js";
 
 const {
@@ -158,8 +158,10 @@ export function openJiraCreateModal(issueType = "Story", opts = {}) {
   const modal = document.getElementById("jira-create-modal");
   if (!modal) return;
   ui.creatingEpicForIntentId = issueType === "Epic" && opts.intentId ? opts.intentId : null;
-  const projectKey = (store.jiraState.config?.defaultProject || "BILL").toUpperCase();
-  document.getElementById("jira-create-title").textContent = `Create ${issueType} (${projectKey})`;
+  const projectKey = (store.jiraState.config?.defaultProject || "").trim().toUpperCase();
+  document.getElementById("jira-create-title").textContent = projectKey
+    ? `Create ${issueType} (${projectKey})`
+    : `Create ${issueType}`;
   document.getElementById("jira-create-type").value = issueType;
   document.getElementById("jira-create-summary").value = "";
   document.getElementById("jira-create-desc").value = "";
@@ -170,6 +172,8 @@ export function openJiraCreateModal(issueType = "Story", opts = {}) {
     : null;
   if (!hasLiveConfig) {
     statusEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
+  } else if (!projectKey) {
+    statusEl.textContent = "Configure Default Project Key in Settings → Jira Integration first.";
   } else if (targetIntent) {
     statusEl.textContent = `Will link to: ${targetIntent.title}`;
   } else {
@@ -182,7 +186,7 @@ export function openJiraCreateModal(issueType = "Story", opts = {}) {
 async function submitJiraCreate(e) {
   e.preventDefault();
   const type = document.getElementById("jira-create-type").value;
-  const projectKey = (store.jiraState.config?.defaultProject || "BILL").toUpperCase();
+  const projectKey = (store.jiraState.config?.defaultProject || "").trim().toUpperCase();
   const priority = document.getElementById("jira-create-priority").value;
   const summary = document.getElementById("jira-create-summary").value.trim();
   const description = document.getElementById("jira-create-desc").value.trim();
@@ -194,6 +198,10 @@ async function submitJiraCreate(e) {
 
   if (!baseUrl) {
     statusEl.textContent = "Configure Jira Base URL in Settings → Jira Integration first.";
+    return;
+  }
+  if (!projectKey) {
+    statusEl.textContent = "Configure Default Project Key in Settings → Jira Integration first.";
     return;
   }
 
@@ -330,6 +338,43 @@ function renderJiraKeyEl(key) {
   return `<span class="jira-mini-key" title="Configure Jira Base URL in Settings to open">${safeKey}</span>`;
 }
 
+function epicOverlapsPi(ep, piCode) {
+  if (!piCode) return false;
+  const piLabel = `PI ${piCode}`;
+  const piStart = parseSpanTimestamp(piLabel, false);
+  const piEnd = parseSpanTimestamp(piLabel, true);
+  const rawStart = (ep.start || "").trim();
+  const rawEnd = (ep.end || rawStart).trim();
+
+  if (piStart !== null && piEnd !== null && rawStart) {
+    const epStart = parseSpanTimestamp(rawStart, false);
+    const epEnd = parseSpanTimestamp(rawEnd, true);
+    if (epStart !== null && epEnd !== null) {
+      return Math.min(epStart, epEnd) <= piEnd && Math.max(epStart, epEnd) >= piStart;
+    }
+  }
+
+  return rawStart.includes(piCode) || rawEnd.includes(piCode);
+}
+
+export function bucketEpicsByPi(epics, currentPi, nextPi) {
+  const currentPiEpics = [];
+  const nextPiEpics = [];
+  const otherEpics = [];
+
+  for (const ep of epics || []) {
+    if (currentPi && epicOverlapsPi(ep, currentPi)) {
+      currentPiEpics.push(ep);
+    } else if (nextPi && epicOverlapsPi(ep, nextPi)) {
+      nextPiEpics.push(ep);
+    } else {
+      otherEpics.push(ep);
+    }
+  }
+
+  return { currentPiEpics, nextPiEpics, otherEpics };
+}
+
 function renderEpicWidget(bodyId, countId, epics, query) {
   const bodyEl = document.getElementById(bodyId);
   const countEl = document.getElementById(countId);
@@ -453,9 +498,14 @@ export function renderJira() {
 
   const jiraQuery = ui.activeView === "jira" ? ui.searchQuery : "";
   const syncedEpics = issues.filter((i) => /epic/i.test(i.type || ""));
-  renderEpicWidget("jira-widget-current-pi", "jira-current-pi-count", syncedEpics, jiraQuery);
-  renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", [], jiraQuery);
-  renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", [], jiraQuery);
+  const { currentPiEpics, nextPiEpics, otherEpics } = bucketEpicsByPi(
+    syncedEpics,
+    currentSprint?.pi || "",
+    nextPiSprint?.pi || ""
+  );
+  renderEpicWidget("jira-widget-current-pi", "jira-current-pi-count", currentPiEpics, jiraQuery);
+  renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", nextPiEpics, jiraQuery);
+  renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", otherEpics, jiraQuery);
 
   const blocked = issues.filter((i) => {
     if (!/block|flag|imped/i.test(i.status)) return false;
