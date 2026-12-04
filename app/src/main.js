@@ -253,10 +253,18 @@ function bindGlobalEvents() {
   });
 
   // Export & JSON Modal
+  document.getElementById("btn-export-all")?.addEventListener("click", () => {
+    downloadJson(`pm-cockpit-backup-${getLocalDateStr(0)}.json`, {
+      exportedAt: new Date().toISOString(),
+      intent: store.state,
+      todos: store.todosState,
+      notes: store.notesState,
+      jira: store.jiraState,
+    });
+  });
   document.getElementById("btn-export-intents")?.addEventListener("click", exportJsonFile);
   document.getElementById("btn-export-todos")?.addEventListener("click", () => downloadJson("todos.json", store.todosState));
   document.getElementById("btn-export-notes")?.addEventListener("click", () => downloadJson("notes.json", store.notesState));
-  document.getElementById("btn-settings-raw-json")?.addEventListener("click", openRawJsonModal);
   document.getElementById("btn-close-json-modal").addEventListener("click", () => els.jsonModal.classList.add("hidden"));
   document.getElementById("btn-copy-raw-json").addEventListener("click", () => {
     navigator.clipboard?.writeText(els.rawJsonTextarea.value);
