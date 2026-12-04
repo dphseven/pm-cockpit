@@ -11,13 +11,15 @@
  *   cached epic summaries and PI spans aligned.
  */
 
+import { resolveAssetUrl } from "../../core/env.js";
 import { store, ui, els } from "../../core/state.js";
 import { isSafeUrl, escapeHtml, normalizeEpicsList } from "../../core/utils.js";
 import { normalizeSpanInput } from "../../core/span.js";
-import { getIssueBrowseUrl } from "../../integrations/jiraAdapter.js";
 import { render } from "../../ui/navigation.js";
 import { persistState } from "./intentStore.js";
 import { renderProductDatalist, renderIntentList } from "./intentList.js";
+
+const { getIssueBrowseUrl } = await import(resolveAssetUrl("adapters/jiraAdapter.js"));
 
 let inspectorCallbacks = {};
 

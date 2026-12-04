@@ -2,7 +2,7 @@ import "./helpers/dom-stub.mjs";
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { ENV } from "../../src/core/env.js";
+import { ENV } from "../../app/src/core/env.js";
 import {
   getIssueBrowseUrl,
   buildRequestOptions,
@@ -11,7 +11,7 @@ import {
   searchIssues,
   createIssue,
   updateIssueStatus,
-} from "../../src/integrations/jiraAdapter.js";
+} from "../../app/src/integrations/jiraAdapter.default.js";
 
 describe("integrations/jiraAdapter", () => {
   beforeEach(() => {

@@ -50,16 +50,22 @@ Serve the folder over `http://localhost` (required by the browser for Data Folde
    git clone https://github.com/dphseven/pm-cockpit.git
    cd pm-cockpit
    ```
-2. Start a static server in the project folder:
+2. Start the zero-dependency local Python server (serves `app/` on `http://127.0.0.1:8000`, supports `/adapters/*` overrides and `POST /proxy`):
    ```bash
    # Windows
-   python -m http.server 8080
+   python app/server.py
 
-   # macOS
-   python3 -m http.server 8080
+   # macOS / Linux
+   python3 app/server.py
    ```
-   *(or `npx serve .` if you have Node.js installed)*
-3. Open `http://localhost:8080` in your browser.
+   *(Pass a port number as an argument, e.g. `python app/server.py 8080`, or set `PORT=8080`.)*
+3. Open `http://127.0.0.1:8000` in your browser.
+
+### Custom / Work Jira Adapter Overrides
+Runtime files live inside `app/` so upstream updates never overwrite your work-specific Jira integration:
+1. Copy `app/src/integrations/jiraAdapter.default.js` to `~/.pm-cockpit/adapters/jiraAdapter.js` (or set `COCKPIT_HOME` to a custom directory and place it in `$COCKPIT_HOME/adapters/jiraAdapter.js`).
+2. Customize your auth headers, custom fields, PI extraction, or route requests through `POST /proxy`.
+3. `app/server.py` automatically serves `~/.pm-cockpit/adapters/jiraAdapter.js` at `/adapters/jiraAdapter.js` whenever present, falling back to `app/src/integrations/jiraAdapter.default.js` otherwise.
 
 ---
 

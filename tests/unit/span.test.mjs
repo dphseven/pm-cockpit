@@ -2,13 +2,13 @@ import "./helpers/dom-stub.mjs";
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { store } from "../../src/core/state.js";
+import { store } from "../../app/src/core/state.js";
 import {
   getCurrentSprint,
   compareSpanValues,
   normalizeSpanInput,
   parseSpanTimestamp,
-} from "../../src/core/span.js";
+} from "../../app/src/core/span.js";
 
 describe("core/span", () => {
   beforeEach(() => {

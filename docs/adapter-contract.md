@@ -1,12 +1,22 @@
-# `window.CockpitEnv` Adapter Contract
+# `window.CockpitEnv` & Runtime Adapter Contract
 
-`pm-cockpit` is designed to operate as a **read-only upstream core** (`external-pm-cockpit`) that can run either standalone (`index.html` directly) or mounted inside a sibling wrapper repository (`internal-pm-cockpit`) without modifying files in `pm-cockpit`.
+`pm-cockpit` isolates all browser runtime assets inside `app/` (`app/index.html`, `app/styles.css`, `app/app.js`, `app/reference-data/`, `app/src/`, `app/server.py`). It can run either standalone via `python app/server.py` or mounted inside a sibling wrapper repository (`internal-pm-cockpit`) without modifying files in `app/`.
 
 ---
 
-## Integration Overview
+## External Adapter Overrides (`/adapters/*`)
 
-In wrapper mode, `internal-pm-cockpit/index.html` defines `window.CockpitEnv` **before** loading `app.js`:
+When running via `python app/server.py`, the app dynamically loads `/adapters/jiraAdapter.js` instead of importing a hardcoded file inside `app/`:
+
+1. `app/server.py` first checks `$COCKPIT_HOME/adapters/jiraAdapter.js` (defaulting to `~/.pm-cockpit/adapters/jiraAdapter.js`).
+2. If no external override exists, it falls back to `app/src/integrations/jiraAdapter.default.js`.
+3. Work-specific Jira customizations (custom fields, PAT/cookie auth, corporate proxy routing via `POST /proxy`) should live in `~/.pm-cockpit/adapters/jiraAdapter.js`, following the exports and normalized `JiraIssue` shape in `app/src/integrations/jiraAdapter.default.js`.
+
+---
+
+## Wrapper Integration Overview
+
+In wrapper mode, `internal-pm-cockpit/index.html` defines `window.CockpitEnv` **before** loading `app/app.js` (e.g., mounted at `/external/app.js`):
 
 ```html
 <link rel="stylesheet" href="/external/styles.css" />

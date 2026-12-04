@@ -1,8 +1,10 @@
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
-const rootDir = path.resolve(process.cwd());
+const rootDir = path.resolve(process.cwd(), "app");
+const integrationsDir = path.join(rootDir, "src", "integrations");
 const port = Number(process.env.PORT || 4173);
 
 const mimeTypes = {
@@ -16,6 +18,23 @@ const mimeTypes = {
   ".ico": "image/x-icon",
 };
 
+function resolveAdapterPath(filename) {
+  if (!filename || filename.includes("/") || filename.includes("\\") || filename.includes("..")) {
+    return null;
+  }
+  const cockpitHome = (process.env.COCKPIT_HOME || "").trim() || path.join(os.homedir(), ".pm-cockpit");
+  const externalPath = path.join(cockpitHome, "adapters", filename);
+  if (fs.existsSync(externalPath) && fs.statSync(externalPath).isFile()) {
+    return externalPath;
+  }
+  const stem = filename.endsWith(".js") ? filename.slice(0, -3) : filename;
+  const defaultPath = path.join(integrationsDir, `${stem}.default.js`);
+  if (fs.existsSync(defaultPath) && fs.statSync(defaultPath).isFile()) {
+    return defaultPath;
+  }
+  return null;
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || "/").split("?")[0];
   let relPath = decodeURIComponent(urlPath);
@@ -24,6 +43,29 @@ const server = http.createServer((req, res) => {
     res.end();
     return;
   }
+  if (relPath.startsWith("/adapters/")) {
+    const adapterFile = relPath.slice("/adapters/".length);
+    const resolved = resolveAdapterPath(adapterFile);
+    if (!resolved) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    fs.readFile(resolved, (err, data) => {
+      if (err) {
+        res.writeHead(404);
+        res.end("Not found");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(data);
+    });
+    return;
+  }
+
   if (relPath === "/") relPath = "/index.html";
   if (relPath.endsWith("/")) relPath += "index.html";
 
@@ -47,5 +89,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log(`Static server listening on http://127.0.0.1:${port}`);
+  console.log(`Static server listening on http://127.0.0.1:${port} (root: ${rootDir})`);
 });
