@@ -13,8 +13,11 @@
  * - Keep this module free of DOM access and `planes/*` imports.
  */
 
-import { ENV } from "../core/env.js";
-import { normalizeSpanInput } from "../core/span.js";
+const coreBase = import.meta.url.includes("/adapters/")
+  ? "../src/core/"
+  : "../core/";
+const { ENV } = await import(`${coreBase}env.js`);
+const { normalizeSpanInput } = await import(`${coreBase}span.js`);
 
 /**
  * Encapsulated Jira adapter: single change-point for transport, auth dialects,

@@ -7,7 +7,7 @@ import {
   resolveAssetUrl,
   readDomainStorage,
   writeDomainStorage,
-} from "../../src/core/env.js";
+} from "../../app/src/core/env.js";
 
 describe("core/env", () => {
   beforeEach(() => {

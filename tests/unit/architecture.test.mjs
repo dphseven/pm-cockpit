@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-const SRC_ROOT = path.resolve(import.meta.dirname, "../../src");
+const SRC_ROOT = path.resolve(import.meta.dirname, "../../app/src");
 
 function collectJsFiles(dir) {
   const out = [];

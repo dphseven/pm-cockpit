@@ -9,18 +9,19 @@
  *   via `registerJiraHooks()` (wired in `main.js`) to avoid circular imports with `intent/`.
  */
 
-import { ENV, readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { ENV, resolveAssetUrl, readDomainStorage, writeDomainStorage } from "../core/env.js";
 import { store, ui, els, JIRA_STORAGE_KEY } from "../core/state.js";
 import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
 import { getCurrentSprint } from "../core/span.js";
-import {
+import { switchView, switchSettingsTab, renderSettings } from "../ui/navigation.js";
+
+const {
   searchIssues,
   createIssue,
   updateIssueStatus,
   normalizeJiraPayload,
   getIssueBrowseUrl,
-} from "../integrations/jiraAdapter.js";
-import { switchView, switchSettingsTab, renderSettings } from "../ui/navigation.js";
+} = await import(resolveAssetUrl("adapters/jiraAdapter.js"));
 
 let jiraHooks = {};
 

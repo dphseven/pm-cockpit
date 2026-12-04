@@ -23,7 +23,7 @@ import {
   reconnectOrPickFolder,
   connectLocalFolder,
 } from "./core/folderSync.js";
-import { normalizeJiraPayload } from "./integrations/jiraAdapter.js";
+const { normalizeJiraPayload } = await import(resolveAssetUrl("adapters/jiraAdapter.js"));
 import {
   registerNavigationHooks,
   switchView,
