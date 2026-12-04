@@ -1,0 +1,268 @@
+/**
+ * @fileoverview Shared `contentEditable` rich-text behaviors and HTML sanitization for
+ * To-Dos and Meeting Notes (bold/italic shortcuts, `- ` / `* ` / `1. ` list auto-convert,
+ * Tab indent/outdent, URL-on-selection paste linking, and optional image paste/drop).
+ *
+ * Guidelines & Agent Considerations:
+ * - `sanitizeTodoHtml()` is the security boundary for persisted `contentEditable` HTML:
+ *   only allowlisted tags, safe `http(s)://` links, and validated `data-media-id` images survive.
+ * - `allowImages: true` is intended for Notes; To-Dos keep `allowImages: false`.
+ * - Be cautious when modifying `keydown` list conversion—DOM range handling avoids
+ *   `execCommand("insertUnorderedList")` merging adjacent blocks.
+ */
+
+import { isSafeUrl } from "./utils.js";
+import { saveAndSyncMedia, openMediaLightbox } from "./media.js";
+
+export function sanitizeTodoHtml(rawHtml) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = rawHtml;
+  const allowedTags = new Set(["B", "STRONG", "I", "EM", "A", "BR", "DIV", "P", "UL", "OL", "LI", "IMG"]);
+
+  function walk(node) {
+    Array.from(node.childNodes).forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) return;
+      if (child.nodeType !== Node.ELEMENT_NODE) {
+        child.remove();
+        return;
+      }
+      if (!allowedTags.has(child.tagName)) {
+        const text = document.createTextNode(child.textContent || "");
+        child.replaceWith(text);
+        return;
+      }
+      if (child.tagName === "IMG") {
+        const mediaId = child.getAttribute("data-media-id") || "";
+        if (!/^[a-zA-Z0-9._-]+$/.test(mediaId)) {
+          child.remove();
+          return;
+        }
+        const alt = child.getAttribute("alt") || "Pasted image";
+        const rawWidth = parseInt(child.getAttribute("data-width") || "", 10);
+        const hasValidWidth = Number.isFinite(rawWidth) && rawWidth >= 60 && rawWidth <= 2000;
+        Array.from(child.attributes).forEach((attr) => child.removeAttribute(attr.name));
+        child.setAttribute("data-media-id", mediaId);
+        child.setAttribute("alt", alt);
+        if (hasValidWidth) {
+          child.setAttribute("data-width", String(rawWidth));
+          child.style.width = `${rawWidth}px`;
+        }
+        return;
+      }
+      // Strip all attributes except safe href on <a>
+      Array.from(child.attributes).forEach((attr) => {
+        if (child.tagName === "A" && attr.name === "href") return;
+        child.removeAttribute(attr.name);
+      });
+      if (child.tagName === "A") {
+        const href = child.getAttribute("href") || "";
+        if (!isSafeUrl(href)) {
+          const text = document.createTextNode(child.textContent || "");
+          child.replaceWith(text);
+          return;
+        }
+        child.setAttribute("target", "_blank");
+        child.setAttribute("rel", "noopener noreferrer");
+        child.setAttribute("title", `Ctrl+Click to open ${href}`);
+      }
+      walk(child);
+    });
+  }
+
+  walk(tmp);
+  return tmp.innerHTML;
+}
+
+export function stripHtml(html) {
+  const tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  return tmp.textContent || "";
+}
+
+export async function insertImageFileIntoEditor(editor, file, onChange) {
+  try {
+    const { mediaId, objectUrl } = await saveAndSyncMedia(file);
+    const img = document.createElement("img");
+    img.setAttribute("data-media-id", mediaId);
+    img.setAttribute("data-width", "220");
+    img.style.width = "220px";
+    img.setAttribute("alt", file.name || "Pasted image");
+    img.src = objectUrl;
+
+    const selection = window.getSelection();
+    if (selection && selection.rangeCount > 0 && editor.contains(selection.anchorNode)) {
+      const range = selection.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(img);
+      const after = document.createRange();
+      after.setStartAfter(img);
+      after.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(after);
+    } else {
+      editor.appendChild(img);
+    }
+    onChange();
+  } catch (err) {
+    console.warn("Failed to paste image into note:", err);
+  }
+}
+
+export function attachRichTextBehaviors(editor, onChange, options = {}) {
+  const { allowImages = false } = options;
+  editor.addEventListener("input", onChange);
+
+  editor.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      document.execCommand("bold");
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+      e.preventDefault();
+      document.execCommand("italic");
+    } else if (e.key === "Tab") {
+      const sel = window.getSelection();
+      const anchor = sel?.anchorNode;
+      const li = anchor ? (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest("li") : null;
+      if (li && editor.contains(li)) {
+        e.preventDefault();
+        document.execCommand(e.shiftKey ? "outdent" : "indent");
+        onChange();
+      }
+    } else if (e.key === " ") {
+      const sel = window.getSelection();
+      if (sel && sel.isCollapsed && sel.anchorNode && sel.anchorNode.nodeType === Node.TEXT_NODE) {
+        const parentEl = sel.anchorNode.parentElement;
+        if (parentEl && !parentEl.closest("li")) {
+          const before = sel.anchorNode.textContent.slice(0, sel.anchorOffset);
+          const lastNl = before.lastIndexOf("\n");
+          const linePrefix = before.slice(lastNl + 1);
+
+          if (linePrefix === "-" || linePrefix === "*" || linePrefix === "1.") {
+            e.preventDefault();
+            const node = sel.anchorNode;
+            const prefixStart = sel.anchorOffset - linePrefix.length;
+            const delRange = document.createRange();
+            delRange.setStart(node, prefixStart);
+            delRange.setEnd(node, sel.anchorOffset);
+            delRange.deleteContents();
+            sel.removeAllRanges();
+            sel.addRange(delRange);
+
+            let prevSib = node.previousSibling;
+            while (prevSib && prevSib.nodeType === Node.TEXT_NODE && prevSib.textContent === "") {
+              const toRemove = prevSib;
+              prevSib = prevSib.previousSibling;
+              toRemove.remove();
+            }
+
+            const hasPrecedingBr = prefixStart === 0 && prevSib && prevSib.nodeName === "BR";
+            if (lastNl >= 0 && node.textContent.charAt(lastNl) === "\n") {
+              const nlRange = document.createRange();
+              nlRange.setStart(node, lastNl);
+              nlRange.setEnd(node, lastNl + 1);
+              nlRange.deleteContents();
+            } else if (hasPrecedingBr) {
+              prevSib.remove();
+            }
+
+            const list = document.createElement(linePrefix === "1." ? "ol" : "ul");
+            const li = document.createElement("li");
+            li.appendChild(document.createElement("br"));
+            list.appendChild(li);
+
+            const blockEl = parentEl !== editor ? parentEl.closest("div, p") : null;
+            const blockIsEmptyLine =
+              blockEl &&
+              blockEl.parentElement === editor &&
+              blockEl.textContent.trim() === "" &&
+              !blockEl.querySelector("img, ul, ol");
+
+            if (blockIsEmptyLine) {
+              blockEl.replaceWith(list);
+            } else {
+              const insertRange = sel.getRangeAt(0);
+              insertRange.insertNode(list);
+              if (node.nodeType === Node.TEXT_NODE && node.textContent === "") {
+                node.remove();
+              }
+            }
+
+            const caretRange = document.createRange();
+            caretRange.setStart(li, 0);
+            caretRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(caretRange);
+            onChange();
+          }
+        }
+      }
+    }
+  });
+
+  editor.addEventListener("paste", (e) => {
+    if (allowImages && e.clipboardData?.items) {
+      const imageItems = Array.from(e.clipboardData.items).filter(
+        (item) => item.kind === "file" && item.type.startsWith("image/")
+      );
+      if (imageItems.length > 0) {
+        e.preventDefault();
+        imageItems.forEach((item) => {
+          const file = item.getAsFile();
+          if (file) insertImageFileIntoEditor(editor, file, onChange);
+        });
+        return;
+      }
+    }
+
+    const pasted = (e.clipboardData?.getData("text/plain") || "").trim();
+    const selection = window.getSelection();
+    if (isSafeUrl(pasted) && selection && !selection.isCollapsed && editor.contains(selection.anchorNode)) {
+      e.preventDefault();
+      const range = selection.getRangeAt(0);
+      const anchor = document.createElement("a");
+      anchor.href = pasted;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.title = `Ctrl+Click to open ${pasted}`;
+      anchor.appendChild(range.extractContents());
+      range.insertNode(anchor);
+      selection.removeAllRanges();
+      const after = document.createRange();
+      after.setStartAfter(anchor);
+      after.collapse(true);
+      selection.addRange(after);
+      onChange();
+    }
+  });
+
+  if (allowImages) {
+    editor.addEventListener("dragover", (e) => {
+      if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes("Files")) {
+        e.preventDefault();
+      }
+    });
+
+    editor.addEventListener("drop", (e) => {
+      const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+      const imageFiles = files.filter((f) => f.type.startsWith("image/"));
+      if (imageFiles.length > 0) {
+        e.preventDefault();
+        imageFiles.forEach((file) => insertImageFileIntoEditor(editor, file, onChange));
+      }
+    });
+  }
+
+  editor.addEventListener("click", (e) => {
+    const img = e.target.closest("img[data-media-id]");
+    if (img && img.src) {
+      e.preventDefault();
+      openMediaLightbox(img.src, img.alt);
+      return;
+    }
+    const link = e.target.closest("a");
+    if (link && (e.ctrlKey || e.metaKey) && isSafeUrl(link.href)) {
+      e.preventDefault();
+      window.open(link.href, "_blank", "noopener,noreferrer");
+    }
+  });
+}

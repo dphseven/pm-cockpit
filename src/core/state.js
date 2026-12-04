@@ -1,0 +1,202 @@
+/**
+ * @fileoverview Centralized reactive-by-convention state container (`store`, `ui`),
+ * storage key constants, DOM element cache (`els`), and view preference persistence.
+ *
+ * Guidelines & Agent Considerations:
+ * - `store` holds domain payloads (`state`, `todosState`, `notesState`, `jiraState`,
+ *   `profileState`, `piCalendar`) as mutable properties so planes can read/replace them
+ *   without circular imports.
+ * - `els` is queried once at module evaluation time (after DOM parse via `<script defer>`).
+ *   For dynamically rendered elements, query them inside the relevant render function.
+ * - Keep this module free of plane/UI imports; use `writeFolderJson` for shared folder writes.
+ */
+
+import { readDomainStorage, writeDomainStorage } from "./env.js";
+import { getLocalDateStr } from "./utils.js";
+
+export const STORAGE_KEY = "pm_cockpit_intent_v1";
+export const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
+export const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
+export const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
+export const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
+export const THEME_KEY = "pm_cockpit_theme";
+export const VIEW_KEY = "pm_cockpit_active_view";
+export const PREFS_STORAGE_KEY = "pm_cockpit_prefs_v1";
+export const FOLDER_EXPECTED_KEY = "pm_cockpit_folder_expected";
+export const IDB_NAME = "pm_cockpit_db";
+export const IDB_STORE = "handles";
+export const IDB_MEDIA_STORE = "media";
+export const IDB_FOLDER_KEY = "data_dir";
+export const MEDIA_ASSETS_DIR = "assets";
+
+export const mediaUrlCache = new Map();
+
+export const store = {
+  state: { operatingFocus: "", intents: [] },
+  todosState: { todos: [] },
+  notesState: { notes: [] },
+  jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
+  profileState: { name: "", sprintEndDate: "" },
+  piCalendar: [],
+};
+
+export function loadViewPrefs() {
+  const defaults = {
+    intentCompact: false,
+    intentGroupByProduct: false,
+    roadmapCompressed: false,
+    roadmapShowDone: true,
+    roadmapGroupByProduct: false,
+  };
+  try {
+    const parsed = readDomainStorage("prefs", PREFS_STORAGE_KEY);
+    if (parsed && typeof parsed === "object") {
+      return {
+        intentCompact: typeof parsed.intentCompact === "boolean" ? parsed.intentCompact : defaults.intentCompact,
+        intentGroupByProduct: typeof parsed.intentGroupByProduct === "boolean" ? parsed.intentGroupByProduct : defaults.intentGroupByProduct,
+        roadmapCompressed: typeof parsed.roadmapCompressed === "boolean" ? parsed.roadmapCompressed : defaults.roadmapCompressed,
+        roadmapShowDone: typeof parsed.roadmapShowDone === "boolean" ? parsed.roadmapShowDone : defaults.roadmapShowDone,
+        roadmapGroupByProduct: typeof parsed.roadmapGroupByProduct === "boolean" ? parsed.roadmapGroupByProduct : defaults.roadmapGroupByProduct,
+      };
+    }
+  } catch {
+    // Ignore malformed prefs
+  }
+  return defaults;
+}
+
+const initialViewPrefs = loadViewPrefs();
+
+export const ui = {
+  activeView: "intent",
+  horizonFilter: "all",
+  statusFilter: "all",
+  todoStatusFilter: "all",
+  todoPriorityFilter: "all",
+  showDoneTodos: false,
+  intentCompact: initialViewPrefs.intentCompact,
+  intentGroupByProduct: initialViewPrefs.intentGroupByProduct,
+  collapsedProducts: new Set(),
+  pendingDoneIds: new Set(),
+  pendingDoneTimers: {},
+  roadmapSpan: "long-term",
+  roadmapOffset: 0,
+  roadmapCustomOpen: false,
+  roadmapAddOpen: false,
+  roadmapCustomMode: "pi",
+  roadmapCustomPiStart: "",
+  roadmapCustomPiEnd: "",
+  roadmapCustomSprintStart: "",
+  roadmapCustomSprintEnd: "",
+  roadmapCustomMonthStart: "",
+  roadmapCustomMonthEnd: "",
+  roadmapCustomDateStart: getLocalDateStr(0),
+  roadmapCustomDateEnd: getLocalDateStr(90),
+  roadmapCompressed: initialViewPrefs.roadmapCompressed,
+  roadmapShowDone: initialViewPrefs.roadmapShowDone,
+  roadmapShowAllEpics: false,
+  roadmapGroupByProduct: initialViewPrefs.roadmapGroupByProduct,
+  roadmapExpandedIntents: new Set(),
+  searchQuery: "",
+  selectedId: null,
+  selectedNoteId: null,
+  notesStartOffset: 0,
+  notesEndOffset: 0,
+  notesSaveTimer: null,
+  notesFeedbackTimer: null,
+  dragNoteId: null,
+  draftDocs: [],
+  saveTimer: null,
+  saveFeedbackTimer: null,
+  dirHandle: null,
+  folderBannerDismissed: false,
+};
+
+export function saveViewPrefs() {
+  try {
+    writeDomainStorage(
+      "prefs",
+      {
+        intentCompact: ui.intentCompact,
+        intentGroupByProduct: ui.intentGroupByProduct,
+        roadmapCompressed: ui.roadmapCompressed,
+        roadmapShowDone: ui.roadmapShowDone,
+        roadmapGroupByProduct: ui.roadmapGroupByProduct,
+      },
+      PREFS_STORAGE_KEY
+    );
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export async function writeFolderJson(filename, data) {
+  if (!ui.dirHandle) return;
+  try {
+    const fileHandle = await ui.dirHandle.getFileHandle(filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(JSON.stringify(data, null, 2));
+    await writable.close();
+  } catch (err) {
+    console.warn(`Folder sync write failed (${filename}):`, err);
+  }
+}
+
+export const els = {
+  todayDate: document.getElementById("today-date"),
+  navItems: document.querySelectorAll(".nav-item"),
+  viewSections: document.querySelectorAll(".view-section"),
+  viewTitle: document.getElementById("view-title"),
+  btnNewPrimary: document.getElementById("btn-new-intent"),
+  btnImportMeetingsOpen: document.getElementById("btn-import-meetings-open"),
+  importMeetingsModal: document.getElementById("import-meetings-modal"),
+  focusInput: document.getElementById("operating-focus-input"),
+  searchInput: document.getElementById("intent-search"),
+  horizonBtns: document.querySelectorAll("#horizon-filters .seg-btn"),
+  statusBtns: document.querySelectorAll("#status-filters .pill"),
+  intentList: document.getElementById("intent-list"),
+  todoStatusBtns: document.querySelectorAll("#todo-status-filters .seg-btn"),
+  todoPriorityBtns: document.querySelectorAll("#todo-priority-filters .pill[data-todo-priority]"),
+  todosTbody: document.getElementById("todos-tbody"),
+  notesImportInput: document.getElementById("notes-import-input"),
+  notesImportDate: document.getElementById("notes-import-date"),
+  notesListPane: document.getElementById("notes-list-pane"),
+  notesDaysContainer: document.getElementById("notes-days-container"),
+  notesEditorEmpty: document.getElementById("notes-editor-empty"),
+  notesEditorActive: document.getElementById("notes-editor-active"),
+  noteTitleInput: document.getElementById("note-title-input"),
+  noteDateBadge: document.getElementById("note-date-badge"),
+  noteRescheduleDate: document.getElementById("note-reschedule-date"),
+  notesSaveFeedback: document.getElementById("notes-save-feedback"),
+  noteRichEditor: document.getElementById("note-rich-editor"),
+  jiraSyncStatus: document.getElementById("jira-sync-status"),
+  jiraBaseUrl: document.getElementById("jira-base-url"),
+  jiraApiVersion: document.getElementById("jira-api-version"),
+  jiraDefaultProject: document.getElementById("jira-default-project"),
+  jiraJql: document.getElementById("jira-jql"),
+  jiraEmail: document.getElementById("jira-email"),
+  jiraToken: document.getElementById("jira-token"),
+  jiraFetchError: document.getElementById("jira-fetch-error"),
+  jiraFileInput: document.getElementById("jira-file-input"),
+  inspectorEmpty: document.getElementById("inspector-empty"),
+  inspectorForm: document.getElementById("inspector-form"),
+  inspectorModeLabel: document.getElementById("inspector-mode-label"),
+  fieldId: document.getElementById("field-id"),
+  fieldTitle: document.getElementById("field-title"),
+  fieldStart: document.getElementById("field-start"),
+  fieldEnd: document.getElementById("field-end"),
+  fieldStatus: document.getElementById("field-status"),
+  fieldProduct: document.getElementById("field-product"),
+  fieldTeam: document.getElementById("field-team"),
+  fieldEngLead: document.getElementById("field-eng-lead"),
+  fieldWhy: document.getElementById("field-why"),
+  fieldWaiting: document.getElementById("field-waiting"),
+  fieldDocsList: document.getElementById("field-docs-list"),
+  saveFeedback: document.getElementById("save-feedback"),
+  jsonModal: document.getElementById("json-modal"),
+  rawJsonTextarea: document.getElementById("raw-json-textarea"),
+  rawJsonError: document.getElementById("raw-json-error"),
+  cmdModal: document.getElementById("cmd-modal"),
+  cmdInput: document.getElementById("cmd-input"),
+  cmdList: document.getElementById("cmd-list"),
+};
