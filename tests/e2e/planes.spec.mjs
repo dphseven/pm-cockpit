@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test.describe("Plane Workflows & Command Palette", () => {
   test("Intent edits flush immediately on view switch and persist to localStorage", async ({ page }) => {
-    await page.goto("/index.html");
+    await page.goto("/index.html#/intent");
 
     await page.click("#btn-new-intent");
     await page.fill("#field-title", "Ship E2E Test Suite");
@@ -19,7 +19,7 @@ test.describe("Plane Workflows & Command Palette", () => {
   });
 
   test("Command Palette opens with Ctrl+K and switches views", async ({ page }) => {
-    await page.goto("/index.html");
+    await page.goto("/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
 
     await page.keyboard.press("Control+k");
@@ -77,7 +77,7 @@ test.describe("Plane Workflows & Command Palette", () => {
       };
     });
 
-    await page.goto("/index.html");
+    await page.goto("/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
     await page.keyboard.press("Control+k");
     await page.fill("#cmd-input", "Sync Jira");
@@ -110,7 +110,7 @@ test.describe("Plane Workflows & Command Palette", () => {
       };
     });
 
-    await page.goto("/index.html");
+    await page.goto("/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
     await page.keyboard.press("Control+k");
     await page.fill("#cmd-input", "Sync Jira");
@@ -121,7 +121,7 @@ test.describe("Plane Workflows & Command Palette", () => {
   });
 
   test("Epic assignment enforces 1-Intent-to-N-Epics ownership and syncs Jira spans", async ({ page }) => {
-    await page.goto("/index.html");
+    await page.goto("/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
 
     const result = await page.evaluate(async () => {

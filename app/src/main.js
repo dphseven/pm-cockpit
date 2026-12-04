@@ -27,6 +27,9 @@ import {
 const { normalizeJiraPayload } = await loadJiraAdapter();
 import {
   registerNavigationHooks,
+  DEFAULT_VIEW,
+  parseHashRoute,
+  syncViewFromHash,
   switchView,
   render,
   applySavedTheme,
@@ -375,10 +378,12 @@ function init() {
     tryAutoReconnectFolder();
   }
   loadPiCalendar();
-  const savedView = localStorage.getItem(VIEW_KEY);
-  if (savedView && ["intent", "roadmap", "todos", "notes", "jira", "settings"].includes(savedView)) {
-    switchView(savedView);
-  }
+  const initialRoute = parseHashRoute(window.location.hash);
+  switchView(initialRoute ? initialRoute.view : DEFAULT_VIEW, {
+    replace: true,
+    settingsTab: initialRoute?.settingsTab || null,
+  });
+  window.addEventListener("hashchange", syncViewFromHash);
   if (typeof ENV.onInit === "function") {
     try {
       ENV.onInit({

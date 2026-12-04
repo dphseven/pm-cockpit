@@ -26,13 +26,61 @@ export function registerNavigationHooks(hooks) {
   navHooks = hooks || {};
 }
 
-export function switchView(viewName) {
+export const DEFAULT_VIEW = "todos";
+const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "jira", "settings"];
+const VALID_SETTINGS_TABS = ["appearance", "data", "jira", "dev"];
+let activeSettingsTab = "appearance";
+
+export function parseHashRoute(hash = window.location.hash) {
+  const cleaned = String(hash || "").replace(/^#\/?/, "").trim();
+  if (!cleaned) return null;
+  const [rawView, rawSub] = cleaned.split("/");
+  if (!VALID_VIEWS.includes(rawView)) return null;
+  const settingsTab = rawView === "settings" && VALID_SETTINGS_TABS.includes(rawSub) ? rawSub : null;
+  return { view: rawView, settingsTab };
+}
+
+function formatHashRoute(viewName, settingsTab = null) {
+  if (viewName === "settings" && settingsTab && VALID_SETTINGS_TABS.includes(settingsTab)) {
+    return `#/settings/${settingsTab}`;
+  }
+  return `#/${viewName}`;
+}
+
+function setRouteHash(targetHash, { replace = false } = {}) {
+  if (window.location.hash === targetHash) return;
+  if (replace) {
+    try {
+      history.replaceState(null, "", targetHash);
+      return;
+    } catch {
+      // Fallback for environments where replaceState is restricted
+    }
+  }
+  window.location.hash = targetHash;
+}
+
+export function syncViewFromHash() {
+  const parsed = parseHashRoute(window.location.hash);
+  if (!parsed) {
+    switchView(DEFAULT_VIEW, { replace: true });
+    return;
+  }
+  const sameView = ui.activeView === parsed.view;
+  const sameTab = parsed.view !== "settings" || !parsed.settingsTab || activeSettingsTab === parsed.settingsTab;
+  if (sameView && sameTab) return;
+  switchView(parsed.view, { updateHash: false, settingsTab: parsed.settingsTab });
+}
+
+export function switchView(viewName, options = {}) {
+  const targetView = VALID_VIEWS.includes(viewName) ? viewName : DEFAULT_VIEW;
+  const { updateHash = true, replace = false, settingsTab = null } = options;
   navHooks.flushPendingIntentSave?.();
   navHooks.flushPendingNoteSave?.();
-  ui.activeView = viewName;
-  localStorage.setItem(VIEW_KEY, viewName);
-  els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
-  els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${viewName}`));
+  ui.activeView = targetView;
+  localStorage.setItem(VIEW_KEY, targetView);
+  els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === targetView));
+  els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${targetView}`));
   const labels = {
     intent: "Intent",
     roadmap: "Roadmap",
@@ -41,20 +89,20 @@ export function switchView(viewName) {
     jira: "Jira",
     settings: "Settings",
   };
-  els.viewTitle.textContent = labels[viewName] || "Cockpit";
+  els.viewTitle.textContent = labels[targetView] || "Cockpit";
   const searchBox = els.searchInput?.closest(".search-box");
-  if (viewName !== "notes") {
+  if (targetView !== "notes") {
     navHooks.unwrapNoteSearchHighlights?.();
   }
 
-  if (viewName === "todos") {
+  if (targetView === "todos") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.textContent = "+ New To-Do";
     els.btnNewPrimary.classList.remove("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
     els.searchInput.placeholder = "Filter to-dos, requestor, priority...";
     navHooks.renderTodos?.();
-  } else if (viewName === "notes") {
+  } else if (targetView === "notes") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.textContent = "+ New Meeting";
     els.btnNewPrimary.classList.remove("hidden");
@@ -62,26 +110,29 @@ export function switchView(viewName) {
     els.searchInput.placeholder = "Filter notes & meetings...";
     navHooks.renderNotesList?.();
     navHooks.renderNoteEditor?.();
-  } else if (viewName === "jira") {
+  } else if (targetView === "jira") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.textContent = "Sync Jira";
     els.btnNewPrimary.classList.remove("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
     els.searchInput.placeholder = "Filter Jira key, summary, assignee...";
     navHooks.renderJira?.();
-  } else if (viewName === "roadmap") {
+  } else if (targetView === "roadmap") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.classList.add("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
     els.searchInput.placeholder = "Filter roadmap by intent, team, lead...";
     navHooks.syncRoadmapControls?.();
     navHooks.renderRoadmap?.();
-  } else if (viewName === "settings") {
+  } else if (targetView === "settings") {
     searchBox?.classList.add("hidden");
     els.btnNewPrimary.classList.add("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
+    if (settingsTab && VALID_SETTINGS_TABS.includes(settingsTab)) {
+      switchSettingsTab(settingsTab, { updateHash: false });
+    }
     renderSettings();
-  } else if (viewName === "intent") {
+  } else if (targetView === "intent") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.textContent = "+ New Intent";
     els.btnNewPrimary.classList.remove("hidden");
@@ -89,6 +140,11 @@ export function switchView(viewName) {
     els.searchInput.placeholder = "Filter intents, docs, next actions...";
     navHooks.renderIntentList?.();
     navHooks.renderInspector?.();
+  }
+
+  if (updateHash) {
+    const resolvedTab = targetView === "settings" ? (settingsTab || activeSettingsTab) : null;
+    setRouteHash(formatHashRoute(targetView, resolvedTab), { replace });
   }
 }
 
@@ -119,8 +175,9 @@ export function toggleTheme() {
   renderSettings();
 }
 
-export function switchSettingsTab(tabName) {
-  const target = tabName || "appearance";
+export function switchSettingsTab(tabName, options = {}) {
+  const target = VALID_SETTINGS_TABS.includes(tabName) ? tabName : "appearance";
+  activeSettingsTab = target;
   document.querySelectorAll(".settings-tab").forEach((btn) => {
     const isActive = btn.dataset.settingsTab === target;
     btn.classList.toggle("active", isActive);
@@ -129,6 +186,9 @@ export function switchSettingsTab(tabName) {
   document.querySelectorAll(".settings-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === `settings-panel-${target}`);
   });
+  if (options.updateHash !== false && ui.activeView === "settings") {
+    setRouteHash(formatHashRoute("settings", target));
+  }
 }
 
 export function renderSettings() {

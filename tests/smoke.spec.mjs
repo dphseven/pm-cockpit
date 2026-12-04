@@ -16,9 +16,9 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await page.goto("/index.html");
     await piCalResponsePromise;
 
-    await expect(page.locator("#view-title")).toHaveText("Intent");
-    await expect(page.locator("#view-intent")).toHaveClass(/active/);
-    await expect(page.locator("#intent-list")).not.toBeEmpty();
+    await expect(page.locator("#view-title")).toHaveText("To-Dos");
+    await expect(page.locator("#view-todos")).toHaveClass(/active/);
+    await expect(page).toHaveURL(/#\/todos$/);
 
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
     expect(pageErrors, `Page errors: ${pageErrors.join("; ")}`).toEqual([]);
@@ -50,6 +50,27 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await expect(page.locator("#roadmap-timeline-canvas")).not.toBeEmpty();
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test("hash routing preserves view on reload and supports browser back/forward", async ({ page }) => {
+    await page.goto("/index.html");
+    await expect(page).toHaveURL(/#\/todos$/);
+
+    await page.click('.nav-item[data-view="notes"]');
+    await expect(page).toHaveURL(/#\/notes$/);
+    await expect(page.locator("#view-notes")).toHaveClass(/active/);
+
+    await page.click('.nav-item[data-view="settings"]');
+    await expect(page).toHaveURL(/#\/settings\/appearance$/);
+    await expect(page.locator("#view-settings")).toHaveClass(/active/);
+
+    await page.reload();
+    await expect(page).toHaveURL(/#\/settings\/appearance$/);
+    await expect(page.locator("#view-settings")).toHaveClass(/active/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/notes$/);
+    await expect(page.locator("#view-notes")).toHaveClass(/active/);
   });
 
   test("creates and cycles a to-do and persists to localStorage", async ({ page }) => {
