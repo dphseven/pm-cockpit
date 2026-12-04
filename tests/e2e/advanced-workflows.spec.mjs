@@ -48,7 +48,7 @@ test.describe("Advanced Workflows (Media, @todo Extraction, Raw JSON & Clear)", 
   });
 
   test("Raw JSON modal validates errors and applies updated intent.json", async ({ page }) => {
-    await page.goto("/index.html");
+    await page.goto("/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
 
     await page.keyboard.press("Control+k");
