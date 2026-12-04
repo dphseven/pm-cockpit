@@ -6,7 +6,7 @@
  * - `core/` modules must never import from `integrations/`, `ui/`, or `planes/`.
  * - `SCRIPT_BASE_URL` relies on `window.__COCKPIT_BASE_URL__` (set by `app.js` shim) with
  *   an `import.meta.url` fallback so wrapper pages at subpaths resolve `reference-data/` cleanly.
- * - Do not put Jira-specific fetch/auth/mapping logic here; that belongs in `src/integrations/jiraAdapter.js`.
+ * - Do not put Jira-specific fetch/auth/mapping logic here; that belongs in `/adapters/jiraAdapter.js` (default: `src/integrations/jiraAdapter.default.js`).
  */
 
 const SCRIPT_BASE_URL =

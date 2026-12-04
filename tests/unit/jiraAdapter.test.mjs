@@ -3,6 +3,7 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 import { ENV } from "../../app/src/core/env.js";
+import { normalizeSpanInput } from "../../app/src/core/span.js";
 import {
   getIssueBrowseUrl,
   buildRequestOptions,
@@ -16,6 +17,7 @@ import {
 describe("integrations/jiraAdapter", () => {
   beforeEach(() => {
     ENV.jira = null;
+    globalThis.CockpitCore = { ENV, normalizeSpanInput };
   });
 
   it("getIssueBrowseUrl trims trailing slashes and encodes key", () => {

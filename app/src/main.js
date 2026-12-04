@@ -12,6 +12,7 @@
  */
 
 import { ENV, resolveAssetUrl, readDomainStorage, writeDomainStorage, applyEnvironmentUi } from "./core/env.js";
+import { loadJiraAdapter } from "./core/adapterLoader.js";
 import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, saveViewPrefs } from "./core/state.js";
 import { getLocalDateStr, downloadJson } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
@@ -23,7 +24,7 @@ import {
   reconnectOrPickFolder,
   connectLocalFolder,
 } from "./core/folderSync.js";
-const { normalizeJiraPayload } = await import(resolveAssetUrl("adapters/jiraAdapter.js"));
+const { normalizeJiraPayload } = await loadJiraAdapter();
 import {
   registerNavigationHooks,
   switchView,

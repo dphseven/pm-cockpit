@@ -4,12 +4,14 @@
  *
  * Guidelines & Agent Considerations:
  * - All Jira REST transport, auth dialects, endpoints, and payload/PI normalization are
- *   delegated to `src/integrations/jiraAdapter.js`. Keep this file focused on UI & local cache.
+ *   delegated to `/adapters/jiraAdapter.js` (default: `src/integrations/jiraAdapter.default.js`),
+ *   loaded via `core/adapterLoader.js`. Keep this file focused on UI & local cache.
  * - Post-sync Intent updates (`syncJiraEpicsToIntents`, `assignEpicToIntent`) are invoked
  *   via `registerJiraHooks()` (wired in `main.js`) to avoid circular imports with `intent/`.
  */
 
-import { ENV, resolveAssetUrl, readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { ENV, readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { loadJiraAdapter, getAdapterStatus } from "../core/adapterLoader.js";
 import { store, ui, els, JIRA_STORAGE_KEY } from "../core/state.js";
 import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
 import { getCurrentSprint } from "../core/span.js";
@@ -21,7 +23,7 @@ const {
   updateIssueStatus,
   normalizeJiraPayload,
   getIssueBrowseUrl,
-} = await import(resolveAssetUrl("adapters/jiraAdapter.js"));
+} = await loadJiraAdapter();
 
 let jiraHooks = {};
 
@@ -352,7 +354,19 @@ function renderEpicWidget(bodyId, countId, epics, query) {
     `</ul>`;
 }
 
+export function renderJiraAdapterBanner() {
+  const status = getAdapterStatus();
+  const show = status.state !== "ok" && Boolean(status.message);
+  for (const id of ["jira-adapter-banner", "jira-settings-adapter-banner"]) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.classList.toggle("hidden", !show);
+    el.textContent = show ? status.message : "";
+  }
+}
+
 export function renderJira() {
+  renderJiraAdapterBanner();
   if (els.jiraSyncStatus) {
     if (store.jiraState.lastSyncedAt) {
       const t = new Date(store.jiraState.lastSyncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

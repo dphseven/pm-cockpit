@@ -13,11 +13,15 @@
  * - Keep this module free of DOM access and `planes/*` imports.
  */
 
-const coreBase = import.meta.url.includes("/adapters/")
-  ? "../src/core/"
-  : "../core/";
-const { ENV } = await import(`${coreBase}env.js`);
-const { normalizeSpanInput } = await import(`${coreBase}span.js`);
+function getCoreHelpers() {
+  const core = typeof globalThis !== "undefined" && globalThis.CockpitCore;
+  return {
+    ENV: (core && core.ENV) || (typeof window !== "undefined" && window.CockpitEnv) || {},
+    normalizeSpanInput:
+      (core && typeof core.normalizeSpanInput === "function" && core.normalizeSpanInput) ||
+      ((val) => String(val || "").trim()),
+  };
+}
 
 /**
  * Encapsulated Jira adapter: single change-point for transport, auth dialects,
@@ -25,6 +29,7 @@ const { normalizeSpanInput } = await import(`${coreBase}span.js`);
  */
 
 export async function jiraFetch(url, options = {}, config = {}) {
+  const { ENV } = getCoreHelpers();
   if (ENV.jira && typeof ENV.jira.fetch === "function") {
     return ENV.jira.fetch(url, options, config);
   }
@@ -65,6 +70,7 @@ export function buildRequestOptions(config = {}, method = "GET", extraHeaders = 
 }
 
 export function extractPiSpanFromJiraItem(item) {
+  const { normalizeSpanInput } = getCoreHelpers();
   const f = item?.fields || {};
   const directStart = item?.start ? normalizeSpanInput(String(item.start)) : "";
   const directEnd = item?.end ? normalizeSpanInput(String(item.end), directStart) : "";
