@@ -18,3 +18,12 @@ You are operating inside the `app/` runtime package of PM Cockpit (zero-build ES
 - **Run:** `python server.py` (from `app/`) or `python app/server.py` (from parent).
 - **Enterprise SSL/Proxy:** `server.py` loads Windows `ROOT`/`CA` cert stores automatically. Use env vars (`COCKPIT_CA_BUNDLE` / `SSL_CERT_FILE`, `COCKPIT_INSECURE_SSL=1`, `COCKPIT_DIRECT_PROXY=1`, `PORT`) instead of patching `server.py`.
 - **Verify:** Check `GET /health` (`{"status": "ok", "app": "pm-cockpit"}`) and test in Island/Chrome.
+
+## Reconciling Diverged Work Changes
+Before replacing `app/` with a newer copy from home after substantial local work:
+1. **Stage side-by-side:** Back up/rename your existing `app/` → `work-app/` and place the incoming home `app/` in `home-app/` so nothing is overwritten prematurely.
+2. **Triage all diffs in `work-app/` into 3 buckets:**
+   - **Org/Jira-specific** (custom fields, auth, `/proxy`, PI rules) → move into `~/.pm-cockpit/adapters/jiraAdapter.js` or `~/.pm-cockpit/reference-data/pi-calendar.json`.
+   - **Core UI/feature fixes** → log in `~/.pm-cockpit/work-patches.md` (`Status: pending-home-port`) to port and test at home (or re-apply into `home-app/` while keeping them logged).
+   - **Superseded workarounds** (e.g., SSL/caching/adapter-loading hacks now handled by `server.py` and `adapterLoader.js`) → discard.
+3. **Cut over:** Once `home-app/` is verified, rename `home-app/` → `app/` so `python app/server.py` and shortcuts continue working unchanged.
