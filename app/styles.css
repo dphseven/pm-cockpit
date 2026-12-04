@@ -1295,6 +1295,7 @@ code {
 }
 
 .notes-list-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1303,6 +1304,11 @@ code {
 }
 
 .notes-list-controls {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 2px 0 6px;
   display: flex;
   align-items: center;
   gap: 6px;

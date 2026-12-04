@@ -102,6 +102,11 @@ function hasNotesOnDate(dateStr) {
   return store.notesState.notes.some((n) => n.date === dateStr);
 }
 
+const DEFAULT_NOTES_START_OFFSET = -14;
+const NOTES_CHUNK_WEEKDAYS = 5;
+let notesNeedsInitialScroll = true;
+let isAdjustingNotesScroll = false;
+
 function stepNotesOffset(fromOffset, direction) {
   let next = fromOffset + direction;
   for (let i = 0; i < 7; i++) {
@@ -112,6 +117,49 @@ function stepNotesOffset(fromOffset, direction) {
     next += direction;
   }
   return next;
+}
+
+function stepNotesWeekdays(fromOffset, count, direction) {
+  let offset = fromOffset;
+  for (let i = 0; i < count; i++) {
+    offset = stepNotesOffset(offset, direction);
+  }
+  return offset;
+}
+
+function scrollTodayIntoView() {
+  const pane = els.notesListPane;
+  if (!pane) return;
+  const todayHeader = pane.querySelector(".notes-day-header.is-today");
+  const todayGroup = todayHeader?.closest(".notes-day-group");
+  if (!todayGroup) {
+    pane.scrollTop = pane.scrollHeight;
+    return;
+  }
+  const controls = pane.querySelector(".notes-list-controls");
+  const controlsHeight = controls ? controls.offsetHeight : 0;
+  isAdjustingNotesScroll = true;
+  pane.scrollTop = Math.max(0, todayGroup.offsetTop - controlsHeight - 8);
+  requestAnimationFrame(() => {
+    isAdjustingNotesScroll = false;
+  });
+}
+
+function loadEarlierNotesChunk() {
+  const pane = els.notesListPane;
+  const prevScrollHeight = pane ? pane.scrollHeight : 0;
+  const prevScrollTop = pane ? pane.scrollTop : 0;
+
+  ui.notesStartOffset = stepNotesWeekdays(ui.notesStartOffset, NOTES_CHUNK_WEEKDAYS, -1);
+  renderNotesList();
+
+  if (pane) {
+    isAdjustingNotesScroll = true;
+    pane.scrollTop = prevScrollTop + (pane.scrollHeight - prevScrollHeight);
+    requestAnimationFrame(() => {
+      isAdjustingNotesScroll = false;
+    });
+  }
 }
 
 function ensureDateOffsetVisible(dateStr) {
@@ -156,6 +204,15 @@ export function renderNotesList() {
       if (offset !== 0 && isWeekendDate(dStr) && !hasNotesOnDate(dStr)) continue;
       datesToRender.push(dStr);
     }
+    const maxWindowDate = getLocalDateStr(ui.notesEndOffset);
+    const extraFutureDates = Array.from(
+      new Set(
+        store.notesState.notes
+          .map((n) => n.date)
+          .filter((d) => d && d > maxWindowDate && d > todayStr)
+      )
+    ).sort();
+    datesToRender.push(...extraFutureDates);
   }
 
   els.notesDaysContainer.innerHTML = "";
@@ -269,6 +326,11 @@ export function renderNotesList() {
 
     els.notesDaysContainer.appendChild(group);
   });
+
+  if (!q && notesNeedsInitialScroll && els.notesListPane && els.notesListPane.clientHeight > 0) {
+    notesNeedsInitialScroll = false;
+    scrollTodayIntoView();
+  }
 }
 
 export function renderNoteEditor() {
@@ -613,24 +675,32 @@ export function bindNotesEvents() {
   });
   document.getElementById("btn-process-todos")?.addEventListener("click", processNoteTodoTags);
   document.getElementById("btn-notes-today")?.addEventListener("click", () => {
-    ui.notesStartOffset = 0;
+    ui.notesStartOffset = DEFAULT_NOTES_START_OFFSET;
     ui.notesEndOffset = 0;
+    notesNeedsInitialScroll = true;
     renderNotesList();
-    if (els.notesListPane) els.notesListPane.scrollTop = 0;
   });
   document.getElementById("btn-load-prev-day")?.addEventListener("click", () => {
-    ui.notesStartOffset = stepNotesOffset(ui.notesStartOffset, -1);
-    renderNotesList();
+    loadEarlierNotesChunk();
   });
   document.getElementById("btn-load-next-day")?.addEventListener("click", () => {
     ui.notesEndOffset = stepNotesOffset(ui.notesEndOffset, 1);
     renderNotesList();
+    if (els.notesListPane) {
+      isAdjustingNotesScroll = true;
+      els.notesListPane.scrollTop = els.notesListPane.scrollHeight;
+      requestAnimationFrame(() => {
+        isAdjustingNotesScroll = false;
+      });
+    }
   });
   els.notesListPane?.addEventListener("scroll", () => {
     const el = els.notesListPane;
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 16) {
-      ui.notesEndOffset = stepNotesOffset(ui.notesEndOffset, 1);
-      renderNotesList();
+    if (isAdjustingNotesScroll) return;
+    if (ui.activeView === "notes" && ui.searchQuery) return;
+    if (el.scrollHeight <= el.clientHeight) return;
+    if (el.scrollTop <= 24) {
+      loadEarlierNotesChunk();
     }
   });
   els.noteTitleInput?.addEventListener("input", () => scheduleNoteSave(false));

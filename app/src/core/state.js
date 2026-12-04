@@ -100,7 +100,7 @@ export const ui = {
   searchQuery: "",
   selectedId: null,
   selectedNoteId: null,
-  notesStartOffset: 0,
+  notesStartOffset: -14,
   notesEndOffset: 0,
   notesSaveTimer: null,
   notesFeedbackTimer: null,
