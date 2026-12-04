@@ -247,7 +247,7 @@ function getRoadmapIntents() {
   const q = ui.activeView === "roadmap" ? ui.searchQuery : "";
   return store.state.intents
     .filter((item) => {
-      if (!ui.roadmapShowDone && item.status === "done") return false;
+      if (!ui.roadmapShowDone && (item.status === "done" || item.status === "canceled")) return false;
       if (q) {
         const hay = [item.title, item.team, item.engLead, item.why, item.waitingOn, item.start, item.end]
           .join(" ")
@@ -534,7 +534,7 @@ function buildRoadmapSlideHeader(rangeLabel) {
         <span class="rm-legend-item"><span class="rm-dot status-at-risk"></span>At Risk</span>
         <span class="rm-legend-item"><span class="rm-dot status-blocked"></span>Blocked</span>
         <span class="rm-legend-item"><span class="rm-dot status-paused"></span>Paused</span>
-        ${ui.roadmapShowDone ? `<span class="rm-legend-item"><span class="rm-dot status-done"></span>Done</span>` : ""}
+        ${ui.roadmapShowDone ? `<span class="rm-legend-item"><span class="rm-dot status-done"></span>Done</span><span class="rm-legend-item"><span class="rm-dot status-canceled"></span>Canceled</span>` : ""}
       </div>
     </div>
   `;

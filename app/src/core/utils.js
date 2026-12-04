@@ -72,7 +72,48 @@ export function formatStatus(s) {
     blocked: "Blocked",
     paused: "Paused",
     done: "Done",
+    canceled: "Canceled",
   }[s] || s;
+}
+
+export const SDLC_STAGE_ORDER = [
+  "backlog",
+  "ideation",
+  "refinement",
+  "dev-test",
+  "launch",
+  "post-launch",
+];
+
+export function formatSdlcStage(stage) {
+  return {
+    backlog: "Backlog",
+    ideation: "Ideation",
+    refinement: "Refinement",
+    "dev-test": "Dev/Test",
+    launch: "Launch",
+    "post-launch": "Post-Launch",
+  }[stage] || stage || "";
+}
+
+export function groupItemsByStage(items) {
+  const buckets = new Map();
+  items.forEach((item) => {
+    const key = SDLC_STAGE_ORDER.includes(item.sdlcStage) ? item.sdlcStage : "__unstaged__";
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(item);
+  });
+
+  const groups = [];
+  SDLC_STAGE_ORDER.forEach((stage) => {
+    if (buckets.has(stage)) {
+      groups.push({ key: stage, label: formatSdlcStage(stage), items: buckets.get(stage) });
+    }
+  });
+  if (buckets.has("__unstaged__")) {
+    groups.push({ key: "__unstaged__", label: "Unstaged", items: buckets.get("__unstaged__") });
+  }
+  return groups;
 }
 
 export function escapeHtml(str) {

@@ -50,6 +50,7 @@ export function renderInspector() {
   els.fieldTitle.value = item.title || "";
   els.fieldStart.value = item.start || "";
   els.fieldEnd.value = item.end || "";
+  if (els.fieldSdlcStage) els.fieldSdlcStage.value = item.sdlcStage || "";
   els.fieldStatus.value = item.status || "not-started";
   if (els.fieldProduct) els.fieldProduct.value = item.product || "";
   renderProductDatalist();
@@ -329,6 +330,7 @@ function isInspectorDirty() {
   if (els.fieldTitle.value.trim() !== (item.title || "")) return true;
   if (els.fieldStart.value.trim() !== (item.start || "")) return true;
   if (els.fieldEnd.value.trim() !== (item.end || "")) return true;
+  if (els.fieldSdlcStage && els.fieldSdlcStage.value !== (item.sdlcStage || "")) return true;
   if (els.fieldStatus.value !== (item.status || "not-started")) return true;
   if (els.fieldProduct && els.fieldProduct.value.trim() !== (item.product || "")) return true;
   if (els.fieldTeam.value.trim() !== (item.team || "")) return true;
@@ -540,6 +542,7 @@ export function startNewIntent() {
     title: "New PM Intent",
     start: defaultSpan,
     end: defaultSpan,
+    sdlcStage: "ideation",
     status: "not-started",
     team: (store.profileState.team || "").trim(),
     engLead: "",
@@ -565,6 +568,7 @@ function saveInspectorForm() {
   item.title = els.fieldTitle.value.trim() || "Untitled Intent";
   item.start = els.fieldStart.value.trim();
   item.end = els.fieldEnd.value.trim();
+  if (els.fieldSdlcStage) item.sdlcStage = els.fieldSdlcStage.value;
   item.status = els.fieldStatus.value;
   if (els.fieldProduct) item.product = els.fieldProduct.value.trim();
   item.team = els.fieldTeam.value.trim();
@@ -593,10 +597,36 @@ function saveInspectorForm() {
   }, 1800);
 }
 
+function openDeleteIntentModal() {
+  if (!ui.selectedId) return;
+  const item = store.state.intents.find((i) => i.id === ui.selectedId);
+  const modal = document.getElementById("delete-intent-modal");
+  const msg = document.getElementById("delete-intent-modal-msg");
+  if (!modal) {
+    deleteSelectedIntent();
+    return;
+  }
+  if (msg) {
+    const label = (item?.title || "").trim() || "this intent";
+    msg.textContent = `Delete "${label}"? This cannot be undone.`;
+  }
+  modal.classList.remove("hidden");
+  document.getElementById("btn-keep-intent")?.focus();
+}
+
+function closeDeleteIntentModal() {
+  document.getElementById("delete-intent-modal")?.classList.add("hidden");
+}
+
 function deleteSelectedIntent() {
   if (!ui.selectedId) return;
+  if (ui.saveTimer) {
+    clearTimeout(ui.saveTimer);
+    ui.saveTimer = null;
+  }
   store.state.intents = store.state.intents.filter((i) => i.id !== ui.selectedId);
   ui.selectedId = store.state.intents[0] ? store.state.intents[0].id : null;
+  closeDeleteIntentModal();
   persistState();
   render();
 }
@@ -607,7 +637,13 @@ export function bindInspectorEvents() {
     ui.selectedId = null;
     render();
   });
-  document.getElementById("btn-delete-intent").addEventListener("click", deleteSelectedIntent);
+  document.getElementById("btn-delete-intent").addEventListener("click", openDeleteIntentModal);
+  document.getElementById("btn-keep-intent")?.addEventListener("click", closeDeleteIntentModal);
+  document.getElementById("btn-close-delete-intent-modal")?.addEventListener("click", closeDeleteIntentModal);
+  document.getElementById("btn-confirm-delete-intent")?.addEventListener("click", deleteSelectedIntent);
+  document.getElementById("delete-intent-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "delete-intent-modal") closeDeleteIntentModal();
+  });
 
   els.inspectorForm.addEventListener("input", () => {
     updateWhyCharCount();

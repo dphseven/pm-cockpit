@@ -359,6 +359,15 @@ code {
   color: var(--text);
 }
 
+.btn-danger {
+  background: var(--red);
+  color: #fff;
+}
+
+.btn-danger:hover {
+  filter: brightness(1.08);
+}
+
 .btn-danger-ghost {
   background: transparent;
   color: var(--red);
@@ -677,8 +686,14 @@ code {
   color: var(--red);
 }
 
-.badge-not-started, .badge-paused, .badge-done {
+.badge-not-started, .badge-paused, .badge-done, .badge-canceled {
   background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+
+.badge-sdlc {
+  background: transparent;
+  border: 1px solid var(--border);
   color: var(--text-muted);
 }
 
@@ -2291,6 +2306,7 @@ a.jira-mini-key:hover {
 .rm-dot.status-blocked { background: var(--red); }
 .rm-dot.status-paused { background: var(--text-dim); }
 .rm-dot.status-done { background: var(--accent); }
+.rm-dot.status-canceled { background: var(--text-muted); opacity: 0.65; }
 
 .roadmap-empty {
   padding: 32px;
@@ -2700,6 +2716,13 @@ a.rm-epic-key:hover {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: rgba(94, 129, 244, 0.35);
+}
+.rm-bar.status-canceled {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border-color: var(--border);
+  opacity: 0.7;
+  text-decoration: line-through;
 }
 
 [data-theme="light"] .rm-bar.status-on-track {

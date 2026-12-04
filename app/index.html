@@ -147,6 +147,7 @@
 
           <div class="intent-right-toggles">
             <button type="button" class="pill" id="btn-intent-group-product" aria-pressed="false" title="Group intents by Product/Theme">By Product/Theme</button>
+            <button type="button" class="pill" id="btn-intent-group-stage" aria-pressed="false" title="Group intents by SDLC Stage">By Stage</button>
             <button type="button" class="pill" id="btn-intent-compact" aria-pressed="false">Compact</button>
           </div>
         </div>
@@ -174,12 +175,19 @@
 
               <input type="hidden" id="field-id" />
 
-              <div class="form-group">
-                <label for="field-title">Intent / Outcome</label>
-                <input type="text" id="field-title" required placeholder="e.g. Unblock Billing API v2 migration sign-off" />
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="field-title">Intent / Outcome</label>
+                  <input type="text" id="field-title" required placeholder="e.g. Unblock Billing API v2 migration sign-off" />
+                </div>
+                <div class="form-group">
+                  <label for="field-product">Product/Theme</label>
+                  <input type="text" id="field-product" list="product-datalist" placeholder="e.g. Authoring, Workflow SDK" autocomplete="off" />
+                  <datalist id="product-datalist"></datalist>
+                </div>
               </div>
 
-              <div class="form-row form-row-3">
+              <div class="form-row">
                 <div class="form-group">
                   <label for="field-start">Start</label>
                   <input type="text" id="field-start" placeholder="e.g. Q4, Nov 1, PI 26.4" />
@@ -187,6 +195,21 @@
                 <div class="form-group">
                   <label for="field-end">End</label>
                   <input type="text" id="field-end" placeholder="e.g. Q4, Dec 20, PI 27.1" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="field-sdlc-stage">SDLC Stage</label>
+                  <select id="field-sdlc-stage">
+                    <option value="">—</option>
+                    <option value="backlog">Backlog</option>
+                    <option value="ideation">Ideation</option>
+                    <option value="refinement">Refinement</option>
+                    <option value="dev-test">Dev/Test</option>
+                    <option value="launch">Launch</option>
+                    <option value="post-launch">Post-Launch</option>
+                  </select>
                 </div>
                 <div class="form-group">
                   <label for="field-status">Health</label>
@@ -197,16 +220,12 @@
                     <option value="blocked">Blocked</option>
                     <option value="paused">Paused</option>
                     <option value="done">Done</option>
+                    <option value="canceled">Canceled</option>
                   </select>
                 </div>
               </div>
 
-              <div class="form-row form-row-3">
-                <div class="form-group">
-                  <label for="field-product">Product/Theme</label>
-                  <input type="text" id="field-product" list="product-datalist" placeholder="e.g. Authoring, Workflow SDK" autocomplete="off" />
-                  <datalist id="product-datalist"></datalist>
-                </div>
+              <div class="form-row">
                 <div class="form-group">
                   <label for="field-team">Team/Squad</label>
                   <input type="text" id="field-team" placeholder="e.g. Billing Core" />
@@ -621,6 +640,16 @@
               </div>
               <div class="settings-row">
                 <div class="settings-row-info">
+                  <div class="settings-row-label">By Stage</div>
+                  <div class="settings-row-hint">Group intent cards chronologically by SDLC Stage.</div>
+                </div>
+                <div class="segmented-control" role="group" aria-label="Intent By Stage">
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByStage" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByStage" data-pref-val="true">On</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-info">
                   <div class="settings-row-label">Compact</div>
                   <div class="settings-row-hint">Use tighter spacing for intent cards.</div>
                 </div>
@@ -963,6 +992,26 @@
       <button type="button" class="note-img-size-btn" data-img-action="zoom" title="Open full preview">⤢</button>
     </div>
     <div class="note-img-resize-handle" id="note-img-resize-handle" title="Drag to resize"></div>
+  </div>
+
+  <!-- Delete Intent Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="delete-intent-modal">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="delete-intent-modal-title">
+      <div class="modal-header">
+        <h2 id="delete-intent-modal-title">Delete Intent</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-close-delete-intent-modal">✕</button>
+      </div>
+      <p class="muted modal-sub" id="delete-intent-modal-msg">
+        Delete this intent? This cannot be undone.
+      </p>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-keep-intent">Keep</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-delete-intent">Delete</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Media Lightbox Modal -->

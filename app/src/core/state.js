@@ -44,6 +44,7 @@ export function loadViewPrefs() {
   const defaults = {
     intentCompact: false,
     intentGroupByProduct: false,
+    intentGroupByStage: false,
     roadmapCompressed: false,
     roadmapShowDone: true,
     roadmapGroupByProduct: false,
@@ -54,6 +55,7 @@ export function loadViewPrefs() {
       return {
         intentCompact: typeof parsed.intentCompact === "boolean" ? parsed.intentCompact : defaults.intentCompact,
         intentGroupByProduct: typeof parsed.intentGroupByProduct === "boolean" ? parsed.intentGroupByProduct : defaults.intentGroupByProduct,
+        intentGroupByStage: typeof parsed.intentGroupByStage === "boolean" ? parsed.intentGroupByStage : defaults.intentGroupByStage,
         roadmapCompressed: typeof parsed.roadmapCompressed === "boolean" ? parsed.roadmapCompressed : defaults.roadmapCompressed,
         roadmapShowDone: typeof parsed.roadmapShowDone === "boolean" ? parsed.roadmapShowDone : defaults.roadmapShowDone,
         roadmapGroupByProduct: typeof parsed.roadmapGroupByProduct === "boolean" ? parsed.roadmapGroupByProduct : defaults.roadmapGroupByProduct,
@@ -76,7 +78,9 @@ export const ui = {
   showDoneTodos: false,
   intentCompact: initialViewPrefs.intentCompact,
   intentGroupByProduct: initialViewPrefs.intentGroupByProduct,
+  intentGroupByStage: initialViewPrefs.intentGroupByStage,
   collapsedProducts: new Set(),
+  collapsedStages: new Set(),
   pendingDoneIds: new Set(),
   pendingDoneTimers: {},
   roadmapSpan: "long-term",
@@ -119,6 +123,7 @@ export function saveViewPrefs() {
       {
         intentCompact: ui.intentCompact,
         intentGroupByProduct: ui.intentGroupByProduct,
+        intentGroupByStage: ui.intentGroupByStage,
         roadmapCompressed: ui.roadmapCompressed,
         roadmapShowDone: ui.roadmapShowDone,
         roadmapGroupByProduct: ui.roadmapGroupByProduct,
@@ -185,6 +190,7 @@ export const els = {
   fieldTitle: document.getElementById("field-title"),
   fieldStart: document.getElementById("field-start"),
   fieldEnd: document.getElementById("field-end"),
+  fieldSdlcStage: document.getElementById("field-sdlc-stage"),
   fieldStatus: document.getElementById("field-status"),
   fieldProduct: document.getElementById("field-product"),
   fieldTeam: document.getElementById("field-team"),
