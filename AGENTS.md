@@ -23,6 +23,7 @@ Maintain strict unidirectional dependencies to avoid circular imports:
 - **Home (source of truth):** Core UI, state, and default adapters are built and tested inside `app/` using Node/Playwright (`npm test`).
 - **Work (locked-down Windows, Python-only):** `tests/`, `package.json`, and `playwright.config.mjs` are deleted, and `app/` is wiped and replaced on updates from home. Treat `app/` as read-only on work machines.
 - **Work overrides (`$COCKPIT_HOME`, default `~/.pm-cockpit/`):** Place company-specific customizations in `~/.pm-cockpit/adapters/jiraAdapter.js` and `~/.pm-cockpit/reference-data/pi-calendar.json` so `app/` updates never overwrite them.
+- **Urgent work fixes inside `app/`:** If an urgent bug fix or feature must be patched inside `app/` on a work machine, log it immediately in `~/.pm-cockpit/work-patches.md` (`Status: pending-home-port`, files touched, root cause, fix summary, and home follow-up) so it isn't lost when `app/` is replaced and can be cleanly ported and tested at home.
 - **Enterprise server config:** `app/server.py` exposes `POST /proxy` (JSON `{ url, method, headers, body }`), loads Windows `ROOT`/`CA` cert stores automatically, and honors `COCKPIT_CA_BUNDLE` / `SSL_CERT_FILE`, `COCKPIT_INSECURE_SSL=1`, `COCKPIT_DIRECT_PROXY=1`, and `PORT`—use env vars rather than patching `server.py`.
 
 ## Safety & State Conventions
