@@ -9,7 +9,7 @@
  */
 
 import { store, ui, els, saveViewPrefs } from "../../core/state.js";
-import { getRollingQuarters, groupItemsByProduct, formatSpan, formatStatus, escapeHtml } from "../../core/utils.js";
+import { getRollingQuarters, groupItemsByProduct, groupItemsByStage, formatSpan, formatStatus, formatSdlcStage, escapeHtml } from "../../core/utils.js";
 import { getFilteredIntents } from "./intentStore.js";
 
 let inspectorHooks = {};
@@ -40,7 +40,7 @@ function buildIntentCardEl(item) {
   const card = document.createElement("article");
   card.className = "intent-card" +
     (item.id === ui.selectedId ? " selected" : "") +
-    (item.status === "done" ? " is-done" : "");
+    (item.status === "done" || item.status === "canceled" ? " is-done" : "");
 
   const waitingHtml = item.waitingOn
     ? `<span class="waiting-on">→ ${escapeHtml(item.waitingOn)}</span>`
@@ -59,6 +59,7 @@ function buildIntentCardEl(item) {
         ${productBadge}
         ${epicCount ? `<span class="badge badge-epic-count">${epicCount} ${epicCount === 1 ? "epic" : "epics"}</span>` : ""}
         ${spanLabel ? `<span class="badge badge-horizon">${escapeHtml(spanLabel)}</span>` : ""}
+        ${!ui.intentGroupByStage && item.sdlcStage ? `<span class="badge badge-sdlc">${escapeHtml(formatSdlcStage(item.sdlcStage))}</span>` : ""}
         <span class="badge badge-${escapeHtml(item.status)}">${escapeHtml(formatStatus(item.status))}</span>
       </div>
     </div>
@@ -84,6 +85,11 @@ export function syncIntentControls() {
     groupBtn.classList.toggle("active", ui.intentGroupByProduct);
     groupBtn.setAttribute("aria-pressed", ui.intentGroupByProduct ? "true" : "false");
   }
+  const stageBtn = document.getElementById("btn-intent-group-stage");
+  if (stageBtn) {
+    stageBtn.classList.toggle("active", ui.intentGroupByStage);
+    stageBtn.setAttribute("aria-pressed", ui.intentGroupByStage ? "true" : "false");
+  }
   const compactBtn = document.getElementById("btn-intent-compact");
   if (compactBtn) {
     compactBtn.classList.toggle("active", ui.intentCompact);
@@ -104,14 +110,18 @@ export function renderIntentList() {
   }
 
   els.intentList.innerHTML = "";
-  if (!ui.intentGroupByProduct) {
+  if (!ui.intentGroupByProduct && !ui.intentGroupByStage) {
     items.forEach((item) => els.intentList.appendChild(buildIntentCardEl(item)));
     return;
   }
 
-  const groups = groupItemsByProduct(items, (it) => it.product);
+  const useStage = ui.intentGroupByStage && !ui.intentGroupByProduct;
+  const groups = useStage
+    ? groupItemsByStage(items)
+    : groupItemsByProduct(items, (it) => it.product);
+  const collapsedSet = useStage ? ui.collapsedStages : ui.collapsedProducts;
   groups.forEach((group) => {
-    const isCollapsed = ui.collapsedProducts.has(group.key);
+    const isCollapsed = collapsedSet.has(group.key);
     const hdr = document.createElement("div");
     hdr.className = "intent-group-header";
     hdr.setAttribute("role", "button");
@@ -124,10 +134,10 @@ export function renderIntentList() {
       <span class="intent-group-count">${group.items.length}</span>
     `;
     hdr.addEventListener("click", () => {
-      if (ui.collapsedProducts.has(group.key)) {
-        ui.collapsedProducts.delete(group.key);
+      if (collapsedSet.has(group.key)) {
+        collapsedSet.delete(group.key);
       } else {
-        ui.collapsedProducts.add(group.key);
+        collapsedSet.add(group.key);
       }
       renderIntentList();
     });
@@ -158,6 +168,15 @@ export function bindIntentListEvents() {
 
   document.getElementById("btn-intent-group-product")?.addEventListener("click", () => {
     ui.intentGroupByProduct = !ui.intentGroupByProduct;
+    if (ui.intentGroupByProduct) ui.intentGroupByStage = false;
+    saveViewPrefs();
+    syncIntentControls();
+    renderIntentList();
+  });
+
+  document.getElementById("btn-intent-group-stage")?.addEventListener("click", () => {
+    ui.intentGroupByStage = !ui.intentGroupByStage;
+    if (ui.intentGroupByStage) ui.intentGroupByProduct = false;
     saveViewPrefs();
     syncIntentControls();
     renderIntentList();

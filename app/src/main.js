@@ -229,6 +229,8 @@ function bindGlobalEvents() {
       const val = btn.dataset.prefVal === "true";
       if (!key || !(key in ui)) return;
       ui[key] = val;
+      if (key === "intentGroupByProduct" && val) ui.intentGroupByStage = false;
+      if (key === "intentGroupByStage" && val) ui.intentGroupByProduct = false;
       saveViewPrefs();
       syncIntentControls();
       syncRoadmapControls();

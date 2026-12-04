@@ -76,6 +76,7 @@ export function normalizeImportedJson(parsed) {
         title: item.title || item.name || "Untitled Intent",
         start: item.start || "",
         end: item.end || "",
+        sdlcStage: item.sdlcStage || "",
         status: item.status || "not-started",
         product: item.product || "",
         team: item.team || "",
