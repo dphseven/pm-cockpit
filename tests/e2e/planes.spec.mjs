@@ -1,0 +1,202 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("Plane Workflows & Command Palette", () => {
+  test("Intent edits flush immediately on view switch and persist to localStorage", async ({ page }) => {
+    await page.goto("/index.html");
+
+    await page.click("#btn-new-intent");
+    await page.fill("#field-title", "Ship E2E Test Suite");
+    await page.fill("#field-why", "Catch regressions across refactored modules");
+
+    // Immediately switch away before the 600ms debounce timer fires
+    await page.click('.nav-item[data-view="todos"]');
+    await expect(page.locator("#view-title")).toHaveText("To-Dos");
+
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_intent_v1") || "{}"));
+    const match = (stored.intents || []).find((i) => i.title === "Ship E2E Test Suite");
+    expect(match).toBeTruthy();
+    expect(match.why).toBe("Catch regressions across refactored modules");
+  });
+
+  test("Command Palette opens with Ctrl+K and switches views", async ({ page }) => {
+    await page.goto("/index.html");
+    await expect(page.locator("#intent-list")).not.toBeEmpty();
+
+    await page.keyboard.press("Control+k");
+    await expect(page.locator("#cmd-modal")).not.toHaveClass(/hidden/);
+
+    await page.fill("#cmd-input", "Go to Roadmap");
+    await page.locator("#cmd-list .cmd-item", { hasText: "Go to Roadmap" }).click();
+
+    await expect(page.locator("#cmd-modal")).toHaveClass(/hidden/);
+    await expect(page.locator("#view-title")).toHaveText("Roadmap");
+    await expect(page.locator("#view-roadmap")).toHaveClass(/active/);
+  });
+
+  test("Jira plane syncs mocked issues via CockpitEnv.jira.fetch", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "pm_cockpit_jira_v1",
+        JSON.stringify({
+          config: {
+            baseUrl: "https://jira.mock.local",
+            apiMode: "v2-token",
+            token: "mock-token",
+            jql: "project = PM",
+          },
+          issues: [],
+          lastSyncedAt: "",
+          syncSource: "",
+        })
+      );
+
+      window.CockpitEnv = {
+        mode: "internal",
+        jira: {
+          fetch: async () => ({
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            json: async () => ({
+              issues: [
+                {
+                  key: "PM-101",
+                  fields: {
+                    summary: "Mocked Epic Issue",
+                    issuetype: { name: "Epic" },
+                    status: { name: "In Progress", statusCategory: { key: "indeterminate" } },
+                    assignee: { displayName: "Tester" },
+                    priority: { name: "High" },
+                    fixVersions: [{ name: "PI 26.8" }],
+                  },
+                },
+              ],
+            }),
+          }),
+        },
+      };
+    });
+
+    await page.goto("/index.html");
+    await expect(page.locator("#intent-list")).not.toBeEmpty();
+    await page.keyboard.press("Control+k");
+    await page.fill("#cmd-input", "Sync Jira");
+    await page.locator("#cmd-list .cmd-item", { hasText: "Sync Jira" }).click();
+
+    await expect(page.locator("#view-title")).toHaveText("Jira");
+    await expect(page.locator("#view-jira")).toContainText("PM-101");
+    await expect(page.locator("#view-jira")).toContainText("Mocked Epic Issue");
+  });
+
+  test("Jira sync failure updates status indicator without page errors", async ({ page }) => {
+    const pageErrors = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "pm_cockpit_jira_v1",
+        JSON.stringify({
+          config: { baseUrl: "https://jira.mock.local", apiMode: "v2-token", token: "bad", jql: "project = PM" },
+          issues: [],
+          lastSyncedAt: "",
+          syncSource: "",
+        })
+      );
+      window.CockpitEnv = {
+        mode: "internal",
+        jira: {
+          fetch: async () => ({ ok: false, status: 401, statusText: "Unauthorized" }),
+        },
+      };
+    });
+
+    await page.goto("/index.html");
+    await expect(page.locator("#intent-list")).not.toBeEmpty();
+    await page.keyboard.press("Control+k");
+    await page.fill("#cmd-input", "Sync Jira");
+    await page.locator("#cmd-list .cmd-item", { hasText: "Sync Jira" }).click();
+
+    await expect(page.locator("#jira-fetch-error")).toContainText(/Fetch failed \(HTTP 401 Unauthorized\)/);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("Epic assignment enforces 1-Intent-to-N-Epics ownership and syncs Jira spans", async ({ page }) => {
+    await page.goto("/index.html");
+    await expect(page.locator("#intent-list")).not.toBeEmpty();
+
+    const result = await page.evaluate(async () => {
+      const { store } = await import("/src/core/state.js");
+      const { assignEpicToIntent, syncJiraEpicsToIntents } = await import("/src/planes/intent/intentInspector.js");
+
+      store.state.intents = [
+        { id: "int-a", title: "Intent A", epics: [] },
+        { id: "int-b", title: "Intent B", epics: [] },
+      ];
+
+      assignEpicToIntent("int-a", { key: "PM-500", summary: "Old", start: "", end: "" });
+      assignEpicToIntent("int-b", { key: "PM-500", summary: "Old", start: "", end: "" });
+
+      store.jiraState.issues = [
+        { key: "PM-500", summary: "Updated Summary", start: "PI 26.8", end: "PI 26.9" },
+      ];
+      syncJiraEpicsToIntents();
+
+      return {
+        aEpics: store.state.intents[0].epics,
+        bEpics: store.state.intents[1].epics,
+      };
+    });
+
+    expect(result.aEpics).toEqual([]);
+    expect(result.bEpics).toEqual([
+      { key: "PM-500", summary: "Updated Summary", start: "PI 26.8", end: "PI 26.9" },
+    ]);
+  });
+
+  test("Notes edits flush immediately on view switch and persist to localStorage", async ({ page }) => {
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="notes"]');
+
+    await page.click("#btn-new-intent");
+    await page.fill("#note-title-input", "Flushed Sync Note");
+    await page.locator("#note-rich-editor").click();
+    await page.locator("#note-rich-editor").type("Captured before switching");
+
+    // Switch away immediately before autosave debounce fires
+    await page.click('.nav-item[data-view="todos"]');
+    await expect(page.locator("#view-title")).toHaveText("To-Dos");
+
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_notes_v1") || "{}"));
+    const match = (stored.notes || []).find((n) => n.title === "Flushed Sync Note");
+    expect(match).toBeTruthy();
+    expect(match.html).toContain("Captured before switching");
+  });
+
+  test("Roadmap renders intents with PI spans on the timeline canvas", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "pm_cockpit_intent_v1",
+        JSON.stringify({
+          operatingFocus: "",
+          intents: [
+            {
+              id: "rm-1",
+              title: "Roadmap Timeline Item",
+              product: "Core",
+              horizon: "now",
+              status: "on-track",
+              start: "PI 26.8",
+              end: "PI 26.9",
+              epics: [],
+              links: [],
+            },
+          ],
+        })
+      );
+    });
+
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="roadmap"]');
+    await expect(page.locator("#roadmap-timeline-canvas")).toContainText("Roadmap Timeline Item");
+  });
+});
