@@ -106,6 +106,9 @@ export function render() {
 export function applySavedTheme() {
   const saved = localStorage.getItem(THEME_KEY) || "dark";
   document.documentElement.setAttribute("data-theme", saved);
+  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.themeChoice === saved);
+  });
 }
 
 export function toggleTheme() {
@@ -133,7 +136,7 @@ export function renderSettings() {
   document.querySelectorAll(".settings-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchSettingsTab(btn.dataset.settingsTab));
   });
-  document.querySelectorAll("#settings-theme-group .seg-btn").forEach((btn) => {
+  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.themeChoice === currentTheme);
   });
   document.querySelectorAll("[data-pref-key]").forEach((btn) => {

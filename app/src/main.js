@@ -285,7 +285,7 @@ function bindGlobalEvents() {
   document.querySelectorAll(".settings-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchSettingsTab(btn.dataset.settingsTab));
   });
-  document.querySelectorAll("#settings-theme-group .seg-btn").forEach((btn) => {
+  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const next = btn.dataset.themeChoice;
       if (next === "dark" || next === "light") {
