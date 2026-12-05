@@ -481,12 +481,100 @@
         </div>
       </section>
 
-      <!-- DISCOVERY VIEW (PLACEHOLDER) -->
+      <!-- DISCOVERY VIEW -->
       <section class="view-section" id="view-discovery">
-        <div class="inspector-empty">
-          <div class="empty-icon">✦</div>
-          <p><strong>Discovery</strong> — Coming soon.</p>
-          <p class="muted">A dedicated space for user research, interviews, and evidence gathering.</p>
+        <div class="discovery-shell">
+          <!-- Top Discovery Pulse & Filter Bar -->
+          <div class="discovery-pulse-bar">
+            <div class="discovery-pulse-metrics">
+              <div class="discovery-metric-card" id="discovery-weekly-card">
+                <span class="discovery-metric-label">This Week</span>
+                <div class="discovery-metric-value-row">
+                  <strong id="discovery-weekly-count">0</strong>
+                  <span class="muted" id="discovery-weekly-target">/ 2 target</span>
+                  <span class="discovery-target-badge" id="discovery-weekly-status">In progress</span>
+                </div>
+                <div class="discovery-progress-track">
+                  <div class="discovery-progress-fill" id="discovery-weekly-progress" style="width: 0%"></div>
+                </div>
+              </div>
+              <div class="discovery-metric-card">
+                <span class="discovery-metric-label" id="discovery-quarter-label">This Quarter</span>
+                <div class="discovery-metric-value-row">
+                  <strong id="discovery-quarter-count">0</strong>
+                  <span class="muted">logged</span>
+                </div>
+              </div>
+              <div class="discovery-metric-card">
+                <span class="discovery-metric-label">Total Insights</span>
+                <div class="discovery-metric-value-row">
+                  <strong id="discovery-total-count">0</strong>
+                  <span class="muted" id="discovery-backlog-summary">0 queued</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="discovery-filters-wrap">
+              <div class="discovery-filter-row">
+                <span class="discovery-filter-label">Persona</span>
+                <div class="discovery-pill-group" id="discovery-persona-filters">
+                  <button type="button" class="pill active" data-persona="all">All</button>
+                  <button type="button" class="pill" data-persona="PM">PM</button>
+                  <button type="button" class="pill" data-persona="Engineer">Engineer</button>
+                  <button type="button" class="pill" data-persona="Business Analyst">Business Analyst</button>
+                  <button type="button" class="pill" data-persona="Leader">Leader</button>
+                </div>
+              </div>
+              <div class="discovery-filter-row">
+                <span class="discovery-filter-label">Type</span>
+                <div class="discovery-pill-group" id="discovery-type-filters">
+                  <button type="button" class="pill active" data-type="all">All</button>
+                  <button type="button" class="pill" data-type="Interview">Interview</button>
+                  <button type="button" class="pill" data-type="Viability/Test">Viability/Test</button>
+                  <button type="button" class="pill" data-type="Telemetry">Telemetry</button>
+                  <button type="button" class="pill" data-type="Support">Support</button>
+                  <button type="button" class="pill" data-type="Competitive">Competitive</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Main Two-Column Workspace (70% Stream / 30% Backlog) -->
+          <div class="discovery-workspace">
+            <!-- Left (70%): Discovery & Insights Stream -->
+            <div class="discovery-stream-col">
+              <div class="discovery-col-header">
+                <div class="discovery-stream-title-row">
+                  <h3>Discovery &amp; Insights Stream</h3>
+                  <span class="tag" id="discovery-stream-count">0</span>
+                  <span class="discovery-problem-filter-chip hidden" id="discovery-problem-filter-chip">
+                    <span id="discovery-problem-filter-label"></span>
+                    <button type="button" class="btn-chip-clear" id="btn-clear-discovery-problem" title="Clear problem filter">✕</button>
+                  </span>
+                </div>
+                <div class="discovery-stream-actions">
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-discovery-filters">Clear Filters</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-stream" title="Copy synthesis prompt for visible items to clipboard">
+                    ✦ Copy Prompt for Gemini
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-add-discovery">+ Log Discovery</button>
+                </div>
+              </div>
+              <div class="discovery-stream-list" id="discovery-stream-list"></div>
+            </div>
+
+            <!-- Right (30%): Interview Backlog -->
+            <aside class="discovery-backlog-col">
+              <div class="discovery-col-header">
+                <div class="discovery-stream-title-row">
+                  <h3>Interview Backlog</h3>
+                  <span class="tag" id="discovery-backlog-count">0</span>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
+              </div>
+              <div class="discovery-backlog-list" id="discovery-backlog-list"></div>
+            </aside>
+          </div>
         </div>
       </section>
 
@@ -1053,6 +1141,172 @@
           <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-delete-intent">Delete</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Discovery Detail Drawer Modal -->
+  <div class="modal-backdrop discovery-drawer-backdrop hidden" id="discovery-detail-modal">
+    <div class="discovery-drawer" role="dialog" aria-modal="true" aria-labelledby="discovery-detail-title">
+      <div class="discovery-drawer-header">
+        <div class="discovery-drawer-badges" id="discovery-detail-badges"></div>
+        <div class="discovery-drawer-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-detail">✦ Copy Prompt for Gemini</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-discovery-detail">Edit</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-delete-discovery-detail">Delete</button>
+          <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-detail" aria-label="Close detail">✕</button>
+        </div>
+      </div>
+      <h2 id="discovery-detail-title" class="discovery-drawer-title"></h2>
+      <div class="discovery-drawer-meta muted" id="discovery-detail-meta"></div>
+      <div class="discovery-drawer-section">
+        <h4>Key Takeaways</h4>
+        <div id="discovery-detail-summary" class="discovery-detail-text"></div>
+      </div>
+      <div class="discovery-drawer-section" id="discovery-detail-problems-wrap">
+        <h4>Linked Problems / Opportunities</h4>
+        <div id="discovery-detail-problems" class="discovery-chips-row"></div>
+      </div>
+      <div class="discovery-drawer-section" id="discovery-detail-tags-wrap">
+        <h4>Tags</h4>
+        <div id="discovery-detail-tags" class="discovery-chips-row"></div>
+      </div>
+      <div class="discovery-drawer-section">
+        <h4>Raw Notes</h4>
+        <pre id="discovery-detail-raw" class="discovery-raw-notes"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Discovery Add / Edit Modal -->
+  <div class="modal-backdrop hidden" id="discovery-edit-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="discovery-edit-modal-title">
+      <div class="modal-header">
+        <h2 id="discovery-edit-modal-title">Log Discovery</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-edit">✕</button>
+      </div>
+      <form id="discovery-edit-form" class="discovery-form">
+        <input type="hidden" id="discovery-form-id" />
+        <input type="hidden" id="discovery-form-backlog-id" />
+        <div class="form-group">
+          <label for="discovery-form-title">Title</label>
+          <input type="text" id="discovery-form-title" required placeholder="e.g. PMs spend 30m/week reconciling sprint scope" />
+        </div>
+        <div class="discovery-form-grid-3">
+          <div class="form-group">
+            <label for="discovery-form-date">Date</label>
+            <input type="date" id="discovery-form-date" required />
+          </div>
+          <div class="form-group">
+            <label for="discovery-form-persona">Customer Persona</label>
+            <select id="discovery-form-persona">
+              <option value="PM">PM</option>
+              <option value="Engineer">Engineer</option>
+              <option value="Business Analyst">Business Analyst</option>
+              <option value="Leader">Leader</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="discovery-form-type">Discovery Type</label>
+            <select id="discovery-form-type">
+              <option value="Interview">Interview</option>
+              <option value="Viability/Test">Viability/Test</option>
+              <option value="Telemetry">Telemetry</option>
+              <option value="Support">Support</option>
+              <option value="Competitive">Competitive</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="discovery-form-summary">Plain-English Summary / Key Takeaways</label>
+          <textarea id="discovery-form-summary" rows="3" placeholder="Key takeaways in plain English..."></textarea>
+        </div>
+        <div class="form-group">
+          <label for="discovery-form-problems">Linked Problem / Opportunity Tags (comma-separated)</label>
+          <input type="text" id="discovery-form-problems" placeholder="e.g. Sprint Scope Drift, Onboarding Friction" />
+        </div>
+        <div class="form-group">
+          <label for="discovery-form-tags">Tags (comma-separated, optional)</label>
+          <input type="text" id="discovery-form-tags" placeholder="e.g. q4, workflow, reporting" />
+        </div>
+        <div class="form-group">
+          <label for="discovery-form-raw">Raw Notes</label>
+          <textarea id="discovery-form-raw" rows="6" placeholder="Quotes, observations, context, links..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <span class="error-text" id="discovery-form-error"></span>
+          <div class="modal-footer-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-discovery-edit">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-discovery">Save Discovery</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Interview Backlog Add / Edit Modal -->
+  <div class="modal-backdrop hidden" id="discovery-backlog-modal">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="discovery-backlog-modal-title">
+      <div class="modal-header">
+        <h2 id="discovery-backlog-modal-title">Add Interview Session</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-backlog">✕</button>
+      </div>
+      <form id="discovery-backlog-form" class="discovery-form">
+        <input type="hidden" id="backlog-form-id" />
+        <div class="form-group">
+          <label for="backlog-form-title">Participant / Session Title</label>
+          <input type="text" id="backlog-form-title" required placeholder="e.g. Alex Rivera — Staff Engineer" />
+        </div>
+        <div class="discovery-form-grid-2">
+          <div class="form-group">
+            <label for="backlog-form-persona">Persona</label>
+            <select id="backlog-form-persona">
+              <option value="PM">PM</option>
+              <option value="Engineer">Engineer</option>
+              <option value="Business Analyst">Business Analyst</option>
+              <option value="Leader">Leader</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="backlog-form-type">Type</label>
+            <select id="backlog-form-type">
+              <option value="Interview">Interview</option>
+              <option value="Viability/Test">Viability/Test</option>
+              <option value="Telemetry">Telemetry</option>
+              <option value="Support">Support</option>
+              <option value="Competitive">Competitive</option>
+            </select>
+          </div>
+        </div>
+        <div class="discovery-form-grid-2">
+          <div class="form-group">
+            <label for="backlog-form-status">Status</label>
+            <select id="backlog-form-status">
+              <option value="Needs Scheduling">Needs Scheduling</option>
+              <option value="Scheduled">Scheduled</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="backlog-form-date">Target / Scheduled Date</label>
+            <input type="date" id="backlog-form-date" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="backlog-form-problems">Linked Problem Tags (comma-separated)</label>
+          <input type="text" id="backlog-form-problems" placeholder="e.g. Build Latency" />
+        </div>
+        <div class="form-group">
+          <label for="backlog-form-notes">Prep Notes</label>
+          <textarea id="backlog-form-notes" rows="3" placeholder="Questions to ask, context..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <span></span>
+          <div class="modal-footer-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-discovery-backlog">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-backlog">Save Session</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

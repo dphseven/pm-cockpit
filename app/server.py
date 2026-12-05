@@ -41,6 +41,23 @@ def get_cockpit_home() -> Path:
     return Path(env_home).expanduser() if env_home else Path.home() / ".pm-cockpit"
 
 
+def get_data_dir() -> Path:
+    """Resolve data directory from COCKPIT_DATA_DIR, else `$COCKPIT_HOME/data`."""
+    env_data = os.environ.get("COCKPIT_DATA_DIR", "").strip()
+    if env_data:
+        return Path(env_data).expanduser()
+    return get_cockpit_home() / "data"
+
+
+def resolve_data_file_path(filename: str) -> Path | None:
+    """Resolve `/data/<filename>` safely to a `.json` or `.md` file inside the data directory."""
+    if not filename or "/" in filename or "\\" in filename or ".." in filename:
+        return None
+    if not (filename.endswith(".json") or filename.endswith(".md")):
+        return None
+    return get_data_dir() / filename
+
+
 def resolve_adapter_path(filename: str) -> Path | None:
     """Resolve `/adapters/<filename>` from external COCKPIT_HOME first, then built-in default."""
     if not filename or "/" in filename or "\\" in filename or ".." in filename:
@@ -147,6 +164,9 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         if parsed.path.startswith("/reference-data/"):
             self._handle_reference_data_get(parsed.path[len("/reference-data/"):])
             return
+        if parsed.path.startswith("/data/"):
+            self._handle_data_get(parsed.path[len("/data/"):])
+            return
         if parsed.path == "/favicon.ico" and not (APP_DIR / "favicon.ico").is_file():
             self.send_response(204)
             self.end_headers()
@@ -162,12 +182,29 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.end_headers()
             return
+        if parsed.path.startswith("/data/"):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.end_headers()
+            return
         self.send_error(405, "Method Not Allowed")
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path == "/proxy":
             self._handle_proxy_post()
+            return
+        if parsed.path.startswith("/data/"):
+            self._handle_data_write(parsed.path[len("/data/"):])
+            return
+        self.send_error(404, "Not Found")
+
+    def do_PUT(self) -> None:
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path.startswith("/data/"):
+            self._handle_data_write(parsed.path[len("/data/"):])
             return
         self.send_error(404, "Not Found")
 
@@ -193,6 +230,78 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _handle_data_get(self, rel_name: str) -> None:
+        filename = urllib.parse.unquote(rel_name)
+        target = resolve_data_file_path(filename)
+        if target is None:
+            self._send_json_error(400, f"Invalid data filename: {filename}")
+            return
+        if not target.is_file():
+            if filename == "discovery.json":
+                default_body = json.dumps({"weeklyTarget": 2, "entries": [], "backlog": []}, indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(default_body)))
+                self.end_headers()
+                self.wfile.write(default_body)
+                return
+            self._send_json_error(404, f"Data file not found: {filename}")
+            return
+
+        data = target.read_bytes()
+        content_type = (
+            "application/json; charset=utf-8"
+            if target.suffix.lower() == ".json"
+            else "text/markdown; charset=utf-8"
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _handle_data_write(self, rel_name: str) -> None:
+        filename = urllib.parse.unquote(rel_name)
+        target = resolve_data_file_path(filename)
+        if target is None:
+            self._send_json_error(400, f"Invalid data filename: {filename}")
+            return
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_json_error(400, "Invalid Content-Length header")
+            return
+
+        raw_body = self.rfile.read(content_length) if content_length > 0 else b""
+        try:
+            text = raw_body.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            self._send_json_error(400, f"Invalid UTF-8 body: {exc}")
+            return
+
+        if target.suffix.lower() == ".json":
+            try:
+                parsed_json = json.loads(text)
+            except json.JSONDecodeError as exc:
+                self._send_json_error(400, f"Invalid JSON body: {exc}")
+                return
+            out_bytes = (json.dumps(parsed_json, indent=2) + "\n").encode("utf-8")
+        else:
+            out_bytes = text.encode("utf-8")
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = target.with_name(f".{target.name}.tmp")
+        tmp_path.write_bytes(out_bytes)
+        tmp_path.replace(target)
+
+        body = json.dumps({"status": "ok", "file": filename, "path": str(target)}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _handle_reference_data_get(self, rel_name: str) -> None:
         filename = urllib.parse.unquote(rel_name)
         target = resolve_reference_data_path(filename)
@@ -207,6 +316,7 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type or "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Cockpit-Data-Api", "1")
         self.end_headers()
         self.wfile.write(data)
 

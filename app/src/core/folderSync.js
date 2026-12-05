@@ -17,6 +17,7 @@ import {
   STORAGE_KEY,
   TODOS_STORAGE_KEY,
   NOTES_STORAGE_KEY,
+  DISCOVERY_STORAGE_KEY,
   FOLDER_EXPECTED_KEY,
 } from "./state.js";
 import { saveFolderHandle, loadSavedFolderHandle, clearSavedFolderHandle } from "./idb.js";
@@ -144,6 +145,28 @@ export async function applyFolderHandle(handle) {
   await reconcileNotesMediaWithFolder(handle);
   if (ui.activeView === "notes" && els.noteRichEditor) {
     hydrateEditorMedia(els.noteRichEditor);
+  }
+
+  try {
+    const discHandle = await handle.getFileHandle("discovery.json");
+    const discFile = await discHandle.getFile();
+    const discText = await discFile.text();
+    if (discText.trim()) {
+      const parsed = JSON.parse(discText);
+      if (parsed && (Array.isArray(parsed.entries) || Array.isArray(parsed.backlog))) {
+        store.discoveryState = folderHooks.normalizeDiscoveryState
+          ? folderHooks.normalizeDiscoveryState(parsed)
+          : {
+              weeklyTarget: Number(parsed.weeklyTarget) || 2,
+              entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+              backlog: Array.isArray(parsed.backlog) ? parsed.backlog : [],
+            };
+        localStorage.setItem(DISCOVERY_STORAGE_KEY, JSON.stringify(store.discoveryState, null, 2));
+        folderHooks.render?.();
+      }
+    }
+  } catch {
+    await folderHooks.persistDiscovery?.();
   }
 
   try {
