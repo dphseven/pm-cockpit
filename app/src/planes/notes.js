@@ -16,6 +16,7 @@ import { store, ui, els, NOTES_STORAGE_KEY, writeFolderJson } from "../core/stat
 import { getLocalDateStr, escapeHtml } from "../core/utils.js";
 import { hydrateEditorMedia, attachNoteImageResizeOverlay, closeMediaLightbox } from "../core/media.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
+import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { switchView } from "../ui/navigation.js";
 import { persistTodos } from "./todos.js";
 
@@ -832,7 +833,16 @@ export function bindNotesEvents() {
     }
   });
   els.noteTitleInput?.addEventListener("input", () => scheduleNoteSave(false));
-  document.getElementById("btn-delete-note")?.addEventListener("click", deleteSelectedNote);
+  document.getElementById("btn-delete-note")?.addEventListener("click", () => {
+    const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note) return;
+    const label = (note.title || "").trim() || "this meeting note";
+    openConfirmDeleteModal({
+      title: "Delete Meeting",
+      message: `Delete "${label}"? This cannot be undone.`,
+      onConfirm: deleteSelectedNote,
+    });
+  });
   if (els.noteRichEditor) {
     attachRichTextBehaviors(els.noteRichEditor, () => scheduleNoteSave(false), { allowImages: true });
     attachNoteImageResizeOverlay(els.noteRichEditor, () => scheduleNoteSave(false));

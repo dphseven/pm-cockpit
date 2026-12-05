@@ -202,5 +202,18 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     // After the 1.2s grace period, the Completed item is suppressed from Upcoming
     await expect(page.locator(".discovery-backlog-card")).toHaveCount(0);
     await expect(page.locator("#discovery-backlog-count")).toHaveText("0");
+
+    // Add another Upcoming session and verify Remove speedbump (Keep cancels, Remove deletes)
+    await page.click("#btn-add-backlog");
+    await page.fill("#backlog-form-title", "Temp Session");
+    await page.click("#btn-save-backlog");
+    await expect(page.locator(".discovery-backlog-card")).toHaveCount(1);
+    await page.locator('.discovery-backlog-card button[data-backlog-action="delete"]').click();
+    await expect(page.locator("#confirm-delete-modal")).not.toHaveClass(/hidden/);
+    await page.click("#btn-confirm-delete-cancel");
+    await expect(page.locator(".discovery-backlog-card")).toHaveCount(1);
+    await page.locator('.discovery-backlog-card button[data-backlog-action="delete"]').click();
+    await page.click("#btn-confirm-delete-ok");
+    await expect(page.locator(".discovery-backlog-card")).toHaveCount(0);
   });
 });

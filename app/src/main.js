@@ -16,6 +16,7 @@ import { loadJiraAdapter } from "./core/adapterLoader.js";
 import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, saveViewPrefs } from "./core/state.js";
 import { getLocalDateStr, downloadJson } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
+import { closeConfirmDeleteModal } from "./core/confirmModal.js";
 import {
   registerFolderSyncHooks,
   updateFolderBanner,
@@ -377,6 +378,7 @@ function bindGlobalEvents() {
       els.jiraModal?.classList.add("hidden");
       document.getElementById("jira-create-modal")?.classList.add("hidden");
       closeDiscoveryModals();
+      closeConfirmDeleteModal();
       closeMediaLightbox();
     }
   });

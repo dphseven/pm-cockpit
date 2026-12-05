@@ -1372,6 +1372,26 @@
     </div>
   </div>
 
+  <!-- Shared Delete Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="confirm-delete-modal">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title">
+      <div class="modal-header">
+        <h2 id="confirm-delete-title">Confirm Delete</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-confirm-delete-close">✕</button>
+      </div>
+      <p class="muted modal-sub" id="confirm-delete-msg">
+        Delete this item? This cannot be undone.
+      </p>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-confirm-delete-cancel">Keep</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-delete-ok">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Media Lightbox Modal -->
   <div class="modal-backdrop media-lightbox-backdrop hidden" id="media-lightbox-modal" role="dialog" aria-modal="true" aria-label="Image Preview">
     <div class="media-lightbox-content">
