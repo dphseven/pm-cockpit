@@ -86,6 +86,21 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     }
   });
 
+  test("switches and persists dark blue and green themes in Settings", async ({ page }) => {
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="settings"]');
+
+    for (const theme of ["navy-emerald", "midnight-teal"]) {
+      await page.click(`#settings-theme-group [data-theme-choice="${theme}"]`);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(page.locator(`#settings-theme-group [data-theme-choice="${theme}"]`)).toHaveClass(/active/);
+    }
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight-teal");
+    await expect(page.locator('#settings-theme-group [data-theme-choice="midnight-teal"]')).toHaveClass(/active/);
+  });
+
   test("creates and cycles a to-do and persists to localStorage", async ({ page }) => {
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');

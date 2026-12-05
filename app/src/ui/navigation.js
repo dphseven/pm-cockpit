@@ -29,6 +29,7 @@ export function registerNavigationHooks(hooks) {
 export const DEFAULT_VIEW = "todos";
 const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
 const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "dev"];
+const VALID_THEMES = ["dark", "light", "navy-emerald", "midnight-teal"];
 let activeSettingsTab = "appearance";
 
 export function parseHashRoute(hash = window.location.hash) {
@@ -175,19 +176,25 @@ export function render() {
 }
 
 export function applySavedTheme() {
-  const saved = localStorage.getItem(THEME_KEY) || "dark";
+  const raw = localStorage.getItem(THEME_KEY);
+  const saved = VALID_THEMES.includes(raw) ? raw : "dark";
   document.documentElement.setAttribute("data-theme", saved);
   document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.themeChoice === saved);
   });
 }
 
-export function toggleTheme() {
-  const current = document.documentElement.getAttribute("data-theme") || "dark";
-  const next = current === "dark" ? "light" : "dark";
+export function setTheme(themeName) {
+  const next = VALID_THEMES.includes(themeName) ? themeName : "dark";
   document.documentElement.setAttribute("data-theme", next);
   localStorage.setItem(THEME_KEY, next);
   renderSettings();
+}
+
+export function toggleTheme() {
+  const current = document.documentElement.getAttribute("data-theme") || "dark";
+  const next = current === "light" ? "dark" : "light";
+  setTheme(next);
 }
 
 export function switchSettingsTab(tabName, options = {}) {

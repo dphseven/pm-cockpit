@@ -9,7 +9,7 @@
     (function () {
       try {
         var t = localStorage.getItem("pm_cockpit_theme");
-        if (t === "light" || t === "dark") {
+        if (t === "light" || t === "dark" || t === "navy-emerald" || t === "midnight-teal") {
           document.documentElement.setAttribute("data-theme", t);
         }
       } catch (e) {}
@@ -18,6 +18,8 @@
   <style>
     html { background: #0d1017; }
     html[data-theme="light"] { background: #f5f7fb; }
+    html[data-theme="navy-emerald"] { background: #07111f; }
+    html[data-theme="midnight-teal"] { background: #091322; }
   </style>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -757,6 +759,8 @@
                 <div class="segmented-control" id="settings-theme-group" role="group" aria-label="Theme">
                   <button type="button" class="seg-btn" data-theme-choice="dark">Dark</button>
                   <button type="button" class="seg-btn" data-theme-choice="light">Light</button>
+                  <button type="button" class="seg-btn" data-theme-choice="navy-emerald">Navy Emerald</button>
+                  <button type="button" class="seg-btn" data-theme-choice="midnight-teal">Midnight Teal</button>
                 </div>
               </div>
             </article>
