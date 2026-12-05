@@ -15,6 +15,7 @@ import { readDomainStorage, writeDomainStorage } from "../core/env.js";
 import { store, ui, DISCOVERY_STORAGE_KEY, writeFolderJson } from "../core/state.js";
 import { escapeHtml, getLocalDateStr } from "../core/utils.js";
 import { sanitizeTodoHtml } from "../core/richText.js";
+import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
 export const DISCOVERY_PERSONAS = ["PM", "Engineer", "Business Analyst", "Leader"];
 export const DISCOVERY_TYPES = ["Interview", "Viability/Test", "Telemetry", "Support", "Competitive"];
@@ -925,9 +926,18 @@ export function bindDiscoveryEvents() {
 
     const action = actionEl.dataset.backlogAction;
     if (action === "delete") {
-      store.discoveryState.backlog = store.discoveryState.backlog.filter((b) => b.id !== id);
-      await persistDiscovery();
-      renderDiscovery();
+      const label = item.title || "this upcoming session";
+      openConfirmDeleteModal({
+        title: "Remove Upcoming Session",
+        message: `Remove "${label}" from Upcoming? This cannot be undone.`,
+        confirmLabel: "Remove",
+        onConfirm: async () => {
+          clearCompletedBacklogGrace(id);
+          store.discoveryState.backlog = store.discoveryState.backlog.filter((b) => b.id !== id);
+          await persistDiscovery();
+          renderDiscovery();
+        },
+      });
     } else if (action === "cycle-status") {
       const idx = BACKLOG_STATUSES.indexOf(item.status);
       item.status = BACKLOG_STATUSES[(idx + 1) % BACKLOG_STATUSES.length];

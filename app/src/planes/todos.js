@@ -13,6 +13,7 @@
 import { writeDomainStorage, readDomainStorage } from "../core/env.js";
 import { store, ui, els, TODOS_STORAGE_KEY, writeFolderJson, saveViewPrefs } from "../core/state.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
+import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { getLocalDateStr } from "../core/utils.js";
 
 let openNoteByIdHandler = null;
@@ -326,10 +327,17 @@ export function renderTodos(focusTodoId = null) {
     delBtn.textContent = "✕";
     delBtn.title = "Delete to-do";
     delBtn.addEventListener("click", () => {
-      clearPendingTodoResort();
-      store.todosState.todos = store.todosState.todos.filter((t) => t.id !== todo.id);
-      persistTodos();
-      renderTodos();
+      const label = stripHtml(todo.html || "").trim().slice(0, 60) || "this to-do";
+      openConfirmDeleteModal({
+        title: "Delete To-Do",
+        message: `Delete "${label}"? This cannot be undone.`,
+        onConfirm: () => {
+          clearPendingTodoResort();
+          store.todosState.todos = store.todosState.todos.filter((t) => t.id !== todo.id);
+          persistTodos();
+          renderTodos();
+        },
+      });
     });
     tdActions.appendChild(delBtn);
 
