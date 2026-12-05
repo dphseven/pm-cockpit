@@ -28,7 +28,7 @@ export function registerNavigationHooks(hooks) {
 
 export const DEFAULT_VIEW = "todos";
 const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
-const VALID_SETTINGS_TABS = ["appearance", "data", "jira", "dev"];
+const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "dev"];
 let activeSettingsTab = "appearance";
 
 export function parseHashRoute(hash = window.location.hash) {

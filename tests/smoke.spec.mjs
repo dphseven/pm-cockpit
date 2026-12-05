@@ -73,6 +73,19 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await expect(page.locator("#view-notes")).toHaveClass(/active/);
   });
 
+  test("switches across all settings tabs including About You", async ({ page }) => {
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="settings"]');
+
+    const tabs = ["about", "data", "jira", "dev", "appearance"];
+    for (const tab of tabs) {
+      await page.click(`.settings-tab[data-settings-tab="${tab}"]`);
+      await expect(page.locator(`.settings-tab[data-settings-tab="${tab}"]`)).toHaveClass(/active/);
+      await expect(page.locator(`#settings-panel-${tab}`)).toHaveClass(/active/);
+      await expect(page).toHaveURL(new RegExp(`#/settings/${tab}$`));
+    }
+  });
+
   test("creates and cycles a to-do and persists to localStorage", async ({ page }) => {
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
