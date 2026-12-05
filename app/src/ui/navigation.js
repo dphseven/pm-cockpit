@@ -135,7 +135,13 @@ export function switchView(viewName, options = {}) {
     els.btnImportMeetingsOpen?.classList.add("hidden");
     els.searchInput.placeholder = "Filter discovery by title, takeaways, tags, problem...";
     navHooks.renderDiscovery?.();
-  } else if (targetView === "opportunities" || targetView === "ideas") {
+  } else if (targetView === "opportunities") {
+    searchBox?.classList.remove("hidden");
+    els.btnNewPrimary.classList.add("hidden");
+    els.btnImportMeetingsOpen?.classList.add("hidden");
+    els.searchInput.placeholder = "Filter problems & opportunities by title, summary, tags...";
+    navHooks.renderOpportunities?.();
+  } else if (targetView === "ideas") {
     searchBox?.classList.add("hidden");
     els.btnNewPrimary.classList.add("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
@@ -172,6 +178,7 @@ export function render() {
   navHooks.renderNotesList?.();
   navHooks.renderNoteEditor?.();
   navHooks.renderDiscovery?.();
+  navHooks.renderOpportunities?.();
   navHooks.renderJira?.();
 }
 

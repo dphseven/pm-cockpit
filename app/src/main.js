@@ -114,6 +114,13 @@ import {
   renderDiscovery,
   bindDiscoveryEvents,
 } from "./planes/discovery.js";
+import {
+  loadProblems,
+  hydrateProblemsFromServer,
+  registerOpportunitiesHooks,
+  renderOpportunities,
+  bindOpportunitiesEvents,
+} from "./planes/opportunities.js";
 
 function loadProfile() {
   try {
@@ -150,6 +157,7 @@ async function loadPiCalendar() {
     if (res.headers.get("X-Cockpit-Data-Api") === "1") {
       ui.hasDataServer = true;
       hydrateDiscoveryFromServer();
+      hydrateProblemsFromServer();
     }
     const data = await res.json();
     if (data && Array.isArray(data.sprints)) {
@@ -176,6 +184,7 @@ function wireModuleHooks() {
     renderNotesList,
     renderNoteEditor,
     renderDiscovery,
+    renderOpportunities,
     renderJira,
     syncRoadmapControls,
     flushPendingIntentSave,
@@ -232,6 +241,10 @@ function wireModuleHooks() {
     switchToDiscovery: () => switchView("discovery"),
   });
 
+  registerOpportunitiesHooks({
+    openDiscoveryById,
+  });
+
   registerJiraHooks({
     syncJiraEpicsToIntents,
     assignEpicToIntent,
@@ -257,6 +270,8 @@ function bindGlobalEvents() {
       highlightNoteEditorMatches(true);
     } else if (ui.activeView === "discovery") {
       renderDiscovery();
+    } else if (ui.activeView === "opportunities") {
+      renderOpportunities();
     } else if (ui.activeView === "jira") {
       renderJira();
     } else if (ui.activeView === "roadmap") {
@@ -394,6 +409,7 @@ function hydrateAllStores() {
   store.todosState = loadTodos();
   store.notesState = loadNotes();
   store.discoveryState = loadDiscovery();
+  store.problemsState = loadProblems();
   store.jiraState = loadJira();
   store.profileState = loadProfile();
   ui.selectedId = store.state.intents[0] ? store.state.intents[0].id : null;
@@ -417,6 +433,7 @@ function init() {
   bindTodoEvents();
   bindNotesEvents();
   bindDiscoveryEvents();
+  bindOpportunitiesEvents();
   bindJiraEvents();
   syncIntentControls();
   syncRoadmapControls();
@@ -441,6 +458,7 @@ function init() {
           todos: store.todosState,
           notes: store.notesState,
           discovery: store.discoveryState,
+          problems: store.problemsState,
           jira: store.jiraState,
           profile: store.profileState,
         }),
@@ -451,6 +469,7 @@ function init() {
           renderTodos();
           renderNotesList();
           renderDiscovery();
+          renderOpportunities();
           renderJira();
         },
       });

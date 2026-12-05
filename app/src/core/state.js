@@ -18,6 +18,7 @@ export const STORAGE_KEY = "pm_cockpit_intent_v1";
 export const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
 export const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
 export const DISCOVERY_STORAGE_KEY = "pm_cockpit_discovery_v1";
+export const PROBLEMS_STORAGE_KEY = "pm_cockpit_problems_v1";
 export const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
 export const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
 export const THEME_KEY = "pm_cockpit_theme";
@@ -37,6 +38,7 @@ export const store = {
   todosState: { todos: [] },
   notesState: { notes: [] },
   discoveryState: { weeklyTarget: 2, quarterlyTarget: 25, entries: [], backlog: [] },
+  problemsState: { problems: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
   profileState: { name: "", sprintEndDate: "" },
   piCalendar: [],
@@ -117,6 +119,10 @@ export const ui = {
   discoveryTypeFilter: "all",
   discoveryProblemFilter: "",
   selectedDiscoveryId: null,
+  problemsTypeFilter: "all",
+  problemsStatusFilter: "all",
+  problemsOriginFilter: "all",
+  selectedProblemId: null,
   draftDocs: [],
   saveTimer: null,
   saveFeedbackTimer: null,
