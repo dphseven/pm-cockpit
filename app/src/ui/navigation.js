@@ -27,7 +27,7 @@ export function registerNavigationHooks(hooks) {
 }
 
 export const DEFAULT_VIEW = "todos";
-const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "jira", "settings"];
+const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
 const VALID_SETTINGS_TABS = ["appearance", "data", "jira", "dev"];
 let activeSettingsTab = "appearance";
 
@@ -86,6 +86,9 @@ export function switchView(viewName, options = {}) {
     roadmap: "Roadmap",
     todos: "To-Dos",
     notes: "Notes",
+    discovery: "Discovery",
+    opportunities: "Problems & Opportunities",
+    ideas: "Ideas",
     jira: "Jira",
     settings: "Settings",
   };
@@ -124,6 +127,10 @@ export function switchView(viewName, options = {}) {
     els.searchInput.placeholder = "Filter roadmap by intent, team, lead...";
     navHooks.syncRoadmapControls?.();
     navHooks.renderRoadmap?.();
+  } else if (targetView === "discovery" || targetView === "opportunities" || targetView === "ideas") {
+    searchBox?.classList.add("hidden");
+    els.btnNewPrimary.classList.add("hidden");
+    els.btnImportMeetingsOpen?.classList.add("hidden");
   } else if (targetView === "settings") {
     searchBox?.classList.add("hidden");
     els.btnNewPrimary.classList.add("hidden");
