@@ -375,12 +375,37 @@ export function bucketEpicsByPi(epics, currentPi, nextPi) {
   return { currentPiEpics, nextPiEpics, otherEpics };
 }
 
+const JIRA_PRIORITY_RANK = {
+  highest: 5,
+  critical: 5,
+  blocker: 5,
+  high: 4,
+  medium: 3,
+  normal: 3,
+  low: 2,
+  lowest: 1,
+};
+
+/**
+ * Sort comparator for Jira epics: priority descending, then key/ID ascending (numeric).
+ */
+export function compareEpicsByPriorityAndKey(a, b) {
+  const rankA = JIRA_PRIORITY_RANK[String(a?.priority || "").trim().toLowerCase()] || 0;
+  const rankB = JIRA_PRIORITY_RANK[String(b?.priority || "").trim().toLowerCase()] || 0;
+  if (rankB !== rankA) return rankB - rankA;
+  return String(a?.key || "").localeCompare(String(b?.key || ""), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
 function renderEpicWidget(bodyId, countId, epics, query) {
   const bodyEl = document.getElementById(bodyId);
   const countEl = document.getElementById(countId);
-  const filtered = query
+  const filtered = (query
     ? epics.filter((ep) => `${ep.key} ${ep.summary} ${ep.priority}`.toLowerCase().includes(query))
-    : epics;
+    : [...epics]
+  ).sort(compareEpicsByPriorityAndKey);
   if (countEl) countEl.textContent = filtered.length;
   if (!bodyEl) return;
   if (!filtered.length) {
