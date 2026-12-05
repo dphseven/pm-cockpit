@@ -3975,7 +3975,7 @@ a.epic-chip-key:hover {
   color: var(--green);
 }
 
-.opp-status-badge.status-exploring {
+.opp-status-badge.status-new {
   background: var(--accent-soft);
   color: var(--accent);
 }

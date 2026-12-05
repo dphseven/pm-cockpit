@@ -16,7 +16,7 @@ import { escapeHtml } from "../core/utils.js";
 
 export const PROBLEM_TYPES = ["Problem", "Opportunity"];
 export const PROBLEM_ORIGINS = ["Customer Discovery", "Internal Stakeholder"];
-export const PROBLEM_STATUSES = ["Exploring", "Validated", "Addressed", "Parked"];
+export const PROBLEM_STATUSES = ["New", "Validated", "Addressed", "Parked"];
 
 let opportunitiesHooks = {};
 
@@ -42,7 +42,7 @@ function normalizeProblemItem(item) {
     summary: String(safe.summary || "").trim(),
     type: PROBLEM_TYPES.includes(safe.type) ? safe.type : "Problem",
     origin: PROBLEM_ORIGINS.includes(safe.origin) ? safe.origin : "Customer Discovery",
-    status: PROBLEM_STATUSES.includes(safe.status) ? safe.status : "Exploring",
+    status: PROBLEM_STATUSES.includes(safe.status) ? safe.status : "New",
     competingGroupId: String(safe.competingGroupId || "").trim(),
     linkedDiscovery: Array.isArray(safe.linkedDiscovery)
       ? safe.linkedDiscovery.map(normalizeLinkedDiscovery).filter((l) => l.discoveryId)
@@ -122,14 +122,14 @@ function statusClass(status) {
   switch (status) {
     case "Validated":
       return "status-validated";
-    case "Exploring":
-      return "status-exploring";
+    case "New":
+      return "status-new";
     case "Addressed":
       return "status-addressed";
     case "Parked":
       return "status-parked";
     default:
-      return "status-exploring";
+      return "status-new";
   }
 }
 
@@ -161,7 +161,7 @@ function syncFilterPills() {
 function renderMetrics(allProblems) {
   const total = allProblems.length;
   const validated = allProblems.filter((p) => p.status === "Validated").length;
-  const exploring = allProblems.filter((p) => p.status === "Exploring").length;
+  const newCount = allProblems.filter((p) => p.status === "New").length;
   const competingGroups = new Set(
     allProblems.map((p) => p.competingGroupId).filter(Boolean)
   ).size;
@@ -172,7 +172,7 @@ function renderMetrics(allProblems) {
   };
   setText("opp-total-count", total);
   setText("opp-validated-count", validated);
-  setText("opp-exploring-count", exploring);
+  setText("opp-new-count", newCount);
   setText("opp-competing-count", competingGroups);
 }
 
