@@ -465,6 +465,12 @@
                   <button type="button" class="btn btn-xs btn-secondary" id="btn-process-todos" title="Pull @todo items into To-Dos">
                     Add To-Dos
                   </button>
+                  <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-note-to-discovery" title="Log this discovery note as a Discovery insight">
+                    ✦ Log Discovery
+                  </button>
+                  <button type="button" class="todo-source-link hidden" id="btn-note-view-discovery" title="Open logged Discovery insight">
+                    ↳ View Discovery
+                  </button>
                   <span class="save-feedback" id="notes-save-feedback"></span>
                   <button type="button" class="btn btn-xs btn-danger-ghost" id="btn-delete-note" title="Delete meeting">Delete</button>
                 </div>
@@ -487,7 +493,7 @@
           <!-- Top Discovery Pulse & Filter Bar -->
           <div class="discovery-pulse-bar">
             <div class="discovery-pulse-metrics">
-              <div class="discovery-metric-card" id="discovery-weekly-card">
+              <div class="discovery-metric-card is-clickable" id="discovery-weekly-card" role="button" tabindex="0" title="Click to set weekly goal">
                 <span class="discovery-metric-label">This Week</span>
                 <div class="discovery-metric-value-row">
                   <strong id="discovery-weekly-count">0</strong>
@@ -498,11 +504,15 @@
                   <div class="discovery-progress-fill" id="discovery-weekly-progress" style="width: 0%"></div>
                 </div>
               </div>
-              <div class="discovery-metric-card">
+              <div class="discovery-metric-card is-clickable" id="discovery-quarter-card" role="button" tabindex="0" title="Click to set quarterly goal">
                 <span class="discovery-metric-label" id="discovery-quarter-label">This Quarter</span>
                 <div class="discovery-metric-value-row">
                   <strong id="discovery-quarter-count">0</strong>
-                  <span class="muted">logged</span>
+                  <span class="muted" id="discovery-quarter-target">/ 25 target</span>
+                  <span class="discovery-target-badge" id="discovery-quarter-status">In progress</span>
+                </div>
+                <div class="discovery-progress-track">
+                  <div class="discovery-progress-fill" id="discovery-quarter-progress" style="width: 0%"></div>
                 </div>
               </div>
               <div class="discovery-metric-card">
@@ -563,11 +573,11 @@
               <div class="discovery-stream-list" id="discovery-stream-list"></div>
             </div>
 
-            <!-- Right (30%): Interview Backlog -->
+            <!-- Right (30%): Upcoming -->
             <aside class="discovery-backlog-col">
               <div class="discovery-col-header">
                 <div class="discovery-stream-title-row">
-                  <h3>Interview Backlog</h3>
+                  <h3>Upcoming</h3>
                   <span class="tag" id="discovery-backlog-count">0</span>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
@@ -1172,7 +1182,7 @@
       </div>
       <div class="discovery-drawer-section">
         <h4>Raw Notes</h4>
-        <pre id="discovery-detail-raw" class="discovery-raw-notes"></pre>
+        <div id="discovery-detail-raw" class="discovery-raw-notes"></div>
       </div>
     </div>
   </div>
@@ -1187,6 +1197,7 @@
       <form id="discovery-edit-form" class="discovery-form">
         <input type="hidden" id="discovery-form-id" />
         <input type="hidden" id="discovery-form-backlog-id" />
+        <input type="hidden" id="discovery-form-source-note-id" />
         <div class="form-group">
           <label for="discovery-form-title">Title</label>
           <input type="text" id="discovery-form-title" required placeholder="e.g. PMs spend 30m/week reconciling sprint scope" />
@@ -1252,11 +1263,11 @@
       </div>
       <form id="discovery-backlog-form" class="discovery-form">
         <input type="hidden" id="backlog-form-id" />
-        <div class="form-group">
-          <label for="backlog-form-title">Participant / Session Title</label>
-          <input type="text" id="backlog-form-title" required placeholder="e.g. Alex Rivera — Staff Engineer" />
-        </div>
         <div class="discovery-form-grid-2">
+          <div class="form-group">
+            <label for="backlog-form-title">Participant</label>
+            <input type="text" id="backlog-form-title" required placeholder="e.g. Alex Rivera" />
+          </div>
           <div class="form-group">
             <label for="backlog-form-persona">Persona</label>
             <select id="backlog-form-persona">
@@ -1265,6 +1276,12 @@
               <option value="Business Analyst">Business Analyst</option>
               <option value="Leader">Leader</option>
             </select>
+          </div>
+        </div>
+        <div class="discovery-form-grid-2">
+          <div class="form-group">
+            <label for="backlog-form-topic">Topic</label>
+            <input type="text" id="backlog-form-topic" placeholder="e.g. Sprint scope drift" />
           </div>
           <div class="form-group">
             <label for="backlog-form-type">Type</label>
@@ -1282,6 +1299,7 @@
             <label for="backlog-form-status">Status</label>
             <select id="backlog-form-status">
               <option value="Needs Scheduling">Needs Scheduling</option>
+              <option value="Reached Out">Reached Out</option>
               <option value="Scheduled">Scheduled</option>
               <option value="Completed">Completed</option>
             </select>
@@ -1307,6 +1325,50 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Set Discovery Goal Modal -->
+  <div class="modal-backdrop hidden" id="discovery-goal-modal">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="discovery-goal-modal-title">
+      <div class="modal-header">
+        <h2 id="discovery-goal-modal-title">Set Discovery Goal</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-goal">✕</button>
+      </div>
+      <form id="discovery-goal-form" class="discovery-form">
+        <input type="hidden" id="discovery-goal-period" />
+        <div class="form-group">
+          <label for="discovery-goal-value" id="discovery-goal-label">Target sessions</label>
+          <input type="number" id="discovery-goal-value" min="1" step="1" required />
+        </div>
+        <div class="modal-footer">
+          <span></span>
+          <div class="modal-footer-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-discovery-goal">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-discovery-goal">Save Goal</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Discovery Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="delete-discovery-modal">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="delete-discovery-modal-title">
+      <div class="modal-header">
+        <h2 id="delete-discovery-modal-title">Delete Discovery</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-close-delete-discovery-modal">✕</button>
+      </div>
+      <p class="muted modal-sub" id="delete-discovery-modal-msg">
+        Delete this discovery entry? This cannot be undone.
+      </p>
+      <div class="modal-footer">
+        <span></span>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-keep-discovery">Keep</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-delete-discovery">Delete</button>
+        </div>
+      </div>
     </div>
   </div>
 

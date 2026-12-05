@@ -13,6 +13,7 @@ describe("planes/discovery", () => {
   it("normalizeDiscoveryState provides clean defaults and normalizes entries and backlog", () => {
     const state = normalizeDiscoveryState({
       weeklyTarget: 3,
+      quarterlyTarget: 30,
       entries: [
         {
           id: "d1",
@@ -38,6 +39,7 @@ describe("planes/discovery", () => {
     });
 
     assert.equal(state.weeklyTarget, 3);
+    assert.equal(state.quarterlyTarget, 30);
     assert.equal(state.entries.length, 1);
     assert.deepEqual(state.entries[0].linkedProblems, ["Scope Drift", "Manual Sync"]);
     assert.deepEqual(state.entries[0].tags, ["q4", "workflow"]);
@@ -55,12 +57,14 @@ describe("planes/discovery", () => {
       { date: "2026-08-10" }, // Q3
     ];
 
-    const metrics = computeDiscoveryMetrics(entries, 2, ref);
+    const metrics = computeDiscoveryMetrics(entries, 2, 25, ref);
     assert.equal(metrics.weeklyCount, 2);
     assert.equal(metrics.weeklyTarget, 2);
     assert.equal(metrics.weeklyMet, true);
     assert.equal(metrics.quarterLabel, "Q4 2026");
     assert.equal(metrics.quarterCount, 3);
+    assert.equal(metrics.quarterlyTarget, 25);
+    assert.equal(metrics.quarterlyMet, false);
     assert.equal(metrics.totalCount, 4);
   });
 

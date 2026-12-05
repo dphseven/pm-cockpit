@@ -80,6 +80,13 @@ import {
   highlightNoteEditorMatches,
   flushPendingNoteSave,
   openNoteById,
+  registerNotesDiscoveryOpener,
+  registerNotesDiscoveryViewer,
+  createNoteFromDiscoveryBacklog,
+  getNoteContentById,
+  hasNoteById,
+  linkNoteToDiscovery,
+  unlinkNoteDiscovery,
   bindNotesEvents,
 } from "./planes/notes.js";
 import {
@@ -97,7 +104,10 @@ import {
   hydrateDiscoveryFromServer,
   persistDiscovery,
   normalizeDiscoveryState,
+  registerDiscoveryHooks,
   openDiscoveryModal,
+  openDiscoveryFromNote,
+  openDiscoveryById,
   closeDiscoveryModals,
   renderDiscovery,
   bindDiscoveryEvents,
@@ -208,6 +218,17 @@ function wireModuleHooks() {
 
   registerRoadmapIntentSaver(persistState);
   registerTodosNoteOpener(openNoteById);
+  registerNotesDiscoveryOpener(openDiscoveryFromNote);
+  registerNotesDiscoveryViewer(openDiscoveryById);
+  registerDiscoveryHooks({
+    hasNoteById,
+    openNoteById,
+    createNoteFromDiscoveryBacklog,
+    getNoteContentById,
+    linkNoteToDiscovery,
+    unlinkNoteDiscovery,
+    switchToDiscovery: () => switchView("discovery"),
+  });
 
   registerJiraHooks({
     syncJiraEpicsToIntents,

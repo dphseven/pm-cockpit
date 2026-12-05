@@ -36,7 +36,7 @@ export const store = {
   state: { operatingFocus: "", intents: [] },
   todosState: { todos: [] },
   notesState: { notes: [] },
-  discoveryState: { weeklyTarget: 2, entries: [], backlog: [] },
+  discoveryState: { weeklyTarget: 2, quarterlyTarget: 25, entries: [], backlog: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
   profileState: { name: "", sprintEndDate: "" },
   piCalendar: [],

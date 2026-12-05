@@ -14,11 +14,43 @@
 import { readDomainStorage, writeDomainStorage } from "../core/env.js";
 import { store, ui, DISCOVERY_STORAGE_KEY, writeFolderJson } from "../core/state.js";
 import { escapeHtml, getLocalDateStr } from "../core/utils.js";
+import { sanitizeTodoHtml } from "../core/richText.js";
 
 export const DISCOVERY_PERSONAS = ["PM", "Engineer", "Business Analyst", "Leader"];
 export const DISCOVERY_TYPES = ["Interview", "Viability/Test", "Telemetry", "Support", "Competitive"];
-export const BACKLOG_STATUSES = ["Needs Scheduling", "Scheduled", "Completed"];
+export const BACKLOG_STATUSES = ["Needs Scheduling", "Reached Out", "Scheduled", "Completed"];
 const DEFAULT_WEEKLY_TARGET = 2;
+const DEFAULT_QUARTERLY_TARGET = 25;
+
+let discoveryHooks = {};
+const pendingCompletedBacklogIds = new Set();
+const pendingCompletedBacklogTimers = {};
+
+function scheduleCompletedBacklogHide(id) {
+  if (!id) return;
+  pendingCompletedBacklogIds.add(id);
+  if (pendingCompletedBacklogTimers[id]) {
+    clearTimeout(pendingCompletedBacklogTimers[id]);
+  }
+  pendingCompletedBacklogTimers[id] = setTimeout(() => {
+    pendingCompletedBacklogIds.delete(id);
+    delete pendingCompletedBacklogTimers[id];
+    renderDiscovery();
+  }, 1200);
+}
+
+function clearCompletedBacklogGrace(id) {
+  if (!id) return;
+  pendingCompletedBacklogIds.delete(id);
+  if (pendingCompletedBacklogTimers[id]) {
+    clearTimeout(pendingCompletedBacklogTimers[id]);
+    delete pendingCompletedBacklogTimers[id];
+  }
+}
+
+export function registerDiscoveryHooks(hooks) {
+  discoveryHooks = hooks || {};
+}
 
 function parseCsvTags(raw) {
   return String(raw || "")
@@ -37,6 +69,7 @@ function normalizeEntry(item) {
     type: DISCOVERY_TYPES.includes(safe.type) ? safe.type : "Interview",
     summary: String(safe.summary || ""),
     rawNotes: String(safe.rawNotes || ""),
+    rawHtml: safe.rawHtml ? sanitizeTodoHtml(String(safe.rawHtml)) : "",
     linkedProblems: Array.isArray(safe.linkedProblems)
       ? safe.linkedProblems.map((p) => String(p || "").trim()).filter(Boolean)
       : parseCsvTags(safe.linkedProblems),
@@ -44,6 +77,7 @@ function normalizeEntry(item) {
       ? safe.tags.map((t) => String(t || "").trim()).filter(Boolean)
       : parseCsvTags(safe.tags),
     backlogId: safe.backlogId ? String(safe.backlogId) : "",
+    sourceNoteId: safe.sourceNoteId ? String(safe.sourceNoteId) : "",
     createdAt: safe.createdAt || new Date().toISOString(),
     updatedAt: safe.updatedAt || new Date().toISOString(),
   };
@@ -54,6 +88,7 @@ function normalizeBacklogItem(item) {
   return {
     id: String(safe.id || `bk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
     title: String(safe.title || "").trim(),
+    topic: String(safe.topic || "").trim(),
     persona: DISCOVERY_PERSONAS.includes(safe.persona) ? safe.persona : "PM",
     type: DISCOVERY_TYPES.includes(safe.type) ? safe.type : "Interview",
     status: BACKLOG_STATUSES.includes(safe.status) ? safe.status : "Needs Scheduling",
@@ -63,14 +98,17 @@ function normalizeBacklogItem(item) {
       ? safe.linkedProblems.map((p) => String(p || "").trim()).filter(Boolean)
       : parseCsvTags(safe.linkedProblems),
     discoveryId: safe.discoveryId ? String(safe.discoveryId) : "",
+    noteId: safe.noteId ? String(safe.noteId) : "",
   };
 }
 
 export function normalizeDiscoveryState(raw) {
   const safe = raw && typeof raw === "object" ? raw : {};
-  const target = Number(safe.weeklyTarget);
+  const weekly = Number(safe.weeklyTarget);
+  const quarterly = Number(safe.quarterlyTarget);
   return {
-    weeklyTarget: Number.isFinite(target) && target > 0 ? target : DEFAULT_WEEKLY_TARGET,
+    weeklyTarget: Number.isFinite(weekly) && weekly > 0 ? weekly : DEFAULT_WEEKLY_TARGET,
+    quarterlyTarget: Number.isFinite(quarterly) && quarterly > 0 ? quarterly : DEFAULT_QUARTERLY_TARGET,
     entries: Array.isArray(safe.entries) ? safe.entries.map(normalizeEntry) : [],
     backlog: Array.isArray(safe.backlog) ? safe.backlog.map(normalizeBacklogItem) : [],
   };
@@ -85,7 +123,12 @@ export function loadDiscovery() {
   } catch (err) {
     console.warn("Could not parse discovery storage, starting empty.", err);
   }
-  return { weeklyTarget: DEFAULT_WEEKLY_TARGET, entries: [], backlog: [] };
+  return {
+    weeklyTarget: DEFAULT_WEEKLY_TARGET,
+    quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
+    entries: [],
+    backlog: [],
+  };
 }
 
 export async function hydrateDiscoveryFromServer() {
@@ -138,9 +181,15 @@ function formatDisplayDate(ymd) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-export function computeDiscoveryMetrics(entries, weeklyTarget = DEFAULT_WEEKLY_TARGET, refDate = new Date()) {
+export function computeDiscoveryMetrics(
+  entries,
+  weeklyTarget = DEFAULT_WEEKLY_TARGET,
+  quarterlyTarget = DEFAULT_QUARTERLY_TARGET,
+  refDate = new Date()
+) {
   const list = Array.isArray(entries) ? entries : [];
   const target = Number(weeklyTarget) > 0 ? Number(weeklyTarget) : DEFAULT_WEEKLY_TARGET;
+  const qTarget = Number(quarterlyTarget) > 0 ? Number(quarterlyTarget) : DEFAULT_QUARTERLY_TARGET;
 
   const today = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
   const dayOfWeek = (today.getDay() + 6) % 7; // Mon=0 .. Sun=6
@@ -173,6 +222,8 @@ export function computeDiscoveryMetrics(entries, weeklyTarget = DEFAULT_WEEKLY_T
     weeklyMet: weeklyCount >= target,
     quarterLabel: `Q${currentQuarter} ${currentYear}`,
     quarterCount,
+    quarterlyTarget: qTarget,
+    quarterlyMet: quarterCount >= qTarget,
     totalCount: list.length,
   };
 }
@@ -307,6 +358,9 @@ function renderPulseAndFilters(metrics) {
   const weeklyProgressEl = document.getElementById("discovery-weekly-progress");
   const quarterLabelEl = document.getElementById("discovery-quarter-label");
   const quarterCountEl = document.getElementById("discovery-quarter-count");
+  const quarterTargetEl = document.getElementById("discovery-quarter-target");
+  const quarterStatusEl = document.getElementById("discovery-quarter-status");
+  const quarterProgressEl = document.getElementById("discovery-quarter-progress");
   const totalCountEl = document.getElementById("discovery-total-count");
   const backlogSummaryEl = document.getElementById("discovery-backlog-summary");
 
@@ -323,6 +377,16 @@ function renderPulseAndFilters(metrics) {
   }
   if (quarterLabelEl) quarterLabelEl.textContent = metrics.quarterLabel;
   if (quarterCountEl) quarterCountEl.textContent = String(metrics.quarterCount);
+  if (quarterTargetEl) quarterTargetEl.textContent = `/ ${metrics.quarterlyTarget} target`;
+  if (quarterStatusEl) {
+    quarterStatusEl.textContent = metrics.quarterlyMet ? "Target met ✓" : "In progress";
+    quarterStatusEl.classList.toggle("met", metrics.quarterlyMet);
+  }
+  if (quarterProgressEl) {
+    const qPct = Math.min(100, Math.round((metrics.quarterCount / metrics.quarterlyTarget) * 100));
+    quarterProgressEl.style.width = `${qPct}%`;
+    quarterProgressEl.classList.toggle("met", metrics.quarterlyMet);
+  }
   if (totalCountEl) totalCountEl.textContent = String(metrics.totalCount);
 
   const backlog = store.discoveryState?.backlog || [];
@@ -404,21 +468,23 @@ function renderDiscoveryStream(filteredEntries) {
 function renderInterviewBacklog() {
   const listEl = document.getElementById("discovery-backlog-list");
   const countEl = document.getElementById("discovery-backlog-count");
-  const backlog = [...(store.discoveryState?.backlog || [])];
+  const backlog = (store.discoveryState?.backlog || []).filter(
+    (item) => item.status !== "Completed" || pendingCompletedBacklogIds.has(item.id)
+  );
   if (countEl) countEl.textContent = String(backlog.length);
   if (!listEl) return;
 
   if (backlog.length === 0) {
     listEl.innerHTML = `
       <div class="discovery-empty-state">
-        <p>No planned sessions yet.</p>
+        <p>No upcoming sessions.</p>
         <p class="muted">Add upcoming customer interviews with <strong>+ Session</strong>.</p>
       </div>
     `;
     return;
   }
 
-  const rank = { "Needs Scheduling": 0, Scheduled: 1, Completed: 2 };
+  const rank = { "Needs Scheduling": 0, "Reached Out": 1, Scheduled: 2, Completed: 3 };
   backlog.sort((a, b) => {
     const r = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
     if (r !== 0) return r;
@@ -429,10 +495,8 @@ function renderInterviewBacklog() {
 
   listEl.innerHTML = backlog
     .map((item) => {
-      const statusOptions = BACKLOG_STATUSES.map(
-        (s) => `<option value="${escapeHtml(s)}"${item.status === s ? " selected" : ""}>${escapeHtml(s)}</option>`
-      ).join("");
       const isDone = item.status === "Completed";
+      const hasLinkedNote = Boolean(item.noteId && discoveryHooks.hasNoteById?.(item.noteId));
       return `
         <div class="discovery-backlog-card${isDone ? " is-completed" : ""}" data-backlog-id="${escapeHtml(item.id)}">
           <div class="discovery-backlog-top">
@@ -444,14 +508,27 @@ function renderInterviewBacklog() {
             <span class="discovery-badge discovery-badge-type">${escapeHtml(item.type)}</span>
             ${item.scheduledDate ? `<span>${escapeHtml(formatDisplayDate(item.scheduledDate))}</span>` : ""}
           </div>
+          ${item.topic ? `<div class="discovery-backlog-notes"><strong>Topic:</strong> ${escapeHtml(item.topic)}</div>` : ""}
           ${item.notes ? `<div class="discovery-backlog-notes">${escapeHtml(item.notes)}</div>` : ""}
           <div class="discovery-backlog-actions">
-            <select class="discovery-status-select" data-backlog-action="status" data-status="${escapeHtml(item.status)}" aria-label="Session status">
-              ${statusOptions}
-            </select>
-            <button type="button" class="btn btn-xs btn-secondary" data-backlog-action="log">
-              ${isDone ? "Log Again" : "Log Discovery"}
+            <button
+              type="button"
+              class="discovery-status-pill"
+              data-backlog-action="cycle-status"
+              data-status="${escapeHtml(item.status)}"
+              title="Click to cycle status (Needs Scheduling → Reached Out → Scheduled → Completed)"
+            >
+              <span class="discovery-status-dot"></span>
+              <span>${escapeHtml(item.status)}</span>
             </button>
+            <div class="discovery-backlog-btn-group">
+              <button type="button" class="btn btn-xs btn-ghost" data-backlog-action="prep-note" title="${hasLinkedNote ? "Open linked interview note" : "Create prep note on scheduled date"}">
+                ${hasLinkedNote ? "Open Note" : "Prep Note"}
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary" data-backlog-action="log">
+                ${isDone ? "Log Again" : "Log Discovery"}
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -461,11 +538,74 @@ function renderInterviewBacklog() {
 
 export function renderDiscovery() {
   const entries = store.discoveryState?.entries || [];
-  const metrics = computeDiscoveryMetrics(entries, store.discoveryState?.weeklyTarget);
+  const metrics = computeDiscoveryMetrics(
+    entries,
+    store.discoveryState?.weeklyTarget,
+    store.discoveryState?.quarterlyTarget
+  );
   renderPulseAndFilters(metrics);
   const filtered = getFilteredDiscoveryEntries();
   renderDiscoveryStream(filtered);
   renderInterviewBacklog();
+}
+
+function formatInlineMarkdown(escapedLine) {
+  return escapedLine
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+}
+
+function formatRawNotesToHtml(rawNotes) {
+  const text = String(rawNotes || "").trim();
+  if (!text) return "<p>No raw notes recorded.</p>";
+  const lines = text.split(/\r?\n/);
+  const parts = [];
+  let listType = null;
+
+  const closeList = () => {
+    if (listType) {
+      parts.push(`</${listType}>`);
+      listType = null;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeList();
+      continue;
+    }
+    const ulMatch = /^[-*•]\s+(.+)$/.exec(line);
+    const olMatch = /^\d+\.\s+(.+)$/.exec(line);
+    if (ulMatch) {
+      if (listType !== "ul") {
+        closeList();
+        listType = "ul";
+        parts.push("<ul>");
+      }
+      parts.push(`<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]))}</li>`);
+      continue;
+    }
+    if (olMatch) {
+      if (listType !== "ol") {
+        closeList();
+        listType = "ol";
+        parts.push("<ol>");
+      }
+      parts.push(`<li>${formatInlineMarkdown(escapeHtml(olMatch[1]))}</li>`);
+      continue;
+    }
+    closeList();
+    const labelMatch = /^([A-Za-z][A-Za-z0-9 &/]{1,32}):\s*(.*)$/.exec(line);
+    if (labelMatch && !/^https?$/i.test(labelMatch[1])) {
+      const rest = labelMatch[2] ? ` ${formatInlineMarkdown(escapeHtml(labelMatch[2]))}` : "";
+      parts.push(`<p><strong>${escapeHtml(labelMatch[1])}:</strong>${rest}</p>`);
+    } else {
+      parts.push(`<p>${formatInlineMarkdown(escapeHtml(line))}</p>`);
+    }
+  }
+  closeList();
+  return sanitizeTodoHtml(parts.join(""));
 }
 
 export function openDiscoveryDetail(id) {
@@ -508,7 +648,9 @@ export function openDiscoveryDetail(id) {
     tagsEl.innerHTML = tags.map((t) => `<span class="discovery-tag-chip">#${escapeHtml(t)}</span>`).join("");
   }
 
-  if (rawEl) rawEl.textContent = entry.rawNotes || "No raw notes recorded.";
+  if (rawEl) {
+    rawEl.innerHTML = entry.rawHtml ? sanitizeTodoHtml(entry.rawHtml) : formatRawNotesToHtml(entry.rawNotes);
+  }
   modal?.classList.remove("hidden");
 }
 
@@ -517,6 +659,7 @@ export function openDiscoveryModal(prefill = null) {
   const heading = document.getElementById("discovery-edit-modal-title");
   const idInput = document.getElementById("discovery-form-id");
   const backlogIdInput = document.getElementById("discovery-form-backlog-id");
+  const sourceNoteIdInput = document.getElementById("discovery-form-source-note-id");
   const titleInput = document.getElementById("discovery-form-title");
   const dateInput = document.getElementById("discovery-form-date");
   const personaInput = document.getElementById("discovery-form-persona");
@@ -531,6 +674,7 @@ export function openDiscoveryModal(prefill = null) {
   if (heading) heading.textContent = isEdit ? "Edit Discovery" : "Log Discovery";
   if (idInput) idInput.value = isEdit ? prefill.id : "";
   if (backlogIdInput) backlogIdInput.value = prefill?.backlogId || "";
+  if (sourceNoteIdInput) sourceNoteIdInput.value = prefill?.sourceNoteId || "";
   if (titleInput) titleInput.value = prefill?.title || "";
   if (dateInput) dateInput.value = prefill?.date || getLocalDateStr(0);
   if (personaInput) personaInput.value = DISCOVERY_PERSONAS.includes(prefill?.persona) ? prefill.persona : "PM";
@@ -544,7 +688,11 @@ export function openDiscoveryModal(prefill = null) {
   if (tagsInput) {
     tagsInput.value = Array.isArray(prefill?.tags) ? prefill.tags.join(", ") : prefill?.tags || "";
   }
-  if (rawInput) rawInput.value = prefill?.rawNotes || "";
+  if (rawInput) {
+    rawInput.value = prefill?.rawNotes || "";
+    rawInput.dataset.prefillRawNotes = prefill?.rawNotes || "";
+    rawInput.dataset.prefillRawHtml = prefill?.rawHtml || "";
+  }
   if (errEl) errEl.textContent = "";
 
   modal?.classList.remove("hidden");
@@ -557,6 +705,7 @@ export function openBacklogModal(item = null) {
   const idInput = document.getElementById("backlog-form-id");
   const titleInput = document.getElementById("backlog-form-title");
   const personaInput = document.getElementById("backlog-form-persona");
+  const topicInput = document.getElementById("backlog-form-topic");
   const typeInput = document.getElementById("backlog-form-type");
   const statusInput = document.getElementById("backlog-form-status");
   const dateInput = document.getElementById("backlog-form-date");
@@ -568,9 +717,10 @@ export function openBacklogModal(item = null) {
   if (idInput) idInput.value = isEdit ? item.id : "";
   if (titleInput) titleInput.value = item?.title || "";
   if (personaInput) personaInput.value = DISCOVERY_PERSONAS.includes(item?.persona) ? item.persona : "PM";
+  if (topicInput) topicInput.value = item?.topic || "";
   if (typeInput) typeInput.value = DISCOVERY_TYPES.includes(item?.type) ? item.type : "Interview";
   if (statusInput) statusInput.value = BACKLOG_STATUSES.includes(item?.status) ? item.status : "Needs Scheduling";
-  if (dateInput) dateInput.value = item?.scheduledDate || "";
+  if (dateInput) dateInput.value = item?.scheduledDate || getLocalDateStr(0);
   if (problemsInput) {
     problemsInput.value = Array.isArray(item?.linkedProblems) ? item.linkedProblems.join(", ") : "";
   }
@@ -580,13 +730,113 @@ export function openBacklogModal(item = null) {
   titleInput?.focus();
 }
 
+export function openDiscoveryFromNote({ note, text, html }) {
+  if (!note) return;
+  discoveryHooks.switchToDiscovery?.();
+  const backlog = store.discoveryState?.backlog || [];
+  const linkedBacklog = backlog.find((b) => b.id === note.backlogId || b.noteId === note.id) || null;
+  const cleanTitle = linkedBacklog
+    ? linkedBacklog.topic
+      ? `${linkedBacklog.title} — ${linkedBacklog.topic}`
+      : linkedBacklog.title
+    : String(note.title || "").replace(/^Interview:\s*/i, "");
+
+  openDiscoveryModal({
+    title: cleanTitle,
+    date: note.date || getLocalDateStr(0),
+    persona: linkedBacklog?.persona || "PM",
+    type: linkedBacklog?.type || "Interview",
+    linkedProblems: linkedBacklog?.linkedProblems || [],
+    rawNotes: text || "",
+    rawHtml: html || "",
+    backlogId: linkedBacklog?.id || "",
+    sourceNoteId: note.id,
+  });
+}
+
+export function openDiscoveryById(discoveryId) {
+  if (!discoveryId) return;
+  const exists = (store.discoveryState?.entries || []).some((e) => e.id === discoveryId);
+  if (!exists) return;
+  discoveryHooks.switchToDiscovery?.();
+  openDiscoveryDetail(discoveryId);
+}
+
+export function openGoalModal(period) {
+  const isQuarterly = period === "quarterly";
+  const modal = document.getElementById("discovery-goal-modal");
+  const titleEl = document.getElementById("discovery-goal-modal-title");
+  const periodInput = document.getElementById("discovery-goal-period");
+  const labelEl = document.getElementById("discovery-goal-label");
+  const valueInput = document.getElementById("discovery-goal-value");
+
+  const quarterLabel = document.getElementById("discovery-quarter-label")?.textContent || "This Quarter";
+  if (titleEl) {
+    titleEl.textContent = isQuarterly ? `Set ${quarterLabel} Goal` : "Set Weekly Discovery Goal";
+  }
+  if (periodInput) periodInput.value = isQuarterly ? "quarterly" : "weekly";
+  if (labelEl) {
+    labelEl.textContent = isQuarterly
+      ? `Target discovery sessions for ${quarterLabel}`
+      : "Target discovery sessions per week";
+  }
+  if (valueInput) {
+    const current = isQuarterly
+      ? store.discoveryState?.quarterlyTarget || DEFAULT_QUARTERLY_TARGET
+      : store.discoveryState?.weeklyTarget || DEFAULT_WEEKLY_TARGET;
+    valueInput.value = String(current);
+  }
+  modal?.classList.remove("hidden");
+  valueInput?.focus();
+  valueInput?.select();
+}
+
 export function closeDiscoveryModals() {
   document.getElementById("discovery-detail-modal")?.classList.add("hidden");
   document.getElementById("discovery-edit-modal")?.classList.add("hidden");
   document.getElementById("discovery-backlog-modal")?.classList.add("hidden");
+  document.getElementById("delete-discovery-modal")?.classList.add("hidden");
+  document.getElementById("discovery-goal-modal")?.classList.add("hidden");
 }
 
 export function bindDiscoveryEvents() {
+  const bindMetricGoalTrigger = (elId, period) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.addEventListener("click", () => openGoalModal(period));
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openGoalModal(period);
+      }
+    });
+  };
+  bindMetricGoalTrigger("discovery-weekly-card", "weekly");
+  bindMetricGoalTrigger("discovery-quarter-card", "quarterly");
+
+  const closeGoalModal = () => {
+    document.getElementById("discovery-goal-modal")?.classList.add("hidden");
+  };
+  document.getElementById("btn-close-discovery-goal")?.addEventListener("click", closeGoalModal);
+  document.getElementById("btn-cancel-discovery-goal")?.addEventListener("click", closeGoalModal);
+  document.getElementById("discovery-goal-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "discovery-goal-modal") closeGoalModal();
+  });
+  document.getElementById("discovery-goal-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const period = document.getElementById("discovery-goal-period")?.value;
+    const val = parseInt(document.getElementById("discovery-goal-value")?.value || "", 10);
+    if (!Number.isFinite(val) || val < 1) return;
+    if (period === "quarterly") {
+      store.discoveryState.quarterlyTarget = val;
+    } else {
+      store.discoveryState.weeklyTarget = val;
+    }
+    closeGoalModal();
+    await persistDiscovery();
+    renderDiscovery();
+  });
+
   document.getElementById("discovery-persona-filters")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-persona]");
     if (!btn) return;
@@ -661,28 +911,59 @@ export function bindDiscoveryEvents() {
   });
 
   document.getElementById("discovery-backlog-list")?.addEventListener("click", async (e) => {
-    const actionEl = e.target.closest("[data-backlog-action]");
-    if (!actionEl) return;
     const card = e.target.closest(".discovery-backlog-card");
     const id = card?.dataset.backlogId;
     if (!id) return;
-    const action = actionEl.dataset.backlogAction;
     const item = (store.discoveryState?.backlog || []).find((b) => b.id === id);
     if (!item) return;
 
+    const actionEl = e.target.closest("[data-backlog-action]");
+    if (!actionEl) {
+      openBacklogModal(item);
+      return;
+    }
+
+    const action = actionEl.dataset.backlogAction;
     if (action === "delete") {
       store.discoveryState.backlog = store.discoveryState.backlog.filter((b) => b.id !== id);
       await persistDiscovery();
       renderDiscovery();
+    } else if (action === "cycle-status") {
+      const idx = BACKLOG_STATUSES.indexOf(item.status);
+      item.status = BACKLOG_STATUSES[(idx + 1) % BACKLOG_STATUSES.length];
+      if (item.status === "Completed") {
+        scheduleCompletedBacklogHide(item.id);
+      } else {
+        clearCompletedBacklogGrace(item.id);
+      }
+      await persistDiscovery();
+      renderDiscovery();
+    } else if (action === "prep-note") {
+      if (item.noteId && discoveryHooks.hasNoteById?.(item.noteId)) {
+        discoveryHooks.openNoteById?.(item.noteId);
+      } else if (discoveryHooks.createNoteFromDiscoveryBacklog) {
+        const createdNoteId = discoveryHooks.createNoteFromDiscoveryBacklog(item);
+        if (createdNoteId) {
+          item.noteId = createdNoteId;
+          await persistDiscovery();
+          renderDiscovery();
+        }
+      }
     } else if (action === "log") {
+      const noteContent =
+        item.noteId && discoveryHooks.getNoteContentById
+          ? discoveryHooks.getNoteContentById(item.noteId)
+          : { text: "", html: "" };
       openDiscoveryModal({
-        title: item.title,
+        title: item.topic ? `${item.title} — ${item.topic}` : item.title,
         date: getLocalDateStr(0),
         persona: item.persona,
         type: item.type,
         linkedProblems: item.linkedProblems || [],
-        rawNotes: item.notes || "",
+        rawNotes: noteContent.text || item.notes || "",
+        rawHtml: noteContent.html || "",
         backlogId: item.id,
+        sourceNoteId: item.noteId || "",
       });
     }
   });
@@ -714,11 +995,32 @@ export function bindDiscoveryEvents() {
     document.getElementById("discovery-detail-modal")?.classList.add("hidden");
     openDiscoveryModal(entry);
   });
-  document.getElementById("btn-delete-discovery-detail")?.addEventListener("click", async () => {
+  document.getElementById("btn-delete-discovery-detail")?.addEventListener("click", () => {
+    const entry = (store.discoveryState?.entries || []).find((x) => x.id === ui.selectedDiscoveryId);
+    if (!entry) return;
+    const modal = document.getElementById("delete-discovery-modal");
+    const msg = document.getElementById("delete-discovery-modal-msg");
+    if (msg) {
+      msg.textContent = `Delete "${entry.title || "this discovery entry"}"? This cannot be undone.`;
+    }
+    modal?.classList.remove("hidden");
+  });
+
+  const closeDeleteDiscoveryModal = () => {
+    document.getElementById("delete-discovery-modal")?.classList.add("hidden");
+  };
+  document.getElementById("btn-close-delete-discovery-modal")?.addEventListener("click", closeDeleteDiscoveryModal);
+  document.getElementById("btn-keep-discovery")?.addEventListener("click", closeDeleteDiscoveryModal);
+  document.getElementById("delete-discovery-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "delete-discovery-modal") closeDeleteDiscoveryModal();
+  });
+  document.getElementById("btn-confirm-delete-discovery")?.addEventListener("click", async () => {
     const id = ui.selectedDiscoveryId;
     if (!id) return;
     store.discoveryState.entries = (store.discoveryState.entries || []).filter((x) => x.id !== id);
     ui.selectedDiscoveryId = null;
+    discoveryHooks.unlinkNoteDiscovery?.(id);
+    closeDeleteDiscoveryModal();
     document.getElementById("discovery-detail-modal")?.classList.add("hidden");
     await persistDiscovery();
     renderDiscovery();
@@ -738,6 +1040,7 @@ export function bindDiscoveryEvents() {
     e.preventDefault();
     const id = document.getElementById("discovery-form-id")?.value.trim();
     const backlogId = document.getElementById("discovery-form-backlog-id")?.value.trim();
+    const sourceNoteId = document.getElementById("discovery-form-source-note-id")?.value.trim();
     const title = document.getElementById("discovery-form-title")?.value.trim();
     const date = document.getElementById("discovery-form-date")?.value.trim() || getLocalDateStr(0);
     const persona = document.getElementById("discovery-form-persona")?.value || "PM";
@@ -745,7 +1048,12 @@ export function bindDiscoveryEvents() {
     const summary = document.getElementById("discovery-form-summary")?.value.trim() || "";
     const linkedProblems = parseCsvTags(document.getElementById("discovery-form-problems")?.value);
     const tags = parseCsvTags(document.getElementById("discovery-form-tags")?.value);
-    const rawNotes = document.getElementById("discovery-form-raw")?.value || "";
+    const rawEl = document.getElementById("discovery-form-raw");
+    const rawNotes = rawEl?.value || "";
+    const rawHtml =
+      rawEl && rawNotes === (rawEl.dataset.prefillRawNotes || "")
+        ? rawEl.dataset.prefillRawHtml || ""
+        : "";
     const errEl = document.getElementById("discovery-form-error");
 
     if (!title) {
@@ -770,6 +1078,8 @@ export function bindDiscoveryEvents() {
           linkedProblems,
           tags,
           rawNotes,
+          rawHtml,
+          sourceNoteId: sourceNoteId || entries[idx].sourceNoteId || "",
           updatedAt: nowIso,
         });
       }
@@ -784,7 +1094,9 @@ export function bindDiscoveryEvents() {
         linkedProblems,
         tags,
         rawNotes,
+        rawHtml,
         backlogId,
+        sourceNoteId,
         createdAt: nowIso,
         updatedAt: nowIso,
       });
@@ -792,11 +1104,16 @@ export function bindDiscoveryEvents() {
       entries.unshift(created);
     }
 
+    if (sourceNoteId) {
+      discoveryHooks.linkNoteToDiscovery?.(sourceNoteId, savedId);
+    }
+
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
       if (bk) {
         bk.status = "Completed";
         bk.discoveryId = savedId;
+        scheduleCompletedBacklogHide(bk.id);
       }
     }
 
@@ -818,26 +1135,53 @@ export function bindDiscoveryEvents() {
   });
   document.getElementById("discovery-backlog-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const id = document.getElementById("backlog-form-id")?.value.trim();
     const title = document.getElementById("backlog-form-title")?.value.trim();
     if (!title) return;
     const persona = document.getElementById("backlog-form-persona")?.value || "PM";
+    const topic = document.getElementById("backlog-form-topic")?.value.trim() || "";
     const type = document.getElementById("backlog-form-type")?.value || "Interview";
     const status = document.getElementById("backlog-form-status")?.value || "Needs Scheduling";
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const linkedProblems = parseCsvTags(document.getElementById("backlog-form-problems")?.value);
     const notes = document.getElementById("backlog-form-notes")?.value.trim() || "";
 
-    const item = normalizeBacklogItem({
-      id: `bk-${Date.now()}`,
-      title,
-      persona,
-      type,
-      status,
-      scheduledDate,
-      linkedProblems,
-      notes,
-    });
-    store.discoveryState.backlog = [item, ...(store.discoveryState.backlog || [])];
+    const backlog = store.discoveryState.backlog || [];
+    if (id) {
+      const idx = backlog.findIndex((b) => b.id === id);
+      if (idx >= 0) {
+        backlog[idx] = normalizeBacklogItem({
+          ...backlog[idx],
+          title,
+          topic,
+          persona,
+          type,
+          status,
+          scheduledDate,
+          linkedProblems,
+          notes,
+        });
+        if (status === "Completed") {
+          scheduleCompletedBacklogHide(id);
+        } else {
+          clearCompletedBacklogGrace(id);
+        }
+      }
+      store.discoveryState.backlog = backlog;
+    } else {
+      const item = normalizeBacklogItem({
+        id: `bk-${Date.now()}`,
+        title,
+        topic,
+        persona,
+        type,
+        status,
+        scheduledDate,
+        linkedProblems,
+        notes,
+      });
+      store.discoveryState.backlog = [item, ...backlog];
+    }
     document.getElementById("discovery-backlog-modal")?.classList.add("hidden");
     await persistDiscovery();
     renderDiscovery();
