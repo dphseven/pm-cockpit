@@ -6,6 +6,12 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     context,
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    // Create a regular meeting note first and verify Log Discovery & Add To-Dos are hidden when not applicable
+    await page.goto("/index.html#/notes");
+    await page.click("#btn-new-intent");
+    await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
+    await expect(page.locator("#btn-process-todos")).toHaveClass(/hidden/);
+
     await page.goto("/index.html#/discovery");
 
     await expect(page.locator("#view-title")).toHaveText("Discovery");
@@ -69,7 +75,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(page.locator(".discovery-card")).toHaveCount(1);
     await expect(page.locator(".discovery-card")).toContainText("Engineers lose context");
 
-    // Open detail drawer and copy detail Gemini prompt
+    // Open detail drawer and verify rich-formatted raw notes + copy Gemini prompt + delete speed bump
     await page.locator(".discovery-card").first().click();
     await expect(page.locator("#discovery-detail-modal")).not.toHaveClass(/hidden/);
     await expect(page.locator("#discovery-detail-raw")).toContainText("20 minutes before standup");
@@ -77,20 +83,57 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     const detailClipboard = await page.evaluate(() => navigator.clipboard.readText());
     expect(detailClipboard).toContain("Title: Engineers lose context switching between Jira and docs");
     expect(detailClipboard).toContain("20 minutes before standup");
+
+    // Delete speed bump: Keep cancels, Delete removes
+    await page.click("#btn-delete-discovery-detail");
+    await expect(page.locator("#delete-discovery-modal")).not.toHaveClass(/hidden/);
+    await page.click("#btn-keep-discovery");
+    await expect(page.locator("#delete-discovery-modal")).toHaveClass(/hidden/);
+    await expect(page.locator("#discovery-detail-modal")).not.toHaveClass(/hidden/);
     await page.click("#btn-close-discovery-detail");
 
     // Reload and confirm localStorage persistence
     await page.reload();
     await expect(page.locator("#discovery-weekly-count")).toHaveText("2");
     await expect(page.locator(".discovery-card")).toHaveCount(2);
+
+    // Click This Week card to update weekly goal (2 -> 3)
+    await page.click("#discovery-weekly-card");
+    await expect(page.locator("#discovery-goal-modal")).not.toHaveClass(/hidden/);
+    await page.fill("#discovery-goal-value", "3");
+    await page.click("#btn-save-discovery-goal");
+    await expect(page.locator("#discovery-weekly-target")).toHaveText("/ 3 target");
+    await expect(page.locator("#discovery-weekly-status")).toHaveText("In progress");
+
+    // Click Quarter card to update quarterly goal (25 -> 2 -> Target met)
+    await page.click("#discovery-quarter-card");
+    await expect(page.locator("#discovery-goal-modal")).not.toHaveClass(/hidden/);
+    await page.fill("#discovery-goal-value", "2");
+    await page.click("#btn-save-discovery-goal");
+    await expect(page.locator("#discovery-quarter-target")).toHaveText("/ 2 target");
+    await expect(page.locator("#discovery-quarter-status")).toHaveText("Target met ✓");
+
+    // Delete via speed bump and verify count drops to 1
+    await page.locator(".discovery-card").first().click();
+    await page.click("#btn-delete-discovery-detail");
+    await page.click("#btn-confirm-delete-discovery");
+    await expect(page.locator("#discovery-detail-modal")).toHaveClass(/hidden/);
+    await expect(page.locator(".discovery-card")).toHaveCount(1);
   });
 
   test("manages Interview Backlog and one-click Log Discovery pre-fills and completes session", async ({ page }) => {
+    // Create a regular meeting note first and verify Log Discovery & Add To-Dos are hidden when not applicable
+    await page.goto("/index.html#/notes");
+    await page.click("#btn-new-intent");
+    await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
+    await expect(page.locator("#btn-process-todos")).toHaveClass(/hidden/);
+
     await page.goto("/index.html#/discovery");
 
     await page.click("#btn-add-backlog");
-    await page.fill("#backlog-form-title", "Jordan Lee — VP Product");
+    await page.fill("#backlog-form-title", "Jordan Lee");
     await page.selectOption("#backlog-form-persona", "Leader");
+    await page.fill("#backlog-form-topic", "VP Product Roadmap");
     await page.selectOption("#backlog-form-type", "Interview");
     await page.selectOption("#backlog-form-status", "Needs Scheduling");
     await page.fill("#backlog-form-problems", "Executive Visibility");
@@ -98,21 +141,66 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.click("#btn-save-backlog");
 
     const backlogCard = page.locator(".discovery-backlog-card").first();
-    await expect(backlogCard).toContainText("Jordan Lee — VP Product");
-    await expect(backlogCard.locator("select")).toHaveValue("Needs Scheduling");
+    await expect(backlogCard).toContainText("Jordan Lee");
+    await expect(backlogCard).toContainText("VP Product Roadmap");
 
-    // Click Log Discovery on backlog item
-    await backlogCard.locator('button[data-backlog-action="log"]').click();
+    // Click card to edit session in place
+    await backlogCard.locator(".discovery-backlog-title").click();
+    await expect(page.locator("#discovery-backlog-modal")).not.toHaveClass(/hidden/);
+    await page.fill("#backlog-form-topic", "Quarterly Outcome View");
+    await page.click("#btn-save-backlog");
+    await expect(page.locator(".discovery-backlog-card")).toHaveCount(1);
+    await expect(backlogCard).toContainText("Quarterly Outcome View");
+
+    const statusPill = backlogCard.locator('[data-backlog-action="cycle-status"]');
+    await expect(statusPill).toHaveAttribute("data-status", "Needs Scheduling");
+
+    // Cycle status: Needs Scheduling -> Reached Out -> Scheduled
+    await statusPill.click();
+    await expect(statusPill).toHaveAttribute("data-status", "Reached Out");
+    await statusPill.click();
+    await expect(statusPill).toHaveAttribute("data-status", "Scheduled");
+
+    // Create Prep Note on scheduled date -> switches to Notes view & shows Log Discovery button
+    await backlogCard.locator('button[data-backlog-action="prep-note"]').click();
+    await expect(page.locator("#view-title")).toHaveText("Notes");
+    await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#note-title-input")).toHaveValue("Interview: Jordan Lee — Quarterly Outcome View");
+    await expect(page.locator("#note-rich-editor")).toContainText("Ask about quarterly roadmap reviews.");
+
+    // Add live meeting notes and push straight to Log Discovery
+    await page.locator("#note-rich-editor").click();
+    await page.keyboard.type("\nKey quote: We need a single quarterly rollup.");
+    await page.click("#btn-note-to-discovery");
+
+    await expect(page.locator("#view-title")).toHaveText("Discovery");
     await expect(page.locator("#discovery-edit-modal")).not.toHaveClass(/hidden/);
-    await expect(page.locator("#discovery-form-title")).toHaveValue("Jordan Lee — VP Product");
+    await expect(page.locator("#discovery-form-title")).toHaveValue("Jordan Lee — Quarterly Outcome View");
     await expect(page.locator("#discovery-form-persona")).toHaveValue("Leader");
     await expect(page.locator("#discovery-form-problems")).toHaveValue("Executive Visibility");
+    await expect(page.locator("#discovery-form-raw")).toHaveValue(/We need a single quarterly rollup\./);
 
     await page.fill("#discovery-form-summary", "Leaders want a 1-page quarterly outcome view.");
     await page.click("#btn-save-discovery");
 
-    // Backlog item should now be Completed and Discovery entry added
-    await expect(backlogCard.locator("select")).toHaveValue("Completed");
-    await expect(page.locator(".discovery-card").first()).toContainText("Jordan Lee — VP Product");
+    // Backlog item should now be Completed (visible during 1.2s grace window), then auto-hidden
+    await expect(backlogCard.locator('[data-backlog-action="cycle-status"]')).toHaveAttribute("data-status", "Completed");
+    await expect(backlogCard.locator('button[data-backlog-action="prep-note"]')).toHaveText("Open Note");
+    await expect(page.locator(".discovery-card").first()).toContainText("Jordan Lee — Quarterly Outcome View");
+
+    // Re-open the linked Note via direct navigation or during grace window: View Discovery is shown, Log Discovery is suppressed
+    await backlogCard.locator('button[data-backlog-action="prep-note"]').click();
+    await expect(page.locator("#view-title")).toHaveText("Notes");
+    await expect(page.locator("#btn-note-view-discovery")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
+    await page.click("#btn-note-view-discovery");
+    await expect(page.locator("#view-title")).toHaveText("Discovery");
+    await expect(page.locator("#discovery-detail-modal")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#discovery-detail-title")).toHaveText("Jordan Lee — Quarterly Outcome View");
+    await page.click("#btn-close-discovery-detail");
+
+    // After the 1.2s grace period, the Completed item is suppressed from Upcoming
+    await expect(page.locator(".discovery-backlog-card")).toHaveCount(0);
+    await expect(page.locator("#discovery-backlog-count")).toHaveText("0");
   });
 });

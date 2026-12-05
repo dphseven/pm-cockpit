@@ -322,6 +322,26 @@ export function renderNotesList() {
   }
 }
 
+export function updateNoteActionButtonsVisibility(note) {
+  const btnNoteToDisc = document.getElementById("btn-note-to-discovery");
+  if (btnNoteToDisc) {
+    const isDiscoveryNote = Boolean(note && (note.isDiscovery || note.backlogId));
+    const hasLoggedDiscovery = Boolean(note && note.discoveryId);
+    btnNoteToDisc.classList.toggle("hidden", !isDiscoveryNote || hasLoggedDiscovery);
+  }
+  const btnNoteViewDisc = document.getElementById("btn-note-view-discovery");
+  if (btnNoteViewDisc) {
+    btnNoteViewDisc.classList.toggle("hidden", !Boolean(note && note.discoveryId));
+  }
+  const btnProcessTodos = document.getElementById("btn-process-todos");
+  if (btnProcessTodos) {
+    const text = els.noteRichEditor && ui.selectedNoteId === note?.id
+      ? els.noteRichEditor.textContent || ""
+      : stripHtml(note?.html || "");
+    btnProcessTodos.classList.toggle("hidden", !/@todo\b/i.test(text));
+  }
+}
+
 export function renderNoteEditor() {
   if (!els.notesEditorEmpty || !els.notesEditorActive) return;
   const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
@@ -339,6 +359,7 @@ export function renderNoteEditor() {
     els.noteRescheduleDate.value = note.date || getLocalDateStr(0);
   }
   els.noteRichEditor.innerHTML = sanitizeTodoHtml(note.html || "");
+  updateNoteActionButtonsVisibility(note);
   hydrateEditorMedia(els.noteRichEditor);
   els.notesSaveFeedback.classList.remove("is-saving");
   els.notesSaveFeedback.textContent = "";
@@ -418,6 +439,8 @@ export function highlightNoteEditorMatches(scrollToFirst = false) {
 }
 
 function scheduleNoteSave(immediate = false) {
+  const currentNote = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
+  if (currentNote) updateNoteActionButtonsVisibility(currentNote);
   if (ui.notesSaveTimer) {
     clearTimeout(ui.notesSaveTimer);
     ui.notesSaveTimer = null;
@@ -505,6 +528,123 @@ function rescheduleSelectedNote(newDate) {
   persistNotes();
   renderNotesList();
   renderNoteEditor();
+}
+
+let notesDiscoveryOpener = null;
+let notesDiscoveryViewer = null;
+
+export function registerNotesDiscoveryOpener(fn) {
+  notesDiscoveryOpener = fn;
+}
+
+export function registerNotesDiscoveryViewer(fn) {
+  notesDiscoveryViewer = fn;
+}
+
+export function linkNoteToDiscovery(noteId, discoveryId) {
+  if (!noteId || !discoveryId) return;
+  const note = store.notesState.notes.find((n) => n.id === noteId);
+  if (!note) return;
+  note.discoveryId = discoveryId;
+  persistNotes();
+  if (ui.selectedNoteId === note.id) {
+    renderNoteEditor();
+  }
+}
+
+export function unlinkNoteDiscovery(discoveryId) {
+  if (!discoveryId) return;
+  let changed = false;
+  for (const n of store.notesState.notes) {
+    if (n.discoveryId === discoveryId) {
+      delete n.discoveryId;
+      changed = true;
+    }
+  }
+  if (changed) {
+    persistNotes();
+    renderNoteEditor();
+  }
+}
+
+export function hasNoteById(noteId) {
+  if (!noteId) return false;
+  return store.notesState.notes.some((n) => n.id === noteId);
+}
+
+function htmlToMultilineText(html) {
+  if (!html) return "";
+  const div = document.createElement("div");
+  div.innerHTML = sanitizeTodoHtml(html);
+  const blocks = div.querySelectorAll("p, div, li, h1, h2, h3, h4");
+  if (blocks.length > 0) {
+    const lines = [];
+    blocks.forEach((b) => {
+      if (b.querySelector("p, div, li")) return;
+      const t = (b.textContent || "").trim();
+      if (t) lines.push(b.tagName === "LI" ? `- ${t}` : t);
+    });
+    if (lines.length > 0) return lines.join("\n");
+  }
+  return (div.textContent || "").trim();
+}
+
+export function getNoteContentById(noteId) {
+  const note = store.notesState.notes.find((n) => n.id === noteId);
+  if (!note) return { text: "", html: "" };
+  const rawHtml =
+    ui.selectedNoteId === note.id && els.noteRichEditor && ui.activeView === "notes"
+      ? els.noteRichEditor.innerHTML
+      : note.html || "";
+  return {
+    text: htmlToMultilineText(rawHtml),
+    html: sanitizeTodoHtml(rawHtml),
+  };
+}
+
+export function getNotePlainTextById(noteId) {
+  return getNoteContentById(noteId).text;
+}
+
+export function createNoteFromDiscoveryBacklog(backlogItem) {
+  flushPendingNoteSave();
+  const targetDate = backlogItem?.scheduledDate || getLocalDateStr(0);
+  const title = `Interview: ${backlogItem?.title || "Participant"}${backlogItem?.topic ? ` — ${backlogItem.topic}` : ""}`;
+  const problems = Array.isArray(backlogItem?.linkedProblems) && backlogItem.linkedProblems.length
+    ? backlogItem.linkedProblems.join(", ")
+    : "None";
+
+  const prepLines = String(backlogItem?.notes || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const prepHtml = prepLines.length
+    ? `<ul>${prepLines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`
+    : "<p><br></p>";
+
+  const html = sanitizeTodoHtml(
+    `<p><strong>Persona:</strong> ${escapeHtml(backlogItem?.persona || "PM")} · <strong>Type:</strong> ${escapeHtml(backlogItem?.type || "Interview")}</p>` +
+    `<p><strong>Topic:</strong> ${escapeHtml(backlogItem?.topic || "General")}</p>` +
+    `<p><strong>Linked Problems:</strong> ${escapeHtml(problems)}</p>` +
+    `<p><strong>Prep Questions &amp; Notes:</strong></p>` +
+    prepHtml +
+    `<p><strong>Session Notes:</strong></p><p><br></p>`
+  );
+
+  const note = {
+    id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    date: targetDate,
+    title,
+    html,
+    isDiscovery: true,
+    backlogId: backlogItem?.id || "",
+    updatedAt: new Date().toISOString(),
+  };
+
+  store.notesState.notes.unshift(note);
+  persistNotes();
+  openNoteById(note.id);
+  return note.id;
 }
 
 export function openNoteById(noteId) {
@@ -663,6 +803,19 @@ export function bindNotesEvents() {
     }
   });
   document.getElementById("btn-process-todos")?.addEventListener("click", processNoteTodoTags);
+  document.getElementById("btn-note-to-discovery")?.addEventListener("click", () => {
+    flushPendingNoteSave();
+    const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note || !notesDiscoveryOpener) return;
+    const { text, html } = getNoteContentById(note.id);
+    notesDiscoveryOpener({ note, text, html });
+  });
+  document.getElementById("btn-note-view-discovery")?.addEventListener("click", () => {
+    flushPendingNoteSave();
+    const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
+    if (!note?.discoveryId || !notesDiscoveryViewer) return;
+    notesDiscoveryViewer(note.discoveryId);
+  });
   document.getElementById("btn-notes-today")?.addEventListener("click", () => {
     ui.notesStartOffset = DEFAULT_NOTES_START_OFFSET;
     ui.notesEndOffset = 0;
