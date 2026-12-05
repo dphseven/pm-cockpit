@@ -23,6 +23,9 @@ const COMMANDS = [
   { label: "Go to Roadmap", shortcut: "View", action: () => switchView("roadmap") },
   { label: "Go to To-Dos", shortcut: "View", action: () => switchView("todos") },
   { label: "Go to Notes", shortcut: "View", action: () => switchView("notes") },
+  { label: "Go to Discovery", shortcut: "View", action: () => switchView("discovery") },
+  { label: "Go to Problems & Opportunities", shortcut: "View", action: () => switchView("opportunities") },
+  { label: "Go to Ideas", shortcut: "View", action: () => switchView("ideas") },
   { label: "Go to Jira", shortcut: "View", action: () => switchView("jira") },
   { label: "Go to Settings", shortcut: "View", action: () => switchView("settings") },
   {
