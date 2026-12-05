@@ -162,6 +162,7 @@ code {
   height: 30px;
   flex-shrink: 0;
   display: block;
+  color: var(--text);
 }
 
 .brand-mark {
