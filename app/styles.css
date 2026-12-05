@@ -854,6 +854,12 @@ code {
   border-color: var(--accent);
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-dim);
+  opacity: 1;
+}
+
 .form-actions {
   display: flex;
   align-items: center;
