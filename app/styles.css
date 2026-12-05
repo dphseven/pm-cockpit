@@ -54,6 +54,7 @@
   --accent: #10b981;
   --accent-hover: #34d399;
   --accent-soft: rgba(16, 185, 129, 0.15);
+  --accent-fg: #042117;
   --green: #4ade80;
   --green-soft: rgba(74, 222, 128, 0.15);
 }
