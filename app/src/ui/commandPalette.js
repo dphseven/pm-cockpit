@@ -99,9 +99,10 @@ const COMMANDS = [
     action: () => clickHorizon(`q${q}`),
   })),
   { label: "Filter: All Horizons", shortcut: "Intent", action: () => clickHorizon("all") },
-  { label: "Export intent.json", shortcut: "JSON", action: () => cmdActions.exportJsonFile?.() },
   { label: "Export todos.json", shortcut: "JSON", action: () => downloadJson("todos.json", store.todosState) },
   { label: "Export notes.json", shortcut: "JSON", action: () => downloadJson("notes.json", store.notesState) },
+  { label: "Export discovery.json", shortcut: "JSON", action: () => downloadJson("discovery.json", store.discoveryState) },
+  { label: "Export intent.json", shortcut: "JSON", action: () => cmdActions.exportJsonFile?.() },
   { label: "View / Edit Raw intent.json", shortcut: "JSON", action: () => cmdActions.openRawJsonModal?.() },
   { label: "Toggle Dark / Light Theme", shortcut: "UI", action: () => toggleTheme() },
 ];
