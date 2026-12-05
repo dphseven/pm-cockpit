@@ -48,6 +48,7 @@ export function loadViewPrefs() {
     roadmapCompressed: false,
     roadmapShowDone: true,
     roadmapGroupByProduct: false,
+    todoSortMode: "importance",
   };
   try {
     const parsed = readDomainStorage("prefs", PREFS_STORAGE_KEY);
@@ -59,6 +60,7 @@ export function loadViewPrefs() {
         roadmapCompressed: typeof parsed.roadmapCompressed === "boolean" ? parsed.roadmapCompressed : defaults.roadmapCompressed,
         roadmapShowDone: typeof parsed.roadmapShowDone === "boolean" ? parsed.roadmapShowDone : defaults.roadmapShowDone,
         roadmapGroupByProduct: typeof parsed.roadmapGroupByProduct === "boolean" ? parsed.roadmapGroupByProduct : defaults.roadmapGroupByProduct,
+        todoSortMode: parsed.todoSortMode === "urgency" ? "urgency" : "importance",
       };
     }
   } catch {
@@ -74,8 +76,7 @@ export const ui = {
   horizonFilter: "all",
   statusFilter: "all",
   todoStatusFilter: "all",
-  todoPriorityFilter: "all",
-  showDoneTodos: false,
+  todoSortMode: initialViewPrefs.todoSortMode,
   intentCompact: initialViewPrefs.intentCompact,
   intentGroupByProduct: initialViewPrefs.intentGroupByProduct,
   intentGroupByStage: initialViewPrefs.intentGroupByStage,
@@ -128,6 +129,7 @@ export function saveViewPrefs() {
         roadmapCompressed: ui.roadmapCompressed,
         roadmapShowDone: ui.roadmapShowDone,
         roadmapGroupByProduct: ui.roadmapGroupByProduct,
+        todoSortMode: ui.todoSortMode,
       },
       PREFS_STORAGE_KEY
     );
@@ -162,7 +164,7 @@ export const els = {
   statusBtns: document.querySelectorAll("#status-filters .pill"),
   intentList: document.getElementById("intent-list"),
   todoStatusBtns: document.querySelectorAll("#todo-status-filters .seg-btn"),
-  todoPriorityBtns: document.querySelectorAll("#todo-priority-filters .pill[data-todo-priority]"),
+  todoSortBtns: document.querySelectorAll("#todo-sort-mode .seg-btn"),
   todosTbody: document.getElementById("todos-tbody"),
   notesImportInput: document.getElementById("notes-import-input"),
   notesImportDate: document.getElementById("notes-import-date"),

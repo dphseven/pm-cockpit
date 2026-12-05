@@ -954,7 +954,7 @@ code {
 
 /* To-Dos Table View */
 .todos-controls {
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: 12px;
 }
 
@@ -1065,6 +1065,26 @@ code {
 
 .todo-date-input:focus {
   border-color: var(--accent);
+}
+
+.todo-date-input.is-overdue {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.todo-date-input.is-today {
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+[data-theme="light"] .todo-date-input.is-overdue {
+  color: #dc2626;
+}
+
+[data-theme="light"] .todo-date-input.is-today {
+  color: #b45309;
 }
 
 .col-date-cell {

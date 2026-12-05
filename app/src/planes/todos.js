@@ -11,10 +11,12 @@
  */
 
 import { writeDomainStorage, readDomainStorage } from "../core/env.js";
-import { store, ui, els, TODOS_STORAGE_KEY, writeFolderJson } from "../core/state.js";
+import { store, ui, els, TODOS_STORAGE_KEY, writeFolderJson, saveViewPrefs } from "../core/state.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
+import { getLocalDateStr } from "../core/utils.js";
 
 let openNoteByIdHandler = null;
+let pinnedNewTodoId = null;
 
 export function registerTodosNoteOpener(fn) {
   openNoteByIdHandler = fn;
@@ -37,14 +39,32 @@ export async function persistTodos() {
   await writeFolderJson("todos.json", store.todosState);
 }
 
+const PRIORITY_RANK = { P0: 4, P1: 3, P2: 2, someday: 1, none: 0 };
+
+function compareStarred(a, b) {
+  return (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
+}
+
+function comparePriority(a, b) {
+  return (PRIORITY_RANK[b.priority || "none"] ?? 0) - (PRIORITY_RANK[a.priority || "none"] ?? 0);
+}
+
+function compareTargetDate(a, b) {
+  const aDate = a.targetDate || "";
+  const bDate = b.targetDate || "";
+  if (aDate && bDate) return aDate.localeCompare(bDate);
+  if (aDate) return -1;
+  if (bDate) return 1;
+  return 0;
+}
+
 export function getFilteredTodos() {
   return store.todosState.todos
     .filter((t) => {
       if (ui.todoStatusFilter !== "all" && t.status !== ui.todoStatusFilter) return false;
-      if (ui.todoStatusFilter !== "done" && t.status === "done" && !ui.showDoneTodos && !ui.pendingDoneIds.has(t.id)) {
+      if (ui.todoStatusFilter !== "done" && t.status === "done" && !ui.pendingDoneIds.has(t.id)) {
         return false;
       }
-      if (ui.todoPriorityFilter !== "all" && (t.priority || "none") !== ui.todoPriorityFilter) return false;
       if (ui.searchQuery) {
         const plain = stripHtml(t.html || "");
         const hay = [plain, t.requestor, t.priority, t.status].join(" ").toLowerCase();
@@ -53,10 +73,14 @@ export function getFilteredTodos() {
       return true;
     })
     .sort((a, b) => {
-      const sDiff = (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
-      if (sDiff !== 0) return sDiff;
-      const rank = { P0: 4, P1: 3, P2: 2, someday: 1, none: 0 };
-      return (rank[b.priority || "none"] ?? 0) - (rank[a.priority || "none"] ?? 0);
+      if (pinnedNewTodoId) {
+        if (a.id === pinnedNewTodoId && b.id !== pinnedNewTodoId) return -1;
+        if (b.id === pinnedNewTodoId && a.id !== pinnedNewTodoId) return 1;
+      }
+      if (ui.todoSortMode === "urgency") {
+        return compareTargetDate(a, b) || compareStarred(a, b) || comparePriority(a, b);
+      }
+      return compareStarred(a, b) || comparePriority(a, b) || compareTargetDate(a, b);
     });
 }
 
@@ -65,12 +89,14 @@ function clearPendingTodoResort() {
     clearTimeout(ui.todoSortTimer);
     ui.todoSortTimer = null;
   }
+  pinnedNewTodoId = null;
 }
 
 function scheduleTodoResort(delayMs = 900) {
   clearPendingTodoResort();
   ui.todoSortTimer = setTimeout(() => {
     ui.todoSortTimer = null;
+    pinnedNewTodoId = null;
     renderTodos();
   }, delayMs);
 }
@@ -88,9 +114,25 @@ export function addTodo() {
     requestor: "",
     updatedAt: new Date().toISOString(),
   };
+  pinnedNewTodoId = newTodo.id;
   store.todosState.todos.unshift(newTodo);
   persistTodos();
   renderTodos(newTodo.id);
+}
+
+function applyTodoDateTheme(dateInput, dateVal) {
+  const todayStr = getLocalDateStr(0);
+  const hasDate = Boolean(dateVal);
+  dateInput.classList.toggle("is-empty", !hasDate);
+  dateInput.classList.toggle("is-overdue", hasDate && dateVal < todayStr);
+  dateInput.classList.toggle("is-today", hasDate && dateVal === todayStr);
+  dateInput.title = !hasDate
+    ? "Set target date"
+    : dateVal < todayStr
+      ? "Past target date"
+      : dateVal === todayStr
+        ? "Due today"
+        : "";
 }
 
 export function renderTodos(focusTodoId = null) {
@@ -139,7 +181,7 @@ export function renderTodos(focusTodoId = null) {
         delete ui.pendingDoneTimers[todo.id];
       }
 
-      if (next === "done" && !ui.showDoneTodos && ui.todoStatusFilter !== "done") {
+      if (next === "done" && ui.todoStatusFilter !== "done") {
         ui.pendingDoneIds.add(todo.id);
         ui.pendingDoneTimers[todo.id] = setTimeout(() => {
           ui.pendingDoneIds.delete(todo.id);
@@ -234,15 +276,15 @@ export function renderTodos(focusTodoId = null) {
     tdDate.className = "col-date-cell";
     const dateInput = document.createElement("input");
     dateInput.type = "date";
-    dateInput.className = "todo-date-input" + (todo.targetDate ? "" : " is-empty");
+    dateInput.className = "todo-date-input";
     dateInput.value = todo.targetDate || "";
-    dateInput.title = todo.targetDate ? "" : "Set target date";
+    applyTodoDateTheme(dateInput, dateInput.value);
     dateInput.addEventListener("change", () => {
       todo.targetDate = dateInput.value;
-      dateInput.classList.toggle("is-empty", !dateInput.value);
-      dateInput.title = dateInput.value ? "" : "Set target date";
+      applyTodoDateTheme(dateInput, dateInput.value);
       todo.updatedAt = new Date().toISOString();
       persistTodos();
+      scheduleTodoResort();
     });
     tdDate.appendChild(dateInput);
 
@@ -299,6 +341,16 @@ export function renderTodos(focusTodoId = null) {
     tr.appendChild(tdBlocked);
     tr.appendChild(tdReq);
     tr.appendChild(tdActions);
+    if (todo.id === pinnedNewTodoId) {
+      tr.addEventListener("focusout", (e) => {
+        if (pinnedNewTodoId !== todo.id) return;
+        if (e.relatedTarget && tr.contains(e.relatedTarget)) return;
+        if (!ui.todoSortTimer) {
+          pinnedNewTodoId = null;
+          renderTodos();
+        }
+      });
+    }
     els.todosTbody.appendChild(tr);
 
     if (focusTodoId && todo.id === focusTodoId) {
@@ -317,25 +369,14 @@ export function bindTodoEvents() {
     });
   });
 
-  els.todoPriorityBtns.forEach((btn) => {
+  els.todoSortBtns.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.todoSort === ui.todoSortMode);
     btn.addEventListener("click", () => {
       clearPendingTodoResort();
-      ui.todoPriorityFilter = btn.dataset.todoPriority;
-      els.todoPriorityBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      ui.todoSortMode = btn.dataset.todoSort === "urgency" ? "urgency" : "importance";
+      els.todoSortBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      saveViewPrefs();
       renderTodos();
     });
-  });
-
-  document.getElementById("btn-toggle-done-todos")?.addEventListener("click", (e) => {
-    clearPendingTodoResort();
-    ui.showDoneTodos = !ui.showDoneTodos;
-    e.currentTarget.classList.toggle("active", ui.showDoneTodos);
-    e.currentTarget.setAttribute("aria-pressed", ui.showDoneTodos ? "true" : "false");
-    if (ui.showDoneTodos) {
-      Object.values(ui.pendingDoneTimers).forEach((t) => clearTimeout(t));
-      ui.pendingDoneTimers = {};
-      ui.pendingDoneIds.clear();
-    }
-    renderTodos();
   });
 }

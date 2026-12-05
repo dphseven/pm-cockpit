@@ -133,7 +133,7 @@ function scrollTodayIntoView() {
   const todayHeader = pane.querySelector(".notes-day-header.is-today");
   const todayGroup = todayHeader?.closest(".notes-day-group");
   if (!todayGroup) {
-    pane.scrollTop = pane.scrollHeight;
+    pane.scrollTop = 0;
     return;
   }
   const controls = pane.querySelector(".notes-list-controls");
@@ -146,20 +146,8 @@ function scrollTodayIntoView() {
 }
 
 function loadEarlierNotesChunk() {
-  const pane = els.notesListPane;
-  const prevScrollHeight = pane ? pane.scrollHeight : 0;
-  const prevScrollTop = pane ? pane.scrollTop : 0;
-
   ui.notesStartOffset = stepNotesWeekdays(ui.notesStartOffset, NOTES_CHUNK_WEEKDAYS, -1);
   renderNotesList();
-
-  if (pane) {
-    isAdjustingNotesScroll = true;
-    pane.scrollTop = prevScrollTop + (pane.scrollHeight - prevScrollHeight);
-    requestAnimationFrame(() => {
-      isAdjustingNotesScroll = false;
-    });
-  }
 }
 
 function ensureDateOffsetVisible(dateStr) {
@@ -197,7 +185,7 @@ export function renderNotesList() {
         })
         .map((n) => n.date)
     );
-    datesToRender = Array.from(matchingDates).sort();
+    datesToRender = Array.from(matchingDates).sort((a, b) => b.localeCompare(a));
   } else {
     for (let offset = ui.notesStartOffset; offset <= ui.notesEndOffset; offset++) {
       const dStr = getLocalDateStr(offset);
@@ -213,6 +201,7 @@ export function renderNotesList() {
       )
     ).sort();
     datesToRender.push(...extraFutureDates);
+    datesToRender.reverse();
   }
 
   els.notesDaysContainer.innerHTML = "";
@@ -680,26 +669,12 @@ export function bindNotesEvents() {
     notesNeedsInitialScroll = true;
     renderNotesList();
   });
-  document.getElementById("btn-load-prev-day")?.addEventListener("click", () => {
-    loadEarlierNotesChunk();
-  });
-  document.getElementById("btn-load-next-day")?.addEventListener("click", () => {
-    ui.notesEndOffset = stepNotesOffset(ui.notesEndOffset, 1);
-    renderNotesList();
-    if (els.notesListPane) {
-      isAdjustingNotesScroll = true;
-      els.notesListPane.scrollTop = els.notesListPane.scrollHeight;
-      requestAnimationFrame(() => {
-        isAdjustingNotesScroll = false;
-      });
-    }
-  });
   els.notesListPane?.addEventListener("scroll", () => {
     const el = els.notesListPane;
     if (isAdjustingNotesScroll) return;
     if (ui.activeView === "notes" && ui.searchQuery) return;
     if (el.scrollHeight <= el.clientHeight) return;
-    if (el.scrollTop <= 24) {
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
       loadEarlierNotesChunk();
     }
   });

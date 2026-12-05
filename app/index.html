@@ -381,24 +381,17 @@
       <!-- TO-DOS VIEW -->
       <section class="view-section" id="view-todos">
         <div class="controls-bar todos-controls">
+          <div class="segmented-control" id="todo-sort-mode" role="tablist" aria-label="To-Do Sort">
+            <button class="seg-btn active" data-todo-sort="importance" title="Sort by Starred, Priority, then Target Date">Importance</button>
+            <button class="seg-btn" data-todo-sort="urgency" title="Sort by Target Date, Starred, then Priority">Urgency</button>
+          </div>
+
           <div class="segmented-control" id="todo-status-filters" role="tablist" aria-label="To-Do Status">
             <button class="seg-btn active" data-todo-status="all">All</button>
             <button class="seg-btn" data-todo-status="todo">To-Do</button>
             <button class="seg-btn" data-todo-status="doing">Doing</button>
             <button class="seg-btn" data-todo-status="done">Done</button>
           </div>
-
-          <div class="status-pills" id="todo-priority-filters">
-            <button class="pill active" data-todo-priority="all">All Priorities</button>
-            <button class="pill" data-todo-priority="P0">P0</button>
-            <button class="pill" data-todo-priority="P1">P1</button>
-            <button class="pill" data-todo-priority="P2">P2</button>
-            <button class="pill" data-todo-priority="someday">Some Day</button>
-          </div>
-
-          <button type="button" class="pill todo-done-toggle" id="btn-toggle-done-todos" aria-pressed="false" title="Show or hide completed to-dos">
-            Show Done
-          </button>
         </div>
 
         <div class="todos-table-wrap">
@@ -428,13 +421,7 @@
         <div class="notes-workspace">
           <div class="notes-list-pane" id="notes-list-pane">
             <div class="notes-list-controls">
-              <button type="button" class="btn btn-xs btn-ghost notes-load-btn" id="btn-load-prev-day" title="Load 5 earlier weekdays">
-                ↑ Earlier
-              </button>
-              <button type="button" class="btn btn-xs btn-secondary" id="btn-notes-today" title="Jump to Today">Today</button>
-              <button type="button" class="btn btn-xs btn-ghost notes-load-btn" id="btn-load-next-day" title="Add next weekday">
-                Next ›
-              </button>
+              <button type="button" class="btn btn-xs btn-secondary notes-load-btn" id="btn-notes-today" title="Jump to Today">Go to Today</button>
             </div>
             <div class="notes-days-container" id="notes-days-container">
               <!-- Rendered by app.js -->
