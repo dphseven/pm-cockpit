@@ -316,6 +316,7 @@ function bindGlobalEvents() {
   document.getElementById("btn-export-intents")?.addEventListener("click", exportJsonFile);
   document.getElementById("btn-export-todos")?.addEventListener("click", () => downloadJson("todos.json", store.todosState));
   document.getElementById("btn-export-notes")?.addEventListener("click", () => downloadJson("notes.json", store.notesState));
+  document.getElementById("btn-export-discovery")?.addEventListener("click", () => downloadJson("discovery.json", store.discoveryState));
   document.getElementById("btn-close-json-modal").addEventListener("click", () => els.jsonModal.classList.add("hidden"));
   document.getElementById("btn-copy-raw-json").addEventListener("click", () => {
     navigator.clipboard?.writeText(els.rawJsonTextarea.value);
