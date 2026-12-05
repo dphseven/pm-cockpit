@@ -92,6 +92,16 @@ import {
   renderJira,
   bindJiraEvents,
 } from "./planes/jira.js";
+import {
+  loadDiscovery,
+  hydrateDiscoveryFromServer,
+  persistDiscovery,
+  normalizeDiscoveryState,
+  openDiscoveryModal,
+  closeDiscoveryModals,
+  renderDiscovery,
+  bindDiscoveryEvents,
+} from "./planes/discovery.js";
 
 function loadProfile() {
   try {
@@ -125,6 +135,10 @@ async function loadPiCalendar() {
     const url = ENV.piCalendarUrl || resolveAssetUrl("reference-data/pi-calendar.json");
     const res = await fetch(url);
     if (!res.ok) return;
+    if (res.headers.get("X-Cockpit-Data-Api") === "1") {
+      ui.hasDataServer = true;
+      hydrateDiscoveryFromServer();
+    }
     const data = await res.json();
     if (data && Array.isArray(data.sprints)) {
       store.piCalendar = data.sprints;
@@ -149,6 +163,7 @@ function wireModuleHooks() {
     renderTodos,
     renderNotesList,
     renderNoteEditor,
+    renderDiscovery,
     renderJira,
     syncRoadmapControls,
     flushPendingIntentSave,
@@ -158,10 +173,12 @@ function wireModuleHooks() {
 
   registerFolderSyncHooks({
     normalizeImportedJson,
+    normalizeDiscoveryState,
     normalizeJiraPayload: (parsed) => normalizeJiraPayload(parsed, store.jiraState.config?.baseUrl || ""),
     persistState,
     persistTodos,
     persistNotes,
+    persistDiscovery,
     persistJira,
     render,
     renderJira,
@@ -174,6 +191,7 @@ function wireModuleHooks() {
     startNewIntent,
     addTodo,
     addMeetingNote,
+    openDiscoveryModal,
     exportJsonFile,
     openRawJsonModal,
   });
@@ -214,6 +232,8 @@ function bindGlobalEvents() {
     } else if (ui.activeView === "notes") {
       renderNotesList();
       highlightNoteEditorMatches(true);
+    } else if (ui.activeView === "discovery") {
+      renderDiscovery();
     } else if (ui.activeView === "jira") {
       renderJira();
     } else if (ui.activeView === "roadmap") {
@@ -245,6 +265,8 @@ function bindGlobalEvents() {
       addTodo();
     } else if (ui.activeView === "notes") {
       addMeetingNote();
+    } else if (ui.activeView === "discovery") {
+      openDiscoveryModal();
     } else if (ui.activeView === "jira") {
       syncJiraNow();
     } else {
@@ -264,6 +286,7 @@ function bindGlobalEvents() {
       intent: store.state,
       todos: store.todosState,
       notes: store.notesState,
+      discovery: store.discoveryState,
       jira: store.jiraState,
     });
   });
@@ -332,6 +355,7 @@ function bindGlobalEvents() {
       els.importMeetingsModal?.classList.add("hidden");
       els.jiraModal?.classList.add("hidden");
       document.getElementById("jira-create-modal")?.classList.add("hidden");
+      closeDiscoveryModals();
       closeMediaLightbox();
     }
   });
@@ -349,6 +373,7 @@ function hydrateAllStores() {
   store.state = loadState();
   store.todosState = loadTodos();
   store.notesState = loadNotes();
+  store.discoveryState = loadDiscovery();
   store.jiraState = loadJira();
   store.profileState = loadProfile();
   ui.selectedId = store.state.intents[0] ? store.state.intents[0].id : null;
@@ -371,6 +396,7 @@ function init() {
   bindRoadmapEvents();
   bindTodoEvents();
   bindNotesEvents();
+  bindDiscoveryEvents();
   bindJiraEvents();
   syncIntentControls();
   syncRoadmapControls();
@@ -394,6 +420,7 @@ function init() {
           intent: store.state,
           todos: store.todosState,
           notes: store.notesState,
+          discovery: store.discoveryState,
           jira: store.jiraState,
           profile: store.profileState,
         }),
@@ -403,6 +430,7 @@ function init() {
           render();
           renderTodos();
           renderNotesList();
+          renderDiscovery();
           renderJira();
         },
       });

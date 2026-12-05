@@ -17,6 +17,7 @@ import { getLocalDateStr } from "./utils.js";
 export const STORAGE_KEY = "pm_cockpit_intent_v1";
 export const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
 export const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
+export const DISCOVERY_STORAGE_KEY = "pm_cockpit_discovery_v1";
 export const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
 export const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
 export const THEME_KEY = "pm_cockpit_theme";
@@ -35,6 +36,7 @@ export const store = {
   state: { operatingFocus: "", intents: [] },
   todosState: { todos: [] },
   notesState: { notes: [] },
+  discoveryState: { weeklyTarget: 2, entries: [], backlog: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
   profileState: { name: "", sprintEndDate: "" },
   piCalendar: [],
@@ -111,6 +113,10 @@ export const ui = {
   notesSaveTimer: null,
   notesFeedbackTimer: null,
   dragNoteId: null,
+  discoveryPersonaFilter: "all",
+  discoveryTypeFilter: "all",
+  discoveryProblemFilter: "",
+  selectedDiscoveryId: null,
   draftDocs: [],
   saveTimer: null,
   saveFeedbackTimer: null,

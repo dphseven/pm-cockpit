@@ -77,6 +77,14 @@ const COMMANDS = [
     },
   },
   {
+    label: "New Discovery",
+    shortcut: "Create",
+    action: () => {
+      if (ui.activeView !== "discovery") switchView("discovery");
+      cmdActions.openDiscoveryModal?.();
+    },
+  },
+  {
     label: "Import Meetings (7am)",
     shortcut: "Notes",
     action: () => {
