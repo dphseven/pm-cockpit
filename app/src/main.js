@@ -34,6 +34,7 @@ import {
   switchView,
   render,
   applySavedTheme,
+  setTheme,
   switchSettingsTab,
   renderSettings,
 } from "./ui/navigation.js";
@@ -337,12 +338,7 @@ function bindGlobalEvents() {
   });
   document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const next = btn.dataset.themeChoice;
-      if (next === "dark" || next === "light") {
-        document.documentElement.setAttribute("data-theme", next);
-        localStorage.setItem(THEME_KEY, next);
-        renderSettings();
-      }
+      setTheme(btn.dataset.themeChoice);
     });
   });
   document.getElementById("btn-settings-connect-folder")?.addEventListener("click", connectLocalFolder);
