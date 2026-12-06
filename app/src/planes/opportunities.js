@@ -41,6 +41,7 @@ function normalizeProblemItem(item) {
     summary: String(safe.summary || "").trim(),
     type: PROBLEM_TYPES.includes(safe.type) ? safe.type : "Problem",
     origin: PROBLEM_ORIGINS.includes(safe.origin) ? safe.origin : "Customer Discovery",
+    source: String(safe.source || "").trim(),
     status: PROBLEM_STATUSES.includes(safe.status) ? safe.status : "New",
     linkedDiscovery: Array.isArray(safe.linkedDiscovery)
       ? safe.linkedDiscovery.map(normalizeLinkedDiscovery).filter((l) => l.discoveryId)
@@ -90,33 +91,64 @@ export async function hydrateProblemsFromServer() {
   }
 }
 
+const STATUS_SORT_ORDER = {
+  Validated: 0,
+  New: 1,
+  Addressed: 2,
+  Parked: 3,
+};
+
+function countSupports(item) {
+  return item.linkedDiscovery.filter((l) => l.relation === "supports").length;
+}
+
+function netEvidenceScore(item) {
+  let score = 0;
+  for (const l of item.linkedDiscovery) {
+    score += l.relation === "contradicts" ? -1 : 1;
+  }
+  return score;
+}
+
 function getFilteredProblems(allProblems) {
   const query = (ui.searchQuery || "").trim().toLowerCase();
-  return allProblems.filter((item) => {
-    if (ui.problemsTypeFilter !== "all" && item.type !== ui.problemsTypeFilter) return false;
-    if (ui.problemsStatusFilter !== "all") {
-      if (item.status !== ui.problemsStatusFilter) return false;
-    } else if (!query && (item.status === "Addressed" || item.status === "Parked")) {
-      return false;
-    }
-    if (ui.problemsOriginFilter !== "all" && item.origin !== ui.problemsOriginFilter) return false;
-    if (query) {
-      const haystack = [
-        item.id,
-        item.title,
-        item.summary,
-        item.type,
-        item.origin,
-        item.status,
-        ...item.tags,
-        ...item.linkedDiscovery.map((l) => `${l.discoveryId} ${l.note}`),
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(query)) return false;
-    }
-    return true;
-  });
+  return allProblems
+    .filter((item) => {
+      if (ui.problemsTypeFilter !== "all" && item.type !== ui.problemsTypeFilter) return false;
+      if (ui.problemsStatusFilter !== "all") {
+        if (item.status !== ui.problemsStatusFilter) return false;
+      } else if (!query && (item.status === "Addressed" || item.status === "Parked")) {
+        return false;
+      }
+      if (ui.problemsOriginFilter !== "all" && item.origin !== ui.problemsOriginFilter) return false;
+      if (query) {
+        const haystack = [
+          item.id,
+          item.title,
+          item.summary,
+          item.type,
+          item.origin,
+          item.source,
+          item.status,
+          ...item.tags,
+          ...item.linkedDiscovery.map((l) => `${l.discoveryId} ${l.note}`),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const rankA = STATUS_SORT_ORDER[a.status] ?? 99;
+      const rankB = STATUS_SORT_ORDER[b.status] ?? 99;
+      if (rankA !== rankB) return rankA - rankB;
+      const netDiff = netEvidenceScore(b) - netEvidenceScore(a);
+      if (netDiff !== 0) return netDiff;
+      const supDiff = countSupports(b) - countSupports(a);
+      if (supDiff !== 0) return supDiff;
+      return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    });
 }
 
 function statusClass(status) {
@@ -166,7 +198,9 @@ function syncFilterControls() {
 }
 
 function renderMetrics(allProblems) {
-  const total = allProblems.length;
+  const openCount = allProblems.filter(
+    (p) => p.status !== "Addressed" && p.status !== "Parked"
+  ).length;
   const validated = allProblems.filter((p) => p.status === "Validated").length;
   const newCount = allProblems.filter((p) => p.status === "New").length;
 
@@ -174,9 +208,39 @@ function renderMetrics(allProblems) {
     const el = document.getElementById(id);
     if (el) el.textContent = String(val);
   };
-  setText("opp-total-count", total);
+  setText("opp-open-count", openCount);
   setText("opp-validated-count", validated);
   setText("opp-new-count", newCount);
+}
+
+function renderProblemCard(item) {
+  const isSelected = item.id === ui.selectedProblemId;
+  const supportsCount = item.linkedDiscovery.filter((l) => l.relation === "supports").length;
+  const contradictsCount = item.linkedDiscovery.filter((l) => l.relation === "contradicts").length;
+  const originClass =
+    item.origin === "Internal Stakeholder" ? "origin-internal" : "origin-customer";
+  const originTextClass =
+    item.origin === "Internal Stakeholder" ? "is-internal" : "is-customer";
+
+  return `
+    <article class="opp-card ${originClass} ${isSelected ? "is-selected" : ""}" data-opp-id="${escapeHtml(item.id)}" tabindex="0" role="button">
+      <div class="opp-card-top">
+        <div class="opp-card-title-wrap">
+          <span class="opp-origin-text ${originTextClass}">${escapeHtml(item.origin)}</span>
+          <h4 class="opp-card-title">${escapeHtml(item.title || "Untitled")}</h4>
+        </div>
+        <div class="opp-card-meta-stack">
+          <div class="opp-evidence-counts">
+            ${supportsCount > 0 ? `<span class="opp-ev-pill is-supports" title="${supportsCount} supporting discovery">▲ ${supportsCount}</span>` : ""}
+            ${contradictsCount > 0 ? `<span class="opp-ev-pill is-contradicts" title="${contradictsCount} contradicting discovery">▼ ${contradictsCount}</span>` : ""}
+            ${supportsCount === 0 && contradictsCount === 0 ? `<span class="muted opp-ev-none">No discovery links</span>` : ""}
+          </div>
+        </div>
+      </div>
+      ${item.type === "Opportunity" ? `<div class="opp-badges"><span class="opp-type-badge is-opportunity">Opportunity</span></div>` : ""}
+      ${item.summary ? `<p class="opp-card-summary">${escapeHtml(item.summary)}</p>` : ""}
+    </article>
+  `;
 }
 
 function renderProblemList(filtered) {
@@ -195,37 +259,26 @@ function renderProblemList(filtered) {
     return;
   }
 
-  listEl.innerHTML = filtered
-    .map((item) => {
-      const isSelected = item.id === ui.selectedProblemId;
-      const supportsCount = item.linkedDiscovery.filter((l) => l.relation === "supports").length;
-      const contradictsCount = item.linkedDiscovery.filter((l) => l.relation === "contradicts").length;
+  const groups = [];
+  for (const item of filtered) {
+    const last = groups[groups.length - 1];
+    if (!last || last.status !== item.status) {
+      groups.push({ status: item.status, items: [item] });
+    } else {
+      last.items.push(item);
+    }
+  }
 
-      const originClass =
-        item.origin === "Internal Stakeholder" ? "origin-internal" : "origin-customer";
-      const originTextClass =
-        item.origin === "Internal Stakeholder" ? "is-internal" : "is-customer";
-
-      return `
-        <article class="opp-card ${originClass} ${isSelected ? "is-selected" : ""}" data-opp-id="${escapeHtml(item.id)}" tabindex="0" role="button">
-          <div class="opp-card-top">
-            <div class="opp-card-title-wrap">
-              <span class="opp-origin-text ${originTextClass}">${escapeHtml(item.origin)}</span>
-              <h4 class="opp-card-title">${escapeHtml(item.title || "Untitled")}</h4>
-            </div>
-            <div class="opp-card-meta-stack">
-              <div class="opp-evidence-counts">
-                ${supportsCount > 0 ? `<span class="opp-ev-pill is-supports" title="${supportsCount} supporting discovery">▲ ${supportsCount}</span>` : ""}
-                ${contradictsCount > 0 ? `<span class="opp-ev-pill is-contradicts" title="${contradictsCount} contradicting discovery">▼ ${contradictsCount}</span>` : ""}
-                ${supportsCount === 0 && contradictsCount === 0 ? `<span class="muted opp-ev-none">No discovery links</span>` : ""}
-              </div>
-            </div>
-          </div>
-          ${item.type === "Opportunity" ? `<div class="opp-badges"><span class="opp-type-badge is-opportunity">Opportunity</span></div>` : ""}
-          ${item.summary ? `<p class="opp-card-summary">${escapeHtml(item.summary)}</p>` : ""}
-        </article>
-      `;
-    })
+  listEl.innerHTML = groups
+    .map(
+      (group, idx) => `
+        <div class="opp-group-header ${idx > 0 ? "has-gap" : ""}">
+          <span class="opp-group-label">${escapeHtml(group.status)}</span>
+          <span class="opp-group-count">${group.items.length}</span>
+        </div>
+        ${group.items.map(renderProblemCard).join("")}
+      `
+    )
     .join("");
 }
 
@@ -300,7 +353,12 @@ function renderInspector(selected) {
       <h3 class="opp-inspector-title">${escapeHtml(selected.title || "Untitled")}</h3>
 
       <div class="opp-inspector-section">
-        <h4>Framing Summary</h4>
+        <h4>Source</h4>
+        <p class="opp-inspector-summary ${selected.source ? "" : "muted"}">${escapeHtml(selected.source || "Not specified")}</p>
+      </div>
+
+      <div class="opp-inspector-section">
+        <h4>Summary</h4>
         <p class="opp-inspector-summary">${escapeHtml(selected.summary || "No summary provided.")}</p>
       </div>
 

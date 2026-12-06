@@ -3948,6 +3948,34 @@ a.epic-chip-key:hover {
   gap: 10px;
 }
 
+.opp-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.opp-group-header.has-gap {
+  margin-top: 8px;
+}
+
+.opp-group-header::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.opp-group-count {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
 .opp-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
