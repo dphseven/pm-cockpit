@@ -618,42 +618,35 @@
                   <span class="muted">unvalidated</span>
                 </div>
               </div>
-              <div class="discovery-metric-card">
-                <span class="discovery-metric-label">Competing Groups</span>
-                <div class="discovery-metric-value-row">
-                  <strong id="opp-competing-count">0</strong>
-                  <span class="muted">sets</span>
-                </div>
-              </div>
             </div>
 
-            <div class="discovery-filters-wrap">
-              <div class="discovery-filter-row">
-                <span class="discovery-filter-label">Type</span>
-                <div class="discovery-pill-group" id="opp-type-filters">
-                  <button type="button" class="pill active" data-opp-type="all">All</button>
-                  <button type="button" class="pill" data-opp-type="Problem">Problem</button>
-                  <button type="button" class="pill" data-opp-type="Opportunity">Opportunity</button>
-                </div>
-              </div>
-              <div class="discovery-filter-row">
-                <span class="discovery-filter-label">Status</span>
-                <div class="discovery-pill-group" id="opp-status-filters">
-                  <button type="button" class="pill active" data-opp-status="all">All</button>
-                  <button type="button" class="pill" data-opp-status="New">New</button>
-                  <button type="button" class="pill" data-opp-status="Validated">Validated</button>
-                  <button type="button" class="pill" data-opp-status="Addressed">Addressed</button>
-                  <button type="button" class="pill" data-opp-status="Parked">Parked</button>
-                </div>
-              </div>
-              <div class="discovery-filter-row">
-                <span class="discovery-filter-label">Origin</span>
-                <div class="discovery-pill-group" id="opp-origin-filters">
-                  <button type="button" class="pill active" data-opp-origin="all">All</button>
-                  <button type="button" class="pill" data-opp-origin="Customer Discovery">Customer Discovery</button>
-                  <button type="button" class="pill" data-opp-origin="Internal Stakeholder">Internal Stakeholder</button>
-                </div>
-              </div>
+            <div class="opp-filters-compact">
+              <label class="opp-filter-field">
+                <span>Type</span>
+                <select id="opp-type-filter" class="opp-filter-select" aria-label="Filter by type">
+                  <option value="all">All</option>
+                  <option value="Problem">Problem</option>
+                  <option value="Opportunity">Opportunity</option>
+                </select>
+              </label>
+              <label class="opp-filter-field">
+                <span>Status</span>
+                <select id="opp-status-filter" class="opp-filter-select" aria-label="Filter by status">
+                  <option value="all">Open Items</option>
+                  <option value="New">New</option>
+                  <option value="Validated">Validated</option>
+                  <option value="Addressed">Addressed</option>
+                  <option value="Parked">Parked</option>
+                </select>
+              </label>
+              <label class="opp-filter-field">
+                <span>Origin</span>
+                <select id="opp-origin-filter" class="opp-filter-select" aria-label="Filter by origin">
+                  <option value="all">All</option>
+                  <option value="Customer Discovery">Customer Discovery</option>
+                  <option value="Internal Stakeholder">Internal Stakeholder</option>
+                </select>
+              </label>
             </div>
           </div>
 
@@ -673,7 +666,7 @@
               <div class="opp-inspector-empty">
                 <div class="empty-icon">❖</div>
                 <p><strong>Select a Problem or Opportunity</strong></p>
-                <p class="muted">Inspect its framing, competing alternatives, and linked Discovery evidence.</p>
+                <p class="muted">Inspect its framing and linked Discovery evidence.</p>
               </div>
             </aside>
           </div>

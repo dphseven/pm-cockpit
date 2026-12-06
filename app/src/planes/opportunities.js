@@ -1,8 +1,7 @@
 /**
  * @fileoverview Problems & Opportunities Viewer (`problems-opportunities.json`):
  * read-only viewer for customer frictions and unmet needs with Type/Status/Origin
- * filtering, global search, competing-group cross-navigation, and linked Discovery
- * evidence inspection.
+ * filtering, global search, and linked Discovery evidence inspection.
  *
  * Guidelines & Agent Considerations:
  * - Keep imports restricted to `../core/*` (never import from `ui/`, `integrations/`, or other `planes/`).
@@ -43,7 +42,6 @@ function normalizeProblemItem(item) {
     type: PROBLEM_TYPES.includes(safe.type) ? safe.type : "Problem",
     origin: PROBLEM_ORIGINS.includes(safe.origin) ? safe.origin : "Customer Discovery",
     status: PROBLEM_STATUSES.includes(safe.status) ? safe.status : "New",
-    competingGroupId: String(safe.competingGroupId || "").trim(),
     linkedDiscovery: Array.isArray(safe.linkedDiscovery)
       ? safe.linkedDiscovery.map(normalizeLinkedDiscovery).filter((l) => l.discoveryId)
       : [],
@@ -96,7 +94,11 @@ function getFilteredProblems(allProblems) {
   const query = (ui.searchQuery || "").trim().toLowerCase();
   return allProblems.filter((item) => {
     if (ui.problemsTypeFilter !== "all" && item.type !== ui.problemsTypeFilter) return false;
-    if (ui.problemsStatusFilter !== "all" && item.status !== ui.problemsStatusFilter) return false;
+    if (ui.problemsStatusFilter !== "all") {
+      if (item.status !== ui.problemsStatusFilter) return false;
+    } else if (!query && (item.status === "Addressed" || item.status === "Parked")) {
+      return false;
+    }
     if (ui.problemsOriginFilter !== "all" && item.origin !== ui.problemsOriginFilter) return false;
     if (query) {
       const haystack = [
@@ -106,7 +108,6 @@ function getFilteredProblems(allProblems) {
         item.type,
         item.origin,
         item.status,
-        item.competingGroupId,
         ...item.tags,
         ...item.linkedDiscovery.map((l) => `${l.discoveryId} ${l.note}`),
       ]
@@ -140,16 +141,22 @@ function formatShortDate(iso) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function syncFilterPills() {
-  document.querySelectorAll("#opp-type-filters [data-opp-type]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.oppType === ui.problemsTypeFilter);
-  });
-  document.querySelectorAll("#opp-status-filters [data-opp-status]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.oppStatus === ui.problemsStatusFilter);
-  });
-  document.querySelectorAll("#opp-origin-filters [data-opp-origin]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.oppOrigin === ui.problemsOriginFilter);
-  });
+function syncFilterControls() {
+  const typeEl = document.getElementById("opp-type-filter");
+  if (typeEl) {
+    typeEl.value = ui.problemsTypeFilter;
+    typeEl.classList.toggle("is-active", ui.problemsTypeFilter !== "all");
+  }
+  const statusEl = document.getElementById("opp-status-filter");
+  if (statusEl) {
+    statusEl.value = ui.problemsStatusFilter;
+    statusEl.classList.toggle("is-active", ui.problemsStatusFilter !== "all");
+  }
+  const originEl = document.getElementById("opp-origin-filter");
+  if (originEl) {
+    originEl.value = ui.problemsOriginFilter;
+    originEl.classList.toggle("is-active", ui.problemsOriginFilter !== "all");
+  }
   const hasFilters =
     ui.problemsTypeFilter !== "all" ||
     ui.problemsStatusFilter !== "all" ||
@@ -162,9 +169,6 @@ function renderMetrics(allProblems) {
   const total = allProblems.length;
   const validated = allProblems.filter((p) => p.status === "Validated").length;
   const newCount = allProblems.filter((p) => p.status === "New").length;
-  const competingGroups = new Set(
-    allProblems.map((p) => p.competingGroupId).filter(Boolean)
-  ).size;
 
   const setText = (id, val) => {
     const el = document.getElementById(id);
@@ -173,7 +177,6 @@ function renderMetrics(allProblems) {
   setText("opp-total-count", total);
   setText("opp-validated-count", validated);
   setText("opp-new-count", newCount);
-  setText("opp-competing-count", competingGroups);
 }
 
 function renderProblemList(filtered) {
@@ -197,38 +200,36 @@ function renderProblemList(filtered) {
       const isSelected = item.id === ui.selectedProblemId;
       const supportsCount = item.linkedDiscovery.filter((l) => l.relation === "supports").length;
       const contradictsCount = item.linkedDiscovery.filter((l) => l.relation === "contradicts").length;
-      const tagsHtml = item.tags
-        .map((t) => `<span class="tag">${escapeHtml(t)}</span>`)
-        .join("");
+
+      const originClass =
+        item.origin === "Internal Stakeholder" ? "origin-internal" : "origin-customer";
+      const originTextClass =
+        item.origin === "Internal Stakeholder" ? "is-internal" : "is-customer";
 
       return `
-        <article class="opp-card ${isSelected ? "is-selected" : ""}" data-opp-id="${escapeHtml(item.id)}" tabindex="0" role="button">
+        <article class="opp-card ${originClass} ${isSelected ? "is-selected" : ""}" data-opp-id="${escapeHtml(item.id)}" tabindex="0" role="button">
           <div class="opp-card-top">
-            <h4 class="opp-card-title">${escapeHtml(item.title || "Untitled")}</h4>
-            <span class="opp-card-date muted">${escapeHtml(formatShortDate(item.updatedAt))}</span>
-          </div>
-          <div class="opp-badges">
-            <span class="opp-type-badge ${item.type === "Opportunity" ? "is-opportunity" : "is-problem"}">${escapeHtml(item.type)}</span>
-            <span class="opp-status-badge ${statusClass(item.status)}">${escapeHtml(item.status)}</span>
-            <span class="opp-origin-badge">${escapeHtml(item.origin)}</span>
-            ${item.competingGroupId ? `<span class="opp-competing-badge" title="Competing framing group">⇄ ${escapeHtml(item.competingGroupId)}</span>` : ""}
-          </div>
-          ${item.summary ? `<p class="opp-card-summary">${escapeHtml(item.summary)}</p>` : ""}
-          <div class="opp-card-footer">
-            <div class="opp-tags">${tagsHtml}</div>
-            <div class="opp-evidence-counts">
-              ${supportsCount > 0 ? `<span class="opp-ev-pill is-supports">▲ ${supportsCount} supports</span>` : ""}
-              ${contradictsCount > 0 ? `<span class="opp-ev-pill is-contradicts">▼ ${contradictsCount} contradicts</span>` : ""}
-              ${supportsCount === 0 && contradictsCount === 0 ? `<span class="muted opp-ev-none">No discovery links</span>` : ""}
+            <div class="opp-card-title-wrap">
+              <span class="opp-origin-text ${originTextClass}">${escapeHtml(item.origin)}</span>
+              <h4 class="opp-card-title">${escapeHtml(item.title || "Untitled")}</h4>
+            </div>
+            <div class="opp-card-meta-stack">
+              <div class="opp-evidence-counts">
+                ${supportsCount > 0 ? `<span class="opp-ev-pill is-supports" title="${supportsCount} supporting discovery">▲ ${supportsCount}</span>` : ""}
+                ${contradictsCount > 0 ? `<span class="opp-ev-pill is-contradicts" title="${contradictsCount} contradicting discovery">▼ ${contradictsCount}</span>` : ""}
+                ${supportsCount === 0 && contradictsCount === 0 ? `<span class="muted opp-ev-none">No discovery links</span>` : ""}
+              </div>
             </div>
           </div>
+          ${item.type === "Opportunity" ? `<div class="opp-badges"><span class="opp-type-badge is-opportunity">Opportunity</span></div>` : ""}
+          ${item.summary ? `<p class="opp-card-summary">${escapeHtml(item.summary)}</p>` : ""}
         </article>
       `;
     })
     .join("");
 }
 
-function renderInspector(allProblems, selected) {
+function renderInspector(selected) {
   const inspectorEl = document.getElementById("opp-inspector");
   if (!inspectorEl) return;
 
@@ -237,51 +238,15 @@ function renderInspector(allProblems, selected) {
       <div class="opp-inspector-empty">
         <div class="empty-icon">❖</div>
         <p><strong>Select a Problem or Opportunity</strong></p>
-        <p class="muted">Inspect its framing, competing alternatives, and linked Discovery evidence.</p>
+        <p class="muted">Inspect its framing and linked Discovery evidence.</p>
       </div>
     `;
     return;
   }
 
-  const siblings = selected.competingGroupId
-    ? allProblems.filter(
-        (p) => p.competingGroupId === selected.competingGroupId && p.id !== selected.id
-      )
-    : [];
-
   const discoveryEntries = Array.isArray(store.discoveryState?.entries)
     ? store.discoveryState.entries
     : [];
-
-  const competingHtml = selected.competingGroupId
-    ? `
-      <div class="opp-inspector-section">
-        <div class="opp-section-header">
-          <h4>Competing Framings</h4>
-          <span class="opp-competing-badge">⇄ ${escapeHtml(selected.competingGroupId)}</span>
-        </div>
-        ${
-          siblings.length > 0
-            ? `<div class="opp-competing-list">
-                ${siblings
-                  .map(
-                    (sib) => `
-                  <button type="button" class="opp-competing-link" data-jump-opp-id="${escapeHtml(sib.id)}">
-                    <div class="opp-competing-link-top">
-                      <span class="opp-status-badge ${statusClass(sib.status)}">${escapeHtml(sib.status)}</span>
-                      <span class="muted">${escapeHtml(sib.id)}</span>
-                    </div>
-                    <span class="opp-competing-link-title">${escapeHtml(sib.title)}</span>
-                  </button>
-                `
-                  )
-                  .join("")}
-              </div>`
-            : `<p class="muted">No other items currently share this competing group.</p>`
-        }
-      </div>
-    `
-    : "";
 
   const evidenceHtml = `
     <div class="opp-inspector-section">
@@ -348,7 +313,6 @@ function renderInspector(allProblems, selected) {
           : ""
       }
 
-      ${competingHtml}
       ${evidenceHtml}
 
       <div class="opp-inspector-timestamps muted">
@@ -365,7 +329,7 @@ export function renderOpportunities() {
     : [];
 
   renderMetrics(allProblems);
-  syncFilterPills();
+  syncFilterControls();
 
   const filtered = getFilteredProblems(allProblems);
   if (!filtered.some((p) => p.id === ui.selectedProblemId)) {
@@ -374,28 +338,22 @@ export function renderOpportunities() {
 
   renderProblemList(filtered);
   const selected = allProblems.find((p) => p.id === ui.selectedProblemId) || null;
-  renderInspector(allProblems, selected);
+  renderInspector(selected);
 }
 
 export function bindOpportunitiesEvents() {
-  document.getElementById("opp-type-filters")?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-opp-type]");
-    if (!btn) return;
-    ui.problemsTypeFilter = btn.dataset.oppType;
+  document.getElementById("opp-type-filter")?.addEventListener("change", (e) => {
+    ui.problemsTypeFilter = e.target.value;
     renderOpportunities();
   });
 
-  document.getElementById("opp-status-filters")?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-opp-status]");
-    if (!btn) return;
-    ui.problemsStatusFilter = btn.dataset.oppStatus;
+  document.getElementById("opp-status-filter")?.addEventListener("change", (e) => {
+    ui.problemsStatusFilter = e.target.value;
     renderOpportunities();
   });
 
-  document.getElementById("opp-origin-filters")?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-opp-origin]");
-    if (!btn) return;
-    ui.problemsOriginFilter = btn.dataset.oppOrigin;
+  document.getElementById("opp-origin-filter")?.addEventListener("change", (e) => {
+    ui.problemsOriginFilter = e.target.value;
     renderOpportunities();
   });
 
@@ -426,12 +384,6 @@ export function bindOpportunitiesEvents() {
   });
 
   document.getElementById("opp-inspector")?.addEventListener("click", (e) => {
-    const jumpBtn = e.target.closest("[data-jump-opp-id]");
-    if (jumpBtn) {
-      ui.selectedProblemId = jumpBtn.dataset.jumpOppId;
-      renderOpportunities();
-      return;
-    }
     const discBtn = e.target.closest("[data-open-disc-id]");
     if (discBtn) {
       opportunitiesHooks.openDiscoveryById?.(discBtn.dataset.openDiscId);
