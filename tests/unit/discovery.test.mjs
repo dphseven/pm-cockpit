@@ -7,7 +7,7 @@ import {
   computeDiscoveryMetrics,
   buildGeminiStreamPrompt,
   buildGeminiEntryPrompt,
-} from "../../app/src/planes/discovery.js";
+} from "../../cockpit-app/src/planes/discovery.js";
 
 describe("planes/discovery", () => {
   it("normalizeDiscoveryState provides clean defaults and normalizes entries and backlog", () => {

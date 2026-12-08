@@ -1,0 +1,14 @@
+[
+  {
+    "id": "todo-sample-1",
+    "text": "Review Q1 discovery synthesis with design lead",
+    "html": "Review Q1 discovery synthesis with design lead",
+    "done": false,
+    "starred": true,
+    "priority": "P1",
+    "targetDate": "2026-12-10",
+    "sourceNoteId": "",
+    "sourceNoteTitle": "",
+    "createdAt": "2026-12-07T09:00:00.000Z"
+  }
+]

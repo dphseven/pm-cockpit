@@ -98,6 +98,10 @@ export function switchView(viewName, options = {}) {
   if (targetView !== "notes") {
     navHooks.unwrapNoteSearchHighlights?.();
   }
+  const refreshBtn = document.getElementById("btn-refresh-shared");
+  if (refreshBtn) {
+    refreshBtn.classList.toggle("hidden", targetView !== "discovery" && targetView !== "opportunities");
+  }
 
   if (targetView === "todos") {
     searchBox?.classList.remove("hidden");
@@ -142,9 +146,11 @@ export function switchView(viewName, options = {}) {
     els.searchInput.placeholder = "Filter problems & opportunities by title, summary, tags...";
     navHooks.renderOpportunities?.();
   } else if (targetView === "ideas") {
-    searchBox?.classList.add("hidden");
+    searchBox?.classList.remove("hidden");
     els.btnNewPrimary.classList.add("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
+    els.searchInput.placeholder = "Filter ideas by title, rationale, tags...";
+    navHooks.renderIdeas?.();
   } else if (targetView === "settings") {
     searchBox?.classList.add("hidden");
     els.btnNewPrimary.classList.add("hidden");
@@ -179,6 +185,7 @@ export function render() {
   navHooks.renderNoteEditor?.();
   navHooks.renderDiscovery?.();
   navHooks.renderOpportunities?.();
+  navHooks.renderIdeas?.();
   navHooks.renderJira?.();
 }
 

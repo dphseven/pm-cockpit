@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("To-Dos, Notes & Folder Sync", () => {
-  test("To-Do priority cycling, star, and blocked toggles persist to localStorage", async ({ page }) => {
+  test("To-Do priority cycling, star, and blocked toggles persist via HTTP Port", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
@@ -20,13 +21,17 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
     await row.locator(".blocked-toggle").click();
     await expect(row.locator(".blocked-toggle")).toHaveClass(/is-blocked/);
 
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_todos_v1") || "{}"));
-    expect(stored.todos[0].priority).toBe(nextPrio);
-    expect(stored.todos[0].starred).toBe(true);
-    expect(stored.todos[0].blocked).toBe(true);
+    await expect
+      .poll(async () => {
+        const res = await request.get("/api/collection/todos");
+        const todos = await res.json();
+        return Array.isArray(todos) && todos.some((t) => t.priority === nextPrio && t.starred === true && t.blocked === true);
+      })
+      .toBe(true);
   });
 
-  test("Notes bulk import creates meetings and rescheduling moves note date", async ({ page }) => {
+  test("Notes bulk import creates meetings and rescheduling moves note date", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="notes"]');
 
@@ -47,12 +52,22 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
       el.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_notes_v1") || "{}"));
-    const moved = (stored.notes || []).find((n) => n.date === "2026-12-18");
-    expect(moved).toBeTruthy();
+    await expect
+      .poll(async () => {
+        const idxRes = await request.get("/api/notes");
+        const idx = await idxRes.json();
+        for (const item of idx) {
+          const nRes = await request.get(`/api/notes/${item.slug}`);
+          const note = await nRes.json();
+          if (note.content?.includes('"date":"2026-12-18"')) return true;
+        }
+        return false;
+      })
+      .toBe(true);
   });
 
-  test("Folder reconnect banner appears when expected folder is disconnected and can be dismissed", async ({ page }) => {
+  test("Folder reconnect banner appears in static mode when expected folder is disconnected and can be dismissed", async ({ page }) => {
+    await page.route("**/api/env", (route) => route.fulfill({ status: 404, body: "{}" }));
     await page.addInitScript(() => {
       window.localStorage.setItem("pm_cockpit_folder_expected", "my-cockpit-data");
     });

@@ -11,7 +11,7 @@
  * - Keep this module free of plane/UI imports; use `writeFolderJson` for shared folder writes.
  */
 
-import { readDomainStorage, writeDomainStorage } from "./env.js";
+import { ENV, fetchCollection, saveCollection } from "./env.js";
 import { getLocalDateStr } from "./utils.js";
 
 export const STORAGE_KEY = "pm_cockpit_intent_v1";
@@ -19,6 +19,7 @@ export const TODOS_STORAGE_KEY = "pm_cockpit_todos_v1";
 export const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
 export const DISCOVERY_STORAGE_KEY = "pm_cockpit_discovery_v1";
 export const PROBLEMS_STORAGE_KEY = "pm_cockpit_problems_v1";
+export const IDEAS_STORAGE_KEY = "pm_cockpit_ideas_v1";
 export const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
 export const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
 export const THEME_KEY = "pm_cockpit_theme";
@@ -39,51 +40,65 @@ export const store = {
   notesState: { notes: [] },
   discoveryState: { weeklyTarget: 2, quarterlyTarget: 25, entries: [], backlog: [] },
   problemsState: { problems: [] },
+  ideasState: { ideas: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
   profileState: { name: "", sprintEndDate: "" },
   piCalendar: [],
 };
 
-export function loadViewPrefs() {
-  const defaults = {
-    intentCompact: false,
-    intentGroupByProduct: false,
-    intentGroupByStage: false,
-    roadmapCompressed: false,
-    roadmapShowDone: true,
-    roadmapGroupByProduct: false,
-    todoSortMode: "importance",
-  };
+const DEFAULT_VIEW_PREFS = {
+  intentCompact: false,
+  intentGroupByProduct: false,
+  intentGroupByStage: false,
+  roadmapCompressed: false,
+  roadmapShowDone: true,
+  roadmapGroupByProduct: false,
+  todoSortMode: "importance",
+};
+
+export function applyViewPrefs(parsed) {
+  if (!parsed || typeof parsed !== "object") return;
+  if (typeof parsed.intentCompact === "boolean") ui.intentCompact = parsed.intentCompact;
+  if (typeof parsed.intentGroupByProduct === "boolean") ui.intentGroupByProduct = parsed.intentGroupByProduct;
+  if (typeof parsed.intentGroupByStage === "boolean") ui.intentGroupByStage = parsed.intentGroupByStage;
+  if (typeof parsed.roadmapCompressed === "boolean") ui.roadmapCompressed = parsed.roadmapCompressed;
+  if (typeof parsed.roadmapShowDone === "boolean") ui.roadmapShowDone = parsed.roadmapShowDone;
+  if (typeof parsed.roadmapGroupByProduct === "boolean") ui.roadmapGroupByProduct = parsed.roadmapGroupByProduct;
+  if (parsed.todoSortMode === "urgency" || parsed.todoSortMode === "importance") {
+    ui.todoSortMode = parsed.todoSortMode;
+  }
+}
+
+export async function loadViewPrefs() {
   try {
-    const parsed = readDomainStorage("prefs", PREFS_STORAGE_KEY);
+    const parsed = await fetchCollection("prefs", PREFS_STORAGE_KEY);
     if (parsed && typeof parsed === "object") {
+      applyViewPrefs(parsed);
       return {
-        intentCompact: typeof parsed.intentCompact === "boolean" ? parsed.intentCompact : defaults.intentCompact,
-        intentGroupByProduct: typeof parsed.intentGroupByProduct === "boolean" ? parsed.intentGroupByProduct : defaults.intentGroupByProduct,
-        intentGroupByStage: typeof parsed.intentGroupByStage === "boolean" ? parsed.intentGroupByStage : defaults.intentGroupByStage,
-        roadmapCompressed: typeof parsed.roadmapCompressed === "boolean" ? parsed.roadmapCompressed : defaults.roadmapCompressed,
-        roadmapShowDone: typeof parsed.roadmapShowDone === "boolean" ? parsed.roadmapShowDone : defaults.roadmapShowDone,
-        roadmapGroupByProduct: typeof parsed.roadmapGroupByProduct === "boolean" ? parsed.roadmapGroupByProduct : defaults.roadmapGroupByProduct,
-        todoSortMode: parsed.todoSortMode === "urgency" ? "urgency" : "importance",
+        intentCompact: ui.intentCompact,
+        intentGroupByProduct: ui.intentGroupByProduct,
+        intentGroupByStage: ui.intentGroupByStage,
+        roadmapCompressed: ui.roadmapCompressed,
+        roadmapShowDone: ui.roadmapShowDone,
+        roadmapGroupByProduct: ui.roadmapGroupByProduct,
+        todoSortMode: ui.todoSortMode,
       };
     }
   } catch {
     // Ignore malformed prefs
   }
-  return defaults;
+  return { ...DEFAULT_VIEW_PREFS };
 }
-
-const initialViewPrefs = loadViewPrefs();
 
 export const ui = {
   activeView: "intent",
   horizonFilter: "all",
   statusFilter: "all",
   todoStatusFilter: "all",
-  todoSortMode: initialViewPrefs.todoSortMode,
-  intentCompact: initialViewPrefs.intentCompact,
-  intentGroupByProduct: initialViewPrefs.intentGroupByProduct,
-  intentGroupByStage: initialViewPrefs.intentGroupByStage,
+  todoSortMode: DEFAULT_VIEW_PREFS.todoSortMode,
+  intentCompact: DEFAULT_VIEW_PREFS.intentCompact,
+  intentGroupByProduct: DEFAULT_VIEW_PREFS.intentGroupByProduct,
+  intentGroupByStage: DEFAULT_VIEW_PREFS.intentGroupByStage,
   collapsedProducts: new Set(),
   collapsedStages: new Set(),
   pendingDoneIds: new Set(),
@@ -102,10 +117,10 @@ export const ui = {
   roadmapCustomMonthEnd: "",
   roadmapCustomDateStart: getLocalDateStr(0),
   roadmapCustomDateEnd: getLocalDateStr(90),
-  roadmapCompressed: initialViewPrefs.roadmapCompressed,
-  roadmapShowDone: initialViewPrefs.roadmapShowDone,
+  roadmapCompressed: DEFAULT_VIEW_PREFS.roadmapCompressed,
+  roadmapShowDone: DEFAULT_VIEW_PREFS.roadmapShowDone,
   roadmapShowAllEpics: false,
-  roadmapGroupByProduct: initialViewPrefs.roadmapGroupByProduct,
+  roadmapGroupByProduct: DEFAULT_VIEW_PREFS.roadmapGroupByProduct,
   roadmapExpandedIntents: new Set(),
   searchQuery: "",
   selectedId: null,
@@ -132,7 +147,7 @@ export const ui = {
 
 export function saveViewPrefs() {
   try {
-    writeDomainStorage(
+    saveCollection(
       "prefs",
       {
         intentCompact: ui.intentCompact,
@@ -151,7 +166,7 @@ export function saveViewPrefs() {
 }
 
 export async function writeFolderJson(filename, data) {
-  if (!ui.dirHandle) return;
+  if (ENV.mode !== "static" || !ui.dirHandle) return;
   try {
     const fileHandle = await ui.dirHandle.getFileHandle(filename, { create: true });
     const writable = await fileHandle.createWritable();

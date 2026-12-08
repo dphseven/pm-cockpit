@@ -11,9 +11,10 @@
  *   renderer in `registerNavigationHooks(...)`.
  */
 
-import { ENV, resolveAssetUrl, readDomainStorage, writeDomainStorage, applyEnvironmentUi } from "./core/env.js";
+import { ENV, loadEnvFromServer, resolveAssetUrl, fetchCollection, saveCollection, applyEnvironmentUi } from "./core/env.js";
+await loadEnvFromServer();
 import { loadJiraAdapter } from "./core/adapterLoader.js";
-import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, saveViewPrefs } from "./core/state.js";
+import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, loadViewPrefs, saveViewPrefs } from "./core/state.js";
 import { getLocalDateStr, downloadJson } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
 import { closeConfirmDeleteModal } from "./core/confirmModal.js";
@@ -121,23 +122,31 @@ import {
   renderOpportunities,
   bindOpportunitiesEvents,
 } from "./planes/opportunities.js";
+import {
+  loadIdeas,
+  registerIdeasHooks,
+  renderIdeas,
+  bindIdeasEvents,
+} from "./planes/ideas.js";
 
-function loadProfile() {
+async function loadProfile() {
   try {
-    const parsed = readDomainStorage("profile", PROFILE_STORAGE_KEY);
+    const parsed = await fetchCollection("profile", PROFILE_STORAGE_KEY);
     if (parsed && typeof parsed === "object") {
       return {
+        name: typeof parsed.name === "string" ? parsed.name : "",
+        sprintEndDate: typeof parsed.sprintEndDate === "string" ? parsed.sprintEndDate : "",
         team: typeof parsed.team === "string" ? parsed.team : "",
       };
     }
   } catch (err) {
-    console.warn("Could not parse profile settings:", err);
+    console.warn("Could not load profile settings:", err);
   }
-  return { team: "" };
+  return { name: "", sprintEndDate: "", team: "" };
 }
 
 function saveProfile() {
-  writeDomainStorage("profile", store.profileState, PROFILE_STORAGE_KEY);
+  saveCollection("profile", store.profileState, PROFILE_STORAGE_KEY);
 }
 
 function renderDate() {
@@ -154,11 +163,6 @@ async function loadPiCalendar() {
     const url = ENV.piCalendarUrl || resolveAssetUrl("reference-data/pi-calendar.json");
     const res = await fetch(url);
     if (!res.ok) return;
-    if (res.headers.get("X-Cockpit-Data-Api") === "1") {
-      ui.hasDataServer = true;
-      hydrateDiscoveryFromServer();
-      hydrateProblemsFromServer();
-    }
     const data = await res.json();
     if (data && Array.isArray(data.sprints)) {
       store.piCalendar = data.sprints;
@@ -185,6 +189,7 @@ function wireModuleHooks() {
     renderNoteEditor,
     renderDiscovery,
     renderOpportunities,
+    renderIdeas,
     renderJira,
     syncRoadmapControls,
     flushPendingIntentSave,
@@ -245,6 +250,32 @@ function wireModuleHooks() {
     openDiscoveryById,
   });
 
+  registerIdeasHooks({
+    createIntentFromIdea: (idea) => {
+      const id = `int-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      store.state.intents.unshift({
+        id,
+        title: idea.title || "Untitled Intent",
+        start: "",
+        end: "",
+        sdlcStage: "",
+        status: "not-started",
+        product: "",
+        team: store.profileState?.team || "",
+        engLead: "",
+        why: idea.description || "",
+        scope: "",
+        waitingOn: "",
+        docs: [],
+        epics: [],
+        updatedAt: new Date().toISOString(),
+      });
+      persistState();
+      renderIntentList();
+      return id;
+    },
+  });
+
   registerJiraHooks({
     syncJiraEpicsToIntents,
     assignEpicToIntent,
@@ -272,6 +303,8 @@ function bindGlobalEvents() {
       renderDiscovery();
     } else if (ui.activeView === "opportunities") {
       renderOpportunities();
+    } else if (ui.activeView === "ideas") {
+      renderIdeas();
     } else if (ui.activeView === "jira") {
       renderJira();
     } else if (ui.activeView === "roadmap") {
@@ -404,14 +437,27 @@ function bindGlobalEvents() {
   els.cmdInput.addEventListener("input", renderCmdList);
 }
 
-function hydrateAllStores() {
-  store.state = loadState();
-  store.todosState = loadTodos();
-  store.notesState = loadNotes();
-  store.discoveryState = loadDiscovery();
-  store.problemsState = loadProblems();
-  store.jiraState = loadJira();
-  store.profileState = loadProfile();
+async function hydrateAllStores() {
+  const [, intentState, todosState, notesState, discoveryState, problemsState, ideasState, jiraState, profileState] =
+    await Promise.all([
+      loadViewPrefs(),
+      loadState(),
+      loadTodos(),
+      loadNotes(),
+      loadDiscovery(),
+      loadProblems(),
+      loadIdeas(),
+      loadJira(),
+      loadProfile(),
+    ]);
+  store.state = intentState;
+  store.todosState = todosState;
+  store.notesState = notesState;
+  store.discoveryState = discoveryState;
+  store.problemsState = problemsState;
+  store.ideasState = ideasState;
+  store.jiraState = jiraState;
+  store.profileState = profileState;
   ui.selectedId = store.state.intents[0] ? store.state.intents[0].id : null;
   ui.selectedNoteId =
     store.notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id ||
@@ -419,13 +465,30 @@ function hydrateAllStores() {
     null;
 }
 
-function init() {
+let lastSharedRefreshAt = 0;
+
+async function refreshSharedTeamBrain() {
+  lastSharedRefreshAt = Date.now();
+  await Promise.all([hydrateDiscoveryFromServer(), hydrateProblemsFromServer()]);
+}
+
+function hasActiveInlineEdit() {
+  const active = document.activeElement;
+  if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
+    return true;
+  }
+  return Boolean(document.querySelector(".modal:not(.hidden), .modal-backdrop:not(.hidden)"));
+}
+
+async function init() {
+  document.body?.classList.add("cockpit-loading");
   wireModuleHooks();
-  hydrateAllStores();
   applySavedTheme();
   applyEnvironmentUi();
   renderDate();
   renderQuarterFilters();
+  await hydrateAllStores();
+  document.body?.classList.remove("cockpit-loading");
   bindGlobalEvents();
   bindIntentListEvents();
   bindInspectorEvents();
@@ -434,12 +497,24 @@ function init() {
   bindNotesEvents();
   bindDiscoveryEvents();
   bindOpportunitiesEvents();
+  bindIdeasEvents();
   bindJiraEvents();
+
+  document.getElementById("btn-refresh-shared")?.addEventListener("click", () => {
+    refreshSharedTeamBrain();
+  });
+  window.addEventListener("focus", () => {
+    if (ui.activeView !== "discovery" && ui.activeView !== "opportunities") return;
+    if (hasActiveInlineEdit()) return;
+    if (Date.now() - lastSharedRefreshAt < 12_000) return;
+    refreshSharedTeamBrain();
+  });
+
   syncIntentControls();
   syncRoadmapControls();
   render();
   updateFolderBanner();
-  if (!ENV.capabilities || ENV.capabilities.folderSync !== false) {
+  if (ENV.mode === "static" && (!ENV.capabilities || ENV.capabilities.folderSync !== false)) {
     tryAutoReconnectFolder();
   }
   loadPiCalendar();
@@ -459,17 +534,19 @@ function init() {
           notes: store.notesState,
           discovery: store.discoveryState,
           problems: store.problemsState,
+          ideas: store.ideasState,
           jira: store.jiraState,
           profile: store.profileState,
         }),
         switchView,
-        reloadAll: () => {
-          hydrateAllStores();
+        reloadAll: async () => {
+          await hydrateAllStores();
           render();
           renderTodos();
           renderNotesList();
           renderDiscovery();
           renderOpportunities();
+          renderIdeas();
           renderJira();
         },
       });

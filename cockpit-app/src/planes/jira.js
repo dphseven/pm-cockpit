@@ -10,7 +10,7 @@
  *   via `registerJiraHooks()` (wired in `main.js`) to avoid circular imports with `intent/`.
  */
 
-import { ENV, readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { ENV, fetchCollection, saveCollection } from "../core/env.js";
 import { loadJiraAdapter, getAdapterStatus } from "../core/adapterLoader.js";
 import { store, ui, els, JIRA_STORAGE_KEY } from "../core/state.js";
 import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
@@ -31,10 +31,10 @@ export function registerJiraHooks(hooks) {
   jiraHooks = hooks || {};
 }
 
-export function loadJira() {
+export async function loadJira() {
   const envJira = ENV.jira || {};
   try {
-    const parsed = readDomainStorage("jira", JIRA_STORAGE_KEY);
+    const parsed = await fetchCollection("jira", JIRA_STORAGE_KEY);
     if (parsed && Array.isArray(parsed.issues)) {
       const cfg = parsed.config || {};
       if (!cfg.baseUrl && envJira.defaultBaseUrl) cfg.baseUrl = envJira.defaultBaseUrl;
@@ -49,7 +49,7 @@ export function loadJira() {
       };
     }
   } catch (err) {
-    console.warn("Could not parse jira localStorage.", err);
+    console.warn("Could not load jira collection.", err);
   }
   return {
     config: {
@@ -65,8 +65,8 @@ export function loadJira() {
   };
 }
 
-export function persistJira() {
-  writeDomainStorage("jira", store.jiraState, JIRA_STORAGE_KEY);
+export async function persistJira() {
+  await saveCollection("jira", store.jiraState, JIRA_STORAGE_KEY);
 }
 
 export function openJiraSettings() {

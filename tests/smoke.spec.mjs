@@ -101,7 +101,8 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await expect(page.locator('#settings-theme-group [data-theme-choice="midnight-teal"]')).toHaveClass(/active/);
   });
 
-  test("creates and cycles a to-do and persists to localStorage", async ({ page }) => {
+  test("creates and cycles a to-do and persists via HTTP Collection Port", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
@@ -117,24 +118,29 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await editable.fill("Smoke test action item");
     await editable.blur();
 
-    const statusBtn = firstRow.locator(".status-cycle");
+    const targetRow = page.locator("#todos-tbody tr", { hasText: "Smoke test action item" });
+    const statusBtn = targetRow.locator(".status-cycle");
     await expect(statusBtn).toHaveText("To-Do");
     await statusBtn.click();
     await expect(statusBtn).toHaveText("Doing");
 
-    // Verify localStorage persistence
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_todos_v1") || "{}"));
-    expect(Array.isArray(stored.todos)).toBe(true);
-    expect(stored.todos[0].status).toBe("doing");
-    expect(stored.todos[0].html).toContain("Smoke test action item");
+    // Verify HTTP Collection Port persistence
+    await expect
+      .poll(async () => {
+        const res = await request.get("/api/collection/todos");
+        const todos = await res.json();
+        return Array.isArray(todos) && todos.some((t) => t.html?.includes("Smoke test action item") && t.status === "doing");
+      })
+      .toBe(true);
 
     // Reload and confirm persisted state
     await page.reload();
     await expect(page.locator("#view-title")).toHaveText("To-Dos");
-    await expect(page.locator("#todos-tbody tr").first()).toContainText("Smoke test action item");
+    await expect(page.locator("#todos-tbody")).toContainText("Smoke test action item");
   });
 
-  test("creates a meeting note and persists to localStorage", async ({ page }) => {
+  test("creates a meeting note and persists via /api/notes", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="notes"]');
 
@@ -147,13 +153,20 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
       await titleInput.blur();
     }
 
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_notes_v1") || "{}"));
-    expect(stored).toBeTruthy();
+    await expect
+      .poll(async () => {
+        const res = await request.get("/api/notes");
+        const notes = await res.json();
+        return Array.isArray(notes) && notes.some((n) => n.title === "Smoke Test Sync");
+      })
+      .toBe(true);
   });
 });
 
-test.describe("PM Cockpit Smoke Suite (Simulated Wrapper Mode)", () => {
-  test("loads assets from relative path, applies CockpitEnv overrides, and invokes hooks", async ({ page }) => {
+test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {
+  test("applies /api/env overrides, renders Ideas, and promotes an Idea to Intent", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await request.put("/api/collection/jira", { data: { config: {}, issues: [] } });
     const consoleErrors = [];
     const pageErrors = [];
     page.on("console", (msg) => {
@@ -161,58 +174,22 @@ test.describe("PM Cockpit Smoke Suite (Simulated Wrapper Mode)", () => {
     });
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    // Serve a simulated wrapper page at /wrapper/index.html that loads ../styles.css and ../app.js
-    await page.route("**/wrapper/index.html", async (route) => {
-      const resp = await route.fetch({ url: "http://127.0.0.1:4173/index.html" });
-      let html = await resp.text();
-      html = html.replace('href="styles.css"', 'href="../styles.css"');
-      html = html.replace(
-        '<script defer src="app.js"></script>',
-        `<script>
-          window.__savedDomains = [];
-          window.__onInitCalled = false;
-          window.CockpitEnv = {
-            mode: "internal",
-            envLabel: "Work Mode",
-            capabilities: { folderSync: false, jiraSync: true },
-            jira: {
-              proxyUrl: "/mock-jira-proxy",
-              defaultBaseUrl: "https://jira.corp.internal"
-            },
-            storage: {
-              loadState: function (domain) {
-                if (domain === "todos") {
-                  return {
-                    todos: [{
-                      id: "todo-ext-1",
-                      status: "todo",
-                      priority: "P0",
-                      starred: true,
-                      html: "Injected from wrapper",
-                      targetDate: "",
-                      blocked: false,
-                      requestor: "Wrapper",
-                      updatedAt: "2026-11-29T00:00:00.000Z"
-                    }]
-                  };
-                }
-                return null;
-              },
-              saveState: function (domain, data) {
-                window.__savedDomains.push({ domain: domain, count: (data.todos || []).length });
-              }
-            },
-            onInit: function (ctx) {
-              window.__onInitCalled = Boolean(ctx && typeof ctx.switchView === "function" && typeof ctx.reloadAll === "function");
-            }
-          };
-        </script>
-        <script defer src="../app.js"></script>`
-      );
-      await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html });
+    await page.route("**/api/env", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "internal",
+          envLabel: "Work Mode",
+          jira: {
+            proxyUrl: "/mock-jira-proxy",
+            defaultBaseUrl: "https://jira.corp.internal",
+          },
+          capabilities: { folderSync: false, jiraSync: true },
+        }),
+      });
     });
 
-    // Mock Jira proxy endpoint to verify X-Jira-Target routing
     let jiraProxyTarget = null;
     await page.route("**/mock-jira-proxy", async (route) => {
       jiraProxyTarget = route.request().headers()["x-jira-target"] || null;
@@ -223,24 +200,20 @@ test.describe("PM Cockpit Smoke Suite (Simulated Wrapper Mode)", () => {
       });
     });
 
-    const piCalPromise = page.waitForResponse(
-      (res) => res.url() === "http://127.0.0.1:4173/reference-data/pi-calendar.json" && res.status() === 200
-    );
-
-    await page.goto("/wrapper/index.html");
-    await piCalPromise;
-
-    // UI & lifecycle hooks
+    await page.goto("/index.html");
     await expect(page.locator("#cockpit-env-badge")).toHaveText("Work Mode");
-    await expect(page.locator("#btn-connect-folder")).toHaveClass(/hidden/);
-    expect(await page.evaluate(() => window.__onInitCalled)).toBe(true);
+    await expect(page.locator("#btn-connect-folder")).toHaveClass(/connected/);
 
-    // Storage load/save hooks
-    await page.click('.nav-item[data-view="todos"]');
-    await expect(page.locator("#todos-tbody")).toContainText("Injected from wrapper");
-    await page.click("#btn-new-intent");
-    const saved = await page.evaluate(() => window.__savedDomains);
-    expect(saved.some((entry) => entry.domain === "todos" && entry.count === 2)).toBe(true);
+    // Ideas plane + Promote to Intent
+    await page.click('.nav-item[data-view="ideas"]');
+    await page.fill("#ideas-new-title", "Smoke Test Idea");
+    await page.click('#ideas-add-form button[type="submit"]');
+    await expect(page.locator("#ideas-list")).toContainText("Smoke Test Idea");
+    await page.locator("[data-idea-promote]").first().click();
+    await expect(page.locator("#ideas-list")).toContainText("Promoted");
+
+    await page.click('.nav-item[data-view="intent"]');
+    await expect(page.locator("#intent-list")).toContainText("Smoke Test Idea");
 
     // Jira proxy hook
     await page.click('.nav-item[data-view="settings"]');

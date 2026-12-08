@@ -1,0 +1,22 @@
+{
+  "operatingFocus": "Reduce onboarding friction and tighten discovery-to-intent traceability.",
+  "intents": [
+    {
+      "id": "int-sample-1",
+      "title": "Streamlined Workspace Role Setup",
+      "start": "PI-1",
+      "end": "PI-1",
+      "sdlcStage": "Discovery",
+      "status": "in-progress",
+      "product": "Core Platform",
+      "team": "Activation",
+      "engLead": "Alex",
+      "why": "Admins need clear role previews before inviting teams.",
+      "scope": "Role comparison drawer + invite confirmation.",
+      "waitingOn": "",
+      "docs": [],
+      "epics": [],
+      "updatedAt": "2026-12-05T14:00:00.000Z"
+    }
+  ]
+}

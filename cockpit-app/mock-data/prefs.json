@@ -1,0 +1,9 @@
+{
+  "intentCompact": false,
+  "intentGroupByProduct": false,
+  "intentGroupByStage": false,
+  "roadmapCompressed": false,
+  "roadmapShowDone": true,
+  "roadmapGroupByProduct": false,
+  "todoSortMode": "importance"
+}

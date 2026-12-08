@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Plane Workflows & Command Palette", () => {
-  test("Intent edits flush immediately on view switch and persist to localStorage", async ({ page }) => {
+  test("Intent edits flush immediately on view switch and persist via HTTP Port", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html#/intent");
 
     await page.click("#btn-new-intent");
@@ -12,10 +13,14 @@ test.describe("Plane Workflows & Command Palette", () => {
     await page.click('.nav-item[data-view="todos"]');
     await expect(page.locator("#view-title")).toHaveText("To-Dos");
 
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_intent_v1") || "{}"));
-    const match = (stored.intents || []).find((i) => i.title === "Ship E2E Test Suite");
-    expect(match).toBeTruthy();
-    expect(match.why).toBe("Catch regressions across refactored modules");
+    await expect
+      .poll(async () => {
+        const res = await request.get("/api/collection/intent");
+        const stored = await res.json();
+        const match = (stored.intents || []).find((i) => i.title === "Ship E2E Test Suite");
+        return match?.why || "";
+      })
+      .toBe("Catch regressions across refactored modules");
   });
 
   test("Command Palette opens with Ctrl+K and switches views", async ({ page }) => {
@@ -33,23 +38,22 @@ test.describe("Plane Workflows & Command Palette", () => {
     await expect(page.locator("#view-roadmap")).toHaveClass(/active/);
   });
 
-  test("Jira plane syncs mocked issues via CockpitEnv.jira.fetch", async ({ page }) => {
+  test("Jira plane syncs mocked issues via CockpitEnv.jira.fetch", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await request.put("/api/collection/jira", {
+      data: {
+        config: {
+          baseUrl: "https://jira.mock.local",
+          apiMode: "v2-token",
+          token: "mock-token",
+          jql: "project = PM",
+        },
+        issues: [],
+        lastSyncedAt: "",
+        syncSource: "",
+      },
+    });
     await page.addInitScript(() => {
-      window.localStorage.setItem(
-        "pm_cockpit_jira_v1",
-        JSON.stringify({
-          config: {
-            baseUrl: "https://jira.mock.local",
-            apiMode: "v2-token",
-            token: "mock-token",
-            jql: "project = PM",
-          },
-          issues: [],
-          lastSyncedAt: "",
-          syncSource: "",
-        })
-      );
-
       window.CockpitEnv = {
         mode: "internal",
         jira: {
@@ -88,20 +92,20 @@ test.describe("Plane Workflows & Command Palette", () => {
     await expect(page.locator("#view-jira")).toContainText("Mocked Epic Issue");
   });
 
-  test("Jira sync failure updates status indicator without page errors", async ({ page }) => {
+  test("Jira sync failure updates status indicator without page errors", async ({ page, request }) => {
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
+    await request.post("/api/dev/reset");
+    await request.put("/api/collection/jira", {
+      data: {
+        config: { baseUrl: "https://jira.mock.local", apiMode: "v2-token", token: "bad", jql: "project = PM" },
+        issues: [],
+        lastSyncedAt: "",
+        syncSource: "",
+      },
+    });
     await page.addInitScript(() => {
-      window.localStorage.setItem(
-        "pm_cockpit_jira_v1",
-        JSON.stringify({
-          config: { baseUrl: "https://jira.mock.local", apiMode: "v2-token", token: "bad", jql: "project = PM" },
-          issues: [],
-          lastSyncedAt: "",
-          syncSource: "",
-        })
-      );
       window.CockpitEnv = {
         mode: "internal",
         jira: {
@@ -153,7 +157,8 @@ test.describe("Plane Workflows & Command Palette", () => {
     ]);
   });
 
-  test("Notes edits flush immediately on view switch and persist to localStorage", async ({ page }) => {
+  test("Notes edits flush immediately on view switch and persist via /api/notes", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="notes"]');
 
@@ -166,37 +171,40 @@ test.describe("Plane Workflows & Command Palette", () => {
     await page.click('.nav-item[data-view="todos"]');
     await expect(page.locator("#view-title")).toHaveText("To-Dos");
 
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_notes_v1") || "{}"));
-    const match = (stored.notes || []).find((n) => n.title === "Flushed Sync Note");
-    expect(match).toBeTruthy();
-    expect(match.html).toContain("Captured before switching");
+    await expect
+      .poll(async () => {
+        const idxRes = await request.get("/api/notes");
+        const idx = await idxRes.json();
+        const found = idx.find((n) => n.title === "Flushed Sync Note");
+        if (!found) return "";
+        const nRes = await request.get(`/api/notes/${found.slug}`);
+        const note = await nRes.json();
+        return note.content || "";
+      })
+      .toContain("Captured before switching");
   });
 
-  test("Roadmap renders intents with PI spans on the timeline canvas", async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem(
-        "pm_cockpit_intent_v1",
-        JSON.stringify({
-          operatingFocus: "",
-          intents: [
-            {
-              id: "rm-1",
-              title: "Roadmap Timeline Item",
-              product: "Core",
-              horizon: "now",
-              status: "on-track",
-              start: "PI 26.8",
-              end: "PI 26.9",
-              epics: [],
-              links: [],
-            },
-          ],
-        })
-      );
+  test("Roadmap renders intents with PI spans on the timeline canvas", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await request.put("/api/collection/intent", {
+      data: {
+        operatingFocus: "",
+        intents: [
+          {
+            id: "rm-1",
+            title: "Roadmap Timeline Item",
+            product: "Core",
+            horizon: "now",
+            status: "on-track",
+            start: "PI 26.8",
+            end: "PI 26.9",
+            epics: [],
+            links: [],
+          },
+        ],
+      },
     });
-
-    await page.goto("/index.html");
-    await page.click('.nav-item[data-view="roadmap"]');
+    await page.goto("/index.html#/roadmap");
     await expect(page.locator("#roadmap-timeline-canvas")).toContainText("Roadmap Timeline Item");
   });
 });

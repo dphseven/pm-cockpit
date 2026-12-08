@@ -2,8 +2,8 @@ import "./helpers/dom-stub.mjs";
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { ENV } from "../../app/src/core/env.js";
-import { normalizeSpanInput } from "../../app/src/core/span.js";
+import { ENV } from "../../cockpit-app/src/core/env.js";
+import { normalizeSpanInput } from "../../cockpit-app/src/core/span.js";
 import {
   getIssueBrowseUrl,
   buildRequestOptions,
@@ -12,7 +12,7 @@ import {
   searchIssues,
   createIssue,
   updateIssueStatus,
-} from "../../app/src/integrations/jiraAdapter.default.js";
+} from "../../cockpit-app/src/integrations/jiraAdapter.default.js";
 
 describe("integrations/jiraAdapter", () => {
   beforeEach(() => {

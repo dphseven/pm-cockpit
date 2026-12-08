@@ -37,7 +37,8 @@ test.describe("Rich Text & HTML Sanitization", () => {
     expect(results.validMedia).not.toContain("onclick");
   });
 
-  test("To-Do contentEditable converts '- ' into an unordered list and persists", async ({ page }) => {
+  test("To-Do contentEditable converts '- ' into an unordered list and persists", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
@@ -46,13 +47,16 @@ test.describe("Rich Text & HTML Sanitization", () => {
     await editable.click();
     await editable.type("- ");
     await editable.type("Bullet item");
+    await expect(editable.locator("ul li")).toContainText("Bullet item");
     await editable.blur();
 
-    await expect(editable.locator("ul li")).toContainText("Bullet item");
-
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("pm_cockpit_todos_v1") || "{}"));
-    expect(stored.todos[0].html).toContain("<ul>");
-    expect(stored.todos[0].html).toContain("Bullet item");
+    await expect
+      .poll(async () => {
+        const res = await request.get("/api/collection/todos");
+        const todos = await res.json();
+        return Array.isArray(todos) && todos.some((t) => t.html?.includes("<ul>") && t.html?.includes("Bullet item"));
+      })
+      .toBe(true);
   });
 
   test("To-Do contentEditable converts '1. ' to ordered list, indents on Tab, and links pasted URLs", async ({ page }) => {

@@ -1,0 +1,37 @@
+{
+  "weeklyTarget": 2,
+  "quarterlyTarget": 25,
+  "entries": [
+    {
+      "id": "disc-sample-1",
+      "title": "Onboarding friction interview with new admin",
+      "date": "2026-12-03",
+      "persona": "PM",
+      "type": "Interview",
+      "summary": "Admins struggle to verify workspace permissions during initial setup.",
+      "rawNotes": "Key quote: 'I wasn't sure which role mapped to read-only viewers.'",
+      "rawHtml": "",
+      "linkedProblems": ["prob-sample-1"],
+      "tags": ["onboarding", "permissions"],
+      "backlogId": "",
+      "sourceNoteId": "",
+      "createdAt": "2026-12-03T15:00:00.000Z",
+      "updatedAt": "2026-12-03T15:00:00.000Z"
+    }
+  ],
+  "backlog": [
+    {
+      "id": "bk-sample-1",
+      "title": "Follow-up with enterprise reporting lead",
+      "topic": "Export latency",
+      "persona": "Leader",
+      "type": "Interview",
+      "status": "Needs Scheduling",
+      "scheduledDate": "",
+      "notes": "Ask about weekly CSV export workflows.",
+      "linkedProblems": ["prob-sample-2"],
+      "discoveryId": "",
+      "noteId": ""
+    }
+  ]
+}

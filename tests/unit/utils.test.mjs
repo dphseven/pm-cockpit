@@ -10,7 +10,7 @@ import {
   formatStatus,
   escapeHtml,
   normalizeEpicsList,
-} from "../../app/src/core/utils.js";
+} from "../../cockpit-app/src/core/utils.js";
 
 describe("core/utils", () => {
   it("getLocalDateStr formats YYYY-MM-DD and offsets days", () => {

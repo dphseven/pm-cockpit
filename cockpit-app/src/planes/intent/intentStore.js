@@ -9,30 +9,33 @@
  *   in any connected local folder.
  */
 
-import { readDomainStorage, writeDomainStorage } from "../../core/env.js";
+import { fetchCollection, saveCollection } from "../../core/env.js";
 import { store, ui, els, STORAGE_KEY, writeFolderJson } from "../../core/state.js";
 import { downloadJson } from "../../core/utils.js";
 import { compareSpanValues, doesIntentMatchQuarter } from "../../core/span.js";
 import { stripHtml } from "../../core/richText.js";
 import { render } from "../../ui/navigation.js";
 
-export function loadState() {
+export async function loadState() {
   try {
-    const parsed = readDomainStorage("intent", STORAGE_KEY);
+    const parsed = await fetchCollection("intent", STORAGE_KEY);
+    if (Array.isArray(parsed)) {
+      return normalizeImportedJson(parsed);
+    }
     if (parsed && Array.isArray(parsed.intents)) {
       return {
-        operatingFocus: parsed.operatingFocus || "",
+        operatingFocus: typeof parsed.operatingFocus === "string" ? parsed.operatingFocus : "",
         intents: parsed.intents,
       };
     }
   } catch (err) {
-    console.warn("Could not parse localStorage state, starting empty.", err);
+    console.warn("Could not load intent collection, starting empty.", err);
   }
   return { operatingFocus: "", intents: [] };
 }
 
 export async function persistState() {
-  await writeDomainStorage("intent", store.state, STORAGE_KEY);
+  await saveCollection("intent", store.state, STORAGE_KEY);
   await writeFolderJson("intent.json", store.state);
 }
 

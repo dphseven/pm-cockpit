@@ -10,6 +10,7 @@
  * - Respects Chromium-only `window.showDirectoryPicker` availability and `FOLDER_EXPECTED_KEY`.
  */
 
+import { ENV, isApiAvailable } from "./env.js";
 import {
   store,
   ui,
@@ -33,6 +34,10 @@ export function updateFolderBanner() {
   const banner = document.getElementById("folder-reconnect-banner");
   const textEl = document.getElementById("folder-reconnect-text");
   if (!banner) return;
+  if (isApiAvailable() || ENV.mode !== "static") {
+    banner.classList.add("hidden");
+    return;
+  }
   const expected = localStorage.getItem(FOLDER_EXPECTED_KEY);
   const shouldShow = Boolean(expected && !ui.dirHandle && !ui.folderBannerDismissed);
   banner.classList.toggle("hidden", !shouldShow);

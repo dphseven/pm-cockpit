@@ -5,15 +5,17 @@ import assert from "node:assert/strict";
 import {
   ENV,
   resolveAssetUrl,
-  readDomainStorage,
-  writeDomainStorage,
-} from "../../app/src/core/env.js";
+  fetchCollection,
+  saveCollection,
+  setApiAvailableForTests,
+} from "../../cockpit-app/src/core/env.js";
 
 describe("core/env", () => {
   beforeEach(() => {
     globalThis.localStorage.clear();
     ENV.assetBasePath = "";
-    ENV.storage = null;
+    ENV.mode = "standalone";
+    setApiAvailableForTests(false);
   });
 
   it("resolveAssetUrl uses assetBasePath when configured", () => {
@@ -29,23 +31,34 @@ describe("core/env", () => {
     assert.match(url, /reference-data\/pi-calendar\.json$/);
   });
 
-  it("readDomainStorage / writeDomainStorage round-trips localStorage", async () => {
-    await writeDomainStorage("todos", { todos: [{ id: "1" }] }, "pm_cockpit_todos_v1");
-    const loaded = readDomainStorage("todos", "pm_cockpit_todos_v1");
-    assert.deepEqual(loaded, { todos: [{ id: "1" }] });
+  it("fetchCollection / saveCollection falls back to localStorage when API is unavailable", async () => {
+    await saveCollection("todos", [{ id: "1" }], "pm_cockpit_todos_v1");
+    const loaded = await fetchCollection("todos", "pm_cockpit_todos_v1");
+    assert.deepEqual(loaded, [{ id: "1" }]);
   });
 
-  it("readDomainStorage / writeDomainStorage delegates to ENV.storage hooks", async () => {
-    const saved = [];
-    ENV.storage = {
-      skipLocalStorage: true,
-      loadState: (domain) => (domain === "notes" ? { notes: ["from-hook"] } : null),
-      saveState: async (domain, data, key) => saved.push({ domain, data, key }),
+  it("fetchCollection / saveCollection uses HTTP Port without dual-writing localStorage when API is active", async () => {
+    setApiAvailableForTests(true);
+    const origFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, opts = {}) => {
+      calls.push({ url: String(url), method: opts.method || "GET", body: opts.body });
+      if ((opts.method || "GET") === "PUT") {
+        return { ok: true, status: 200, json: async () => ({ status: "ok" }) };
+      }
+      return { ok: true, status: 200, json: async () => [{ id: "from-api" }] };
     };
-
-    assert.deepEqual(readDomainStorage("notes", "k1"), { notes: ["from-hook"] });
-    await writeDomainStorage("notes", { notes: ["updated"] }, "k1");
-    assert.equal(globalThis.localStorage.getItem("k1"), null);
-    assert.deepEqual(saved, [{ domain: "notes", data: { notes: ["updated"] }, key: "k1" }]);
+    try {
+      const loaded = await fetchCollection("ideas", "pm_cockpit_ideas_v1");
+      assert.deepEqual(loaded, [{ id: "from-api" }]);
+      const ok = await saveCollection("ideas", [{ id: "saved" }], "pm_cockpit_ideas_v1");
+      assert.equal(ok, true);
+      assert.equal(globalThis.localStorage.getItem("pm_cockpit_ideas_v1"), null);
+      assert.equal(calls.length, 2);
+      assert.match(calls[0].url, /api\/collection\/ideas$/);
+      assert.equal(calls[1].method, "PUT");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

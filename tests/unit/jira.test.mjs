@@ -2,7 +2,7 @@ import "./helpers/dom-stub.mjs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { compareEpicsByPriorityAndKey } from "../../app/src/planes/jira.js";
+import { compareEpicsByPriorityAndKey } from "../../cockpit-app/src/planes/jira.js";
 
 describe("planes/jira", () => {
   it("compareEpicsByPriorityAndKey sorts by priority descending then key ascending", () => {

@@ -11,7 +11,7 @@
  *   and the local Python server helper (`PUT /data/discovery.json`) when available.
  */
 
-import { readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { fetchCollection, saveCollection } from "../core/env.js";
 import { store, ui, DISCOVERY_STORAGE_KEY, writeFolderJson } from "../core/state.js";
 import { escapeHtml, getLocalDateStr } from "../core/utils.js";
 import { sanitizeTodoHtml } from "../core/richText.js";
@@ -104,6 +104,14 @@ function normalizeBacklogItem(item) {
 }
 
 export function normalizeDiscoveryState(raw) {
+  if (Array.isArray(raw)) {
+    return {
+      weeklyTarget: DEFAULT_WEEKLY_TARGET,
+      quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
+      entries: raw.map(normalizeEntry),
+      backlog: [],
+    };
+  }
   const safe = raw && typeof raw === "object" ? raw : {};
   const weekly = Number(safe.weeklyTarget);
   const quarterly = Number(safe.quarterlyTarget);
@@ -115,14 +123,14 @@ export function normalizeDiscoveryState(raw) {
   };
 }
 
-export function loadDiscovery() {
+export async function loadDiscovery() {
   try {
-    const parsed = readDomainStorage("discovery", DISCOVERY_STORAGE_KEY);
-    if (parsed && typeof parsed === "object") {
+    const parsed = await fetchCollection("discovery", DISCOVERY_STORAGE_KEY);
+    if (parsed && (Array.isArray(parsed) || typeof parsed === "object")) {
       return normalizeDiscoveryState(parsed);
     }
   } catch (err) {
-    console.warn("Could not parse discovery storage, starting empty.", err);
+    console.warn("Could not load discovery collection, starting empty.", err);
   }
   return {
     weeklyTarget: DEFAULT_WEEKLY_TARGET,
@@ -134,40 +142,19 @@ export function loadDiscovery() {
 
 export async function hydrateDiscoveryFromServer() {
   try {
-    const resp = await fetch("/data/discovery.json", { cache: "no-store" });
-    if (!resp.ok) return false;
-    const parsed = await resp.json();
-    if (!parsed || typeof parsed !== "object") return false;
-    const normalized = normalizeDiscoveryState(parsed);
-    const hasServerItems = normalized.entries.length > 0 || normalized.backlog.length > 0;
-    const hasLocalItems =
-      (store.discoveryState?.entries?.length || 0) > 0 ||
-      (store.discoveryState?.backlog?.length || 0) > 0;
-    if (hasServerItems || !hasLocalItems) {
-      store.discoveryState = normalized;
-      await writeDomainStorage("discovery", store.discoveryState, DISCOVERY_STORAGE_KEY);
-      renderDiscovery();
-    }
+    const parsed = await fetchCollection("discovery", DISCOVERY_STORAGE_KEY);
+    if (!parsed || (!Array.isArray(parsed) && typeof parsed !== "object")) return false;
+    store.discoveryState = normalizeDiscoveryState(parsed);
+    renderDiscovery();
     return true;
   } catch {
-    // Server /data endpoint is optional (e.g. static server or file://)
     return false;
   }
 }
 
 export async function persistDiscovery() {
-  await writeDomainStorage("discovery", store.discoveryState, DISCOVERY_STORAGE_KEY);
+  await saveCollection("discovery", store.discoveryState, DISCOVERY_STORAGE_KEY);
   await writeFolderJson("discovery.json", store.discoveryState);
-  if (!ui.hasDataServer) return;
-  try {
-    await fetch("/data/discovery.json", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(store.discoveryState, null, 2),
-    });
-  } catch {
-    // Ignore when Python helper /data endpoint is unavailable
-  }
 }
 
 function parseLocalYmd(ymd) {

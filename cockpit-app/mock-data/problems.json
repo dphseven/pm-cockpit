@@ -1,0 +1,112 @@
+[
+  {
+    "id": "prob-sample-1",
+    "title": "Unclear role permissions during workspace onboarding",
+    "summary": "New admins hesitate to invite teammates because role boundaries are not previewed before assignment.",
+    "type": "Problem",
+    "origin": "Customer Discovery",
+    "source": "Q4 Onboarding Study",
+    "status": "Validated",
+    "linkedDiscovery": [
+      {
+        "discoveryId": "disc-sample-1",
+        "relation": "supports",
+        "note": "Confirmed in admin setup walkthrough."
+      }
+    ],
+    "tags": ["onboarding", "permissions"],
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "updatedAt": "2026-12-03T15:05:00.000Z"
+  },
+  {
+    "id": "prob-sample-2",
+    "title": "Self-serve scheduled exports for weekly reviews",
+    "summary": "Leaders manually download CSVs every Monday morning instead of receiving a scheduled digest.",
+    "type": "Opportunity",
+    "origin": "Internal Stakeholder",
+    "source": "Customer Success",
+    "status": "New",
+    "linkedDiscovery": [],
+    "tags": ["reporting"],
+    "createdAt": "2026-12-02T11:00:00.000Z",
+    "updatedAt": "2026-12-02T11:00:00.000Z"
+  },
+  {
+    "id": "prob-sample-3",
+    "title": "Slow cross-project search when filtering by custom tags",
+    "summary": "Power users with 500+ items experience noticeable lag when typing into the global filter bar.",
+    "type": "Problem",
+    "origin": "Customer Discovery",
+    "source": "Enterprise Power User Interviews",
+    "status": "Validated",
+    "linkedDiscovery": [],
+    "tags": ["performance", "search"],
+    "createdAt": "2026-12-03T09:30:00.000Z",
+    "updatedAt": "2026-12-04T14:20:00.000Z"
+  },
+  {
+    "id": "prob-sample-4",
+    "title": "Bulk status updates across multi-select table rows",
+    "summary": "PMs grooming a backlog have to click each row individually to change status or priority.",
+    "type": "Opportunity",
+    "origin": "Customer Discovery",
+    "source": "Weekly Grooming Shadowing",
+    "status": "Validated",
+    "linkedDiscovery": [],
+    "tags": ["productivity", "ux"],
+    "createdAt": "2026-12-03T16:10:00.000Z",
+    "updatedAt": "2026-12-05T10:00:00.000Z"
+  },
+  {
+    "id": "prob-sample-5",
+    "title": "No audit trail when shared roadmap dates shift",
+    "summary": "Engineering leads cannot tell who changed a target PI window or why it moved.",
+    "type": "Problem",
+    "origin": "Internal Stakeholder",
+    "source": "Engineering Leads Sync",
+    "status": "New",
+    "linkedDiscovery": [],
+    "tags": ["roadmap", "governance"],
+    "createdAt": "2026-12-04T12:00:00.000Z",
+    "updatedAt": "2026-12-04T12:00:00.000Z"
+  },
+  {
+    "id": "prob-sample-6",
+    "title": "One-click meeting summary extraction into action items",
+    "summary": "Teams copy-paste action items from notes into their task list after every sync.",
+    "type": "Opportunity",
+    "origin": "Customer Discovery",
+    "source": "PM Workflow Diary Study",
+    "status": "Addressed",
+    "linkedDiscovery": [],
+    "tags": ["notes", "todos"],
+    "createdAt": "2026-11-28T08:45:00.000Z",
+    "updatedAt": "2026-12-06T09:15:00.000Z"
+  },
+  {
+    "id": "prob-sample-7",
+    "title": "Mobile read-only digest for executive check-ins",
+    "summary": "Executives want a clean read-only summary view on tablets without editing controls.",
+    "type": "Opportunity",
+    "origin": "Internal Stakeholder",
+    "source": "Leadership Review",
+    "status": "Parked",
+    "linkedDiscovery": [],
+    "tags": ["mobile", "executive"],
+    "createdAt": "2026-11-25T17:00:00.000Z",
+    "updatedAt": "2026-12-01T11:30:00.000Z"
+  },
+  {
+    "id": "prob-sample-8",
+    "title": "Duplicate customer requests across regional support queues",
+    "summary": "Support teams log the same underlying friction under different titles, masking true frequency.",
+    "type": "Problem",
+    "origin": "Customer Discovery",
+    "source": "Support Escalation Triage",
+    "status": "New",
+    "linkedDiscovery": [],
+    "tags": ["support", "triage"],
+    "createdAt": "2026-12-06T13:20:00.000Z",
+    "updatedAt": "2026-12-06T13:20:00.000Z"
+  }
+]

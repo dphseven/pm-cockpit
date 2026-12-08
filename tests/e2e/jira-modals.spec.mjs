@@ -1,37 +1,37 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Jira Write-Flow Modals", () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await request.put("/api/collection/jira", {
+      data: {
+        config: {
+          baseUrl: "https://jira.mock.local",
+          apiMode: "v2-token",
+          token: "mock-token",
+          defaultProject: "PM",
+          jql: "project = PM",
+        },
+        issues: [
+          {
+            key: "PM-201",
+            summary: "Existing Epic",
+            type: "Epic",
+            status: "In Progress",
+            statusCategory: "inprogress",
+            assignee: "Tester",
+            priority: "High",
+            start: "PI 26.8",
+            end: "PI 26.8",
+            url: "https://jira.mock.local/browse/PM-201",
+          },
+        ],
+        lastSyncedAt: "2026-12-01T00:00:00.000Z",
+        syncSource: "api",
+      },
+    });
     await page.addInitScript(() => {
       window.__jiraRequests = [];
-      window.localStorage.setItem(
-        "pm_cockpit_jira_v1",
-        JSON.stringify({
-          config: {
-            baseUrl: "https://jira.mock.local",
-            apiMode: "v2-token",
-            token: "mock-token",
-            defaultProject: "PM",
-            jql: "project = PM",
-          },
-          issues: [
-            {
-              key: "PM-201",
-              summary: "Existing Epic",
-              type: "Epic",
-              status: "In Progress",
-              statusCategory: "inprogress",
-              assignee: "Tester",
-              priority: "High",
-              start: "PI 26.8",
-              end: "PI 26.8",
-              url: "https://jira.mock.local/browse/PM-201",
-            },
-          ],
-          lastSyncedAt: "2026-12-04T00:00:00.000Z",
-          syncSource: "api",
-        })
-      );
 
       window.CockpitEnv = {
         mode: "internal",

@@ -10,7 +10,7 @@
  * - Always pass `todo.html` through `sanitizeTodoHtml()` before rendering or saving.
  */
 
-import { writeDomainStorage, readDomainStorage } from "../core/env.js";
+import { fetchCollection, saveCollection } from "../core/env.js";
 import { store, ui, els, TODOS_STORAGE_KEY, writeFolderJson, saveViewPrefs } from "../core/state.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
@@ -23,20 +23,39 @@ export function registerTodosNoteOpener(fn) {
   openNoteByIdHandler = fn;
 }
 
-export function loadTodos() {
+function normalizeTodoItem(item) {
+  const safe = item && typeof item === "object" ? item : {};
+  return {
+    ...safe,
+    id: String(safe.id || `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+    text: String(safe.text || ""),
+    html: safe.html ? String(safe.html) : "",
+    status: ["todo", "doing", "done"].includes(safe.status) ? safe.status : (safe.done ? "done" : "todo"),
+    done: Boolean(safe.done || safe.status === "done"),
+    starred: Boolean(safe.starred),
+    priority: ["P0", "P1", "P2", "someday", "none"].includes(safe.priority) ? safe.priority : "none",
+    targetDate: String(safe.targetDate || ""),
+    sourceNoteId: safe.sourceNoteId ? String(safe.sourceNoteId) : "",
+    sourceNoteTitle: safe.sourceNoteTitle ? String(safe.sourceNoteTitle) : "",
+    createdAt: safe.createdAt || new Date().toISOString(),
+  };
+}
+
+export async function loadTodos() {
   try {
-    const parsed = readDomainStorage("todos", TODOS_STORAGE_KEY);
-    if (parsed && Array.isArray(parsed.todos)) {
-      return { todos: parsed.todos };
+    const parsed = await fetchCollection("todos", TODOS_STORAGE_KEY);
+    const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.todos) ? parsed.todos : null);
+    if (list) {
+      return { todos: list.map(normalizeTodoItem) };
     }
   } catch (err) {
-    console.warn("Could not parse todos localStorage, starting empty.", err);
+    console.warn("Could not load todos collection, starting empty.", err);
   }
   return { todos: [] };
 }
 
 export async function persistTodos() {
-  await writeDomainStorage("todos", store.todosState, TODOS_STORAGE_KEY);
+  await saveCollection("todos", store.todosState.todos, TODOS_STORAGE_KEY);
   await writeFolderJson("todos.json", store.todosState);
 }
 

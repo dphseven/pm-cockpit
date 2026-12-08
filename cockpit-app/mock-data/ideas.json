@@ -1,0 +1,13 @@
+[
+  {
+    "id": "idea-sample-1",
+    "title": "Interactive role-permission preview matrix",
+    "description": "Show a side-by-side capability matrix before confirming an invite.",
+    "status": "Exploring",
+    "problemIds": ["prob-sample-1"],
+    "tags": ["onboarding", "ux"],
+    "promotedIntentId": "",
+    "createdAt": "2026-12-04T09:00:00.000Z",
+    "updatedAt": "2026-12-04T09:00:00.000Z"
+  }
+]

@@ -9,7 +9,7 @@
  * - Hydrates from `GET /data/problems-opportunities.json` when the local data server is active.
  */
 
-import { readDomainStorage, writeDomainStorage } from "../core/env.js";
+import { fetchCollection, saveCollection } from "../core/env.js";
 import { store, ui, PROBLEMS_STORAGE_KEY } from "../core/state.js";
 import { escapeHtml } from "../core/utils.js";
 
@@ -55,36 +55,37 @@ function normalizeProblemItem(item) {
 }
 
 export function normalizeProblemsState(raw) {
+  if (Array.isArray(raw)) {
+    return { problems: raw.map(normalizeProblemItem) };
+  }
   const safe = raw && typeof raw === "object" ? raw : {};
   return {
     problems: Array.isArray(safe.problems) ? safe.problems.map(normalizeProblemItem) : [],
   };
 }
 
-export function loadProblems() {
+export async function loadProblems() {
   try {
-    const parsed = readDomainStorage("problems", PROBLEMS_STORAGE_KEY);
-    if (parsed && typeof parsed === "object") {
+    const parsed = await fetchCollection("problems", PROBLEMS_STORAGE_KEY);
+    if (parsed && (Array.isArray(parsed) || typeof parsed === "object")) {
       return normalizeProblemsState(parsed);
     }
   } catch (err) {
-    console.warn("Could not parse problems storage, starting empty.", err);
+    console.warn("Could not load problems collection, starting empty.", err);
   }
   return { problems: [] };
 }
 
+export async function persistProblems() {
+  await saveCollection("problems", store.problemsState.problems, PROBLEMS_STORAGE_KEY);
+}
+
 export async function hydrateProblemsFromServer() {
   try {
-    const resp = await fetch("/data/problems-opportunities.json", { cache: "no-store" });
-    if (!resp.ok) return false;
-    const parsed = await resp.json();
-    if (!parsed || typeof parsed !== "object") return false;
-    const normalized = normalizeProblemsState(parsed);
-    if (normalized.problems.length > 0 || (store.problemsState?.problems?.length || 0) === 0) {
-      store.problemsState = normalized;
-      await writeDomainStorage("problems", store.problemsState, PROBLEMS_STORAGE_KEY);
-      renderOpportunities();
-    }
+    const parsed = await fetchCollection("problems", PROBLEMS_STORAGE_KEY);
+    if (!parsed || (!Array.isArray(parsed) && typeof parsed !== "object")) return false;
+    store.problemsState = normalizeProblemsState(parsed);
+    renderOpportunities();
     return true;
   } catch {
     return false;

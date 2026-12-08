@@ -11,7 +11,15 @@
  * - Media images are hydrated asynchronously via `hydrateEditorMedia()` after rendering HTML.
  */
 
-import { readDomainStorage, writeDomainStorage } from "../core/env.js";
+import {
+  isApiAvailable,
+  fetchCollection,
+  saveCollection,
+  fetchNotesIndex,
+  fetchNote,
+  saveNote,
+  deleteNote,
+} from "../core/env.js";
 import { store, ui, els, NOTES_STORAGE_KEY, writeFolderJson } from "../core/state.js";
 import { getLocalDateStr, escapeHtml } from "../core/utils.js";
 import { hydrateEditorMedia, attachNoteImageResizeOverlay, closeMediaLightbox } from "../core/media.js";
@@ -20,9 +28,67 @@ import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { switchView } from "../ui/navigation.js";
 import { persistTodos } from "./todos.js";
 
-export function loadNotes() {
+function noteToSlug(note) {
+  const raw = String(note?.slug || note?.id || "").trim();
+  const safe = raw.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/^-+|-+$/g, "");
+  return safe || `note-${Date.now().toString(36)}`;
+}
+
+function serializeNoteMarkdown(note) {
+  const title = (note.title || "").trim() || "Untitled Note";
+  const body = String(note.html || "").trim();
+  const meta = {
+    id: note.id || noteToSlug(note),
+    date: note.date || getLocalDateStr(0),
+    ...(Array.isArray(note.discoveryIds) && note.discoveryIds.length ? { discoveryIds: note.discoveryIds } : {}),
+  };
+  return `# ${title}\n\n${body}\n\n<!-- cockpit-meta: ${JSON.stringify(meta)} -->\n`;
+}
+
+function parseNoteMarkdown(item) {
+  const slug = String(item?.slug || "").trim();
+  let content = String(item?.content || "");
+  let meta = {};
+  const metaMatch = content.match(/<!--\s*cockpit-meta:\s*(\{[\s\S]*?\})\s*-->\s*$/);
+  if (metaMatch) {
+    try {
+      meta = JSON.parse(metaMatch[1]);
+    } catch {
+      meta = {};
+    }
+    content = content.slice(0, metaMatch.index).trimEnd();
+  }
+  const headingMatch = content.match(/^#\s+([^\n]+)\n*/);
+  const title = (item?.title || (headingMatch ? headingMatch[1].trim() : "") || slug || "Untitled Note").trim();
+  if (headingMatch) {
+    content = content.slice(headingMatch[0].length).trimStart();
+  }
+  return {
+    id: String(meta.id || slug || `note-${Date.now().toString(36)}`),
+    slug: slug || String(meta.id || ""),
+    date: String(meta.date || (item?.updatedAt ? String(item.updatedAt).slice(0, 10) : getLocalDateStr(0))),
+    title,
+    html: content,
+    discoveryIds: Array.isArray(meta.discoveryIds) ? meta.discoveryIds : undefined,
+    updatedAt: item?.updatedAt || new Date().toISOString(),
+  };
+}
+
+export async function loadNotes() {
+  if (isApiAvailable()) {
+    try {
+      const index = await fetchNotesIndex();
+      if (Array.isArray(index)) {
+        const fetched = await Promise.all(index.map((entry) => fetchNote(entry.slug)));
+        const notes = fetched.filter(Boolean).map(parseNoteMarkdown);
+        return { notes };
+      }
+    } catch (err) {
+      console.warn("Could not load notes from /api/notes, starting empty.", err);
+    }
+  }
   try {
-    const parsed = readDomainStorage("notes", NOTES_STORAGE_KEY);
+    const parsed = await fetchCollection("notes", NOTES_STORAGE_KEY);
     if (parsed && Array.isArray(parsed.notes)) {
       return { notes: parsed.notes };
     }
@@ -33,7 +99,20 @@ export function loadNotes() {
 }
 
 export async function persistNotes() {
-  await writeDomainStorage("notes", store.notesState, NOTES_STORAGE_KEY);
+  if (isApiAvailable()) {
+    await Promise.all(
+      (store.notesState.notes || []).map((note) => {
+        const slug = noteToSlug(note);
+        note.slug = slug;
+        return saveNote(slug, {
+          title: (note.title || "").trim() || slug,
+          content: serializeNoteMarkdown(note),
+        });
+      })
+    );
+    return;
+  }
+  await saveCollection("notes", store.notesState, NOTES_STORAGE_KEY);
   await writeFolderJson("notes.json", store.notesState);
 }
 
@@ -494,9 +573,15 @@ function deleteSelectedNote() {
     clearTimeout(ui.notesSaveTimer);
     ui.notesSaveTimer = null;
   }
+  const doomed = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
+  const doomedSlug = doomed ? noteToSlug(doomed) : "";
   store.notesState.notes = store.notesState.notes.filter((n) => n.id !== ui.selectedNoteId);
   ui.selectedNoteId = store.notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || store.notesState.notes[0]?.id || null;
-  persistNotes();
+  if (isApiAvailable() && doomedSlug) {
+    deleteNote(doomedSlug);
+  } else {
+    persistNotes();
+  }
   renderNotesList();
   renderNoteEditor();
 }
