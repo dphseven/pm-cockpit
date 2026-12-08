@@ -3556,6 +3556,12 @@ a.epic-chip-key:hover {
   color: var(--text-muted);
 }
 
+.discovery-badge-pm {
+  background: rgba(45, 212, 191, 0.12);
+  border-color: rgba(45, 212, 191, 0.32);
+  color: #2dd4bf;
+}
+
 .discovery-card-summary {
   margin: 0;
   font-size: 13px;
@@ -3600,6 +3606,28 @@ a.epic-chip-key:hover {
   background: var(--bg-elevated);
 }
 
+.discovery-backlog-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.discovery-backlog-status-filter {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.discovery-backlog-status-filter:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .discovery-backlog-list {
   display: flex;
   flex-direction: column;
@@ -3627,7 +3655,8 @@ a.epic-chip-key:hover {
   background: var(--bg-card-hover);
 }
 
-.discovery-backlog-card.is-completed {
+.discovery-backlog-card.is-completed,
+.discovery-backlog-card.is-terminal {
   opacity: 0.72;
 }
 
@@ -3703,6 +3732,24 @@ a.epic-chip-key:hover {
   background: var(--green-soft);
   border-color: rgba(52, 211, 153, 0.35);
   color: var(--green);
+}
+
+.discovery-status-pill[data-status="Cancelled"] {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #f87171;
+}
+
+.discovery-status-pill[data-status="Declined"] {
+  background: rgba(251, 146, 60, 0.14);
+  border-color: rgba(251, 146, 60, 0.35);
+  color: #fb923c;
+}
+
+.discovery-status-pill[data-status="Deferred"] {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: var(--text-muted);
 }
 
 .discovery-backlog-actions {

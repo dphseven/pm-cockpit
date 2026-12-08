@@ -107,6 +107,9 @@ All domain collections use uniform JSON `GET` and `PUT` endpoints:
   - Resolve from `$COCKPIT_HOME/adapters/<filename>` (default `~/.pm-cockpit/adapters/<filename>`) first, falling back to `cockpit-app/src/integrations/<stem>.default.js`.
 - **`GET /reference-data/<filename>`**
   - Resolve from `$COCKPIT_HOME/reference-data/<filename>` first, falling back to `cockpit-app/reference-data/<filename>`.
-- **`POST /proxy`**
-  - Accepts `{ "url": "https://...", "method": "GET|POST|PUT|...", "headers": {...}, "body": ... }`.
+- **`GET|POST|PUT|PATCH|DELETE /proxy`** (plus `OPTIONS /proxy` for CORS preflight)
+  - Primary transport (used by `cockpit-app/src/integrations/jiraAdapter.default.js` when `ENV.jira.proxyUrl` is `"/proxy"`):
+    - Sends the upstream target URL in the `X-Jira-Target` request header (`http://...` or `https://...`), using the original HTTP method, request headers, and request body directly.
+    - `OPTIONS /proxy` must allow `X-Jira-Target`, `Content-Type`, and `Authorization` in `Access-Control-Allow-Headers`.
+  - Optional fallback: `POST /proxy` without `X-Jira-Target` may also accept `{ "url": "https://...", "method": "GET|POST|PUT|...", "headers": {...}, "body": ... }`.
   - Relays upstream status, headers (excluding hop-by-hop headers), and body, using enterprise SSL/Windows cert stores (`COCKPIT_CA_BUNDLE`, `SSL_CERT_FILE`, `COCKPIT_INSECURE_SSL`, `COCKPIT_DIRECT_PROXY`).

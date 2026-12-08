@@ -211,6 +211,9 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        if path == "/proxy":
+            self._handle_proxy_request()
+            return
         if path == "/health":
             self._handle_health_get()
             return
@@ -243,8 +246,8 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/proxy" or parsed.path.startswith("/api/"):
             self.send_response(204)
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, PUT, POST, PATCH, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Jira-Target, Authorization")
             self.end_headers()
             return
         self.send_error(405, "Method Not Allowed")
@@ -252,7 +255,7 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path == "/proxy":
-            self._handle_proxy_post()
+            self._handle_proxy_request()
             return
         if parsed.path == "/api/dev/reset":
             seed_data_dir(get_data_dir(), force_reset=True)
@@ -263,6 +266,9 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
     def do_PUT(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        if path == "/proxy":
+            self._handle_proxy_request()
+            return
         if path.startswith("/api/collection/"):
             self._handle_collection_put(path[len("/api/collection/"):])
             return
@@ -271,9 +277,19 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             return
         self.send_error(404, "Not Found")
 
+    def do_PATCH(self) -> None:
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == "/proxy":
+            self._handle_proxy_request()
+            return
+        self.send_error(404, "Not Found")
+
     def do_DELETE(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        if path == "/proxy":
+            self._handle_proxy_request()
+            return
         if path.startswith("/api/notes/"):
             self._handle_note_delete(path[len("/api/notes/"):])
             return
@@ -456,6 +472,37 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _handle_proxy_request(self) -> None:
+        target_url = (self.headers.get("X-Jira-Target") or "").strip()
+        if target_url:
+            parsed_url = urllib.parse.urlsplit(target_url)
+            if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+                self._send_json_error(400, "Invalid or missing http(s) X-Jira-Target url")
+                return
+
+            method = self.command.upper()
+            req_headers = {
+                str(k): str(v)
+                for k, v in self.headers.items()
+                if str(k).lower() not in HOP_BY_HOP_HEADERS and str(k).lower() != "x-jira-target"
+            }
+
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json_error(400, "Invalid Content-Length header")
+                return
+
+            data = self.rfile.read(content_length) if content_length > 0 else None
+            self._execute_proxy_request(target_url, method, req_headers, data)
+            return
+
+        if self.command.upper() == "POST":
+            self._handle_proxy_post()
+            return
+
+        self._send_json_error(400, "Missing X-Jira-Target header")
+
     def _handle_proxy_post(self) -> None:
         payload = self._read_json_body()
         if payload is None:
@@ -490,6 +537,15 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             else:
                 data = str(body_val).encode("utf-8")
 
+        self._execute_proxy_request(target_url, method, req_headers, data)
+
+    def _execute_proxy_request(
+        self,
+        target_url: str,
+        method: str,
+        req_headers: dict[str, str],
+        data: bytes | None,
+    ) -> None:
         req = urllib.request.Request(target_url, data=data, headers=req_headers, method=method)
         opener = build_url_opener()
         try:

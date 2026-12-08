@@ -133,6 +133,7 @@ export const ui = {
   discoveryPersonaFilter: "all",
   discoveryTypeFilter: "all",
   discoveryProblemFilter: "",
+  discoveryBacklogStatusFilter: "active",
   selectedDiscoveryId: null,
   problemsTypeFilter: "all",
   problemsStatusFilter: "all",

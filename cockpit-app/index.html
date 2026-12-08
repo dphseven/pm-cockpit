@@ -585,7 +585,20 @@
                   <h3>Upcoming</h3>
                   <span class="tag" id="discovery-backlog-count">0</span>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
+                <div class="discovery-backlog-header-actions">
+                  <select id="discovery-backlog-status-filter" class="discovery-backlog-status-filter" aria-label="Filter upcoming sessions by status">
+                    <option value="active">Open</option>
+                    <option value="all">All</option>
+                    <option value="Needs Scheduling">Needs Scheduling</option>
+                    <option value="Reached Out">Reached Out</option>
+                    <option value="Scheduled">Scheduled</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                    <option value="Declined">Declined</option>
+                    <option value="Deferred">Deferred</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
+                </div>
               </div>
               <div class="discovery-backlog-list" id="discovery-backlog-list"></div>
             </aside>
@@ -1328,9 +1341,15 @@
           <label for="discovery-form-problems">Linked Problem / Opportunity Tags (comma-separated)</label>
           <input type="text" id="discovery-form-problems" placeholder="e.g. Sprint Scope Drift, Onboarding Friction" />
         </div>
-        <div class="form-group">
-          <label for="discovery-form-tags">Tags (comma-separated, optional)</label>
-          <input type="text" id="discovery-form-tags" placeholder="e.g. q4, workflow, reporting" />
+        <div class="discovery-form-grid-2">
+          <div class="form-group">
+            <label for="discovery-form-pm">PM</label>
+            <input type="text" id="discovery-form-pm" placeholder="e.g. Sarah Chen" />
+          </div>
+          <div class="form-group">
+            <label for="discovery-form-tags">Tags (comma-separated, optional)</label>
+            <input type="text" id="discovery-form-tags" placeholder="e.g. q4, workflow, reporting" />
+          </div>
         </div>
         <div class="form-group">
           <label for="discovery-form-raw">Raw Notes</label>
@@ -1395,6 +1414,9 @@
               <option value="Reached Out">Reached Out</option>
               <option value="Scheduled">Scheduled</option>
               <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="Declined">Declined</option>
+              <option value="Deferred">Deferred</option>
             </select>
           </div>
           <div class="form-group">
@@ -1402,9 +1424,15 @@
             <input type="date" id="backlog-form-date" />
           </div>
         </div>
-        <div class="form-group">
-          <label for="backlog-form-problems">Linked Problem Tags (comma-separated)</label>
-          <input type="text" id="backlog-form-problems" placeholder="e.g. Build Latency" />
+        <div class="discovery-form-grid-2">
+          <div class="form-group">
+            <label for="backlog-form-pm">PM</label>
+            <input type="text" id="backlog-form-pm" placeholder="e.g. Sarah Chen" />
+          </div>
+          <div class="form-group">
+            <label for="backlog-form-problems">Linked Problem Tags (comma-separated)</label>
+            <input type="text" id="backlog-form-problems" placeholder="e.g. Build Latency" />
+          </div>
         </div>
         <div class="form-group">
           <label for="backlog-form-notes">Prep Notes</label>
