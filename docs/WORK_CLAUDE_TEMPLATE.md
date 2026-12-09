@@ -40,4 +40,4 @@ When a new home drop (`cockpit-app/`, `PORT_CONTRACT.md`, `RELEASE_NOTES.md`) ar
 ## Preserved External Overrides (`$COCKPIT_HOME`)
 - **Jira Adapter:** `~/.pm-cockpit/adapters/jiraAdapter.js` (served at `/adapters/jiraAdapter.js`).
 - **PI Calendar:** `~/.pm-cockpit/reference-data/pi-calendar.json` (served at `/reference-data/pi-calendar.json`).
-- **Proxy:** `POST /proxy` handles enterprise SSL/Windows cert stores via env vars (`COCKPIT_CA_BUNDLE`, `SSL_CERT_FILE`, `COCKPIT_INSECURE_SSL=1`, `COCKPIT_DIRECT_PROXY=1`).
+- **Proxy:** `/proxy` (forwarding requests with the `X-Jira-Target` header, plus `POST /proxy` JSON fallback) handles enterprise SSL/Windows cert stores via env vars (`COCKPIT_CA_BUNDLE`, `SSL_CERT_FILE`, `COCKPIT_INSECURE_SSL=1`, `COCKPIT_DIRECT_PROXY=1`).

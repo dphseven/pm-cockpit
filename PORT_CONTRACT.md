@@ -63,10 +63,10 @@ All domain collections use uniform JSON `GET` and `PUT` endpoints:
 ### `discovery` (`{ weeklyTarget, quarterlyTarget, entries, backlog }`)
 - **`entries[]`:**
   - Required: `id` (string), `title` (string), `date` (`YYYY-MM-DD`)
-  - Optional: `persona` (`"PM" | "Engineer" | "Business Analyst" | "Leader"`), `type` (`"Interview" | "Viability/Test" | "Telemetry" | "Support" | "Competitive"`), `summary`, `rawNotes`, `rawHtml`, `linkedProblems` (`string[]` of Problem IDs), `tags` (`string[]`), `backlogId`, `sourceNoteId`, `createdAt`, `updatedAt`
+  - Optional: `persona` (`"PM" | "Engineer" | "Business Analyst" | "Leader"`), `type` (`"Interview" | "Viability/Test" | "Telemetry" | "Support" | "Competitive"`), `pm` (string), `summary`, `rawNotes`, `rawHtml`, `linkedProblems` (`string[]` of Problem IDs), `tags` (`string[]`), `backlogId`, `sourceNoteId`, `createdAt`, `updatedAt`
 - **`backlog[]`:**
   - Required: `id`, `title`
-  - Optional: `topic`, `persona`, `type`, `status` (`"Needs Scheduling" | "Reached Out" | "Scheduled" | "Completed"`), `scheduledDate`, `notes`, `linkedProblems` (`string[]`), `discoveryId`, `noteId`
+  - Optional: `topic`, `persona`, `type`, `pm` (string), `status` (`"Needs Scheduling" | "Reached Out" | "Scheduled" | "Completed" | "Cancelled" | "Declined" | "Deferred"`), `scheduledDate`, `notes`, `linkedProblems` (`string[]`), `discoveryId`, `noteId`
 
 ### `problems` (`[...]`)
 - Required: `id` (string), `title` (string)
