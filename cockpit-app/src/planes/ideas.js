@@ -9,7 +9,7 @@
 
 import { fetchCollection, saveCollection } from "../core/env.js";
 import { store, ui, IDEAS_STORAGE_KEY } from "../core/state.js";
-import { escapeHtml } from "../core/utils.js";
+import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
 export const IDEA_STATUSES = ["New", "Exploring", "Ready", "Promoted", "Archived"];
@@ -159,24 +159,115 @@ export function promoteIdeaToIntent(ideaId) {
   }
 }
 
-export function renderIdeas() {
-  const listEl = document.getElementById("ideas-list");
-  if (!listEl) return;
-
+export function getFilteredIdeas() {
   const statusFilter = ui.ideasStatusFilter || "all";
   const query = (ui.searchQuery || "").toLowerCase();
   const problemTitleMap = new Map(
     (store.problemsState?.problems || []).map((p) => [p.id, p.title || p.id])
   );
 
-  const items = (store.ideasState?.ideas || []).filter((idea) => {
+  return (store.ideasState?.ideas || []).filter((idea) => {
     if (statusFilter !== "all" && idea.status !== statusFilter) return false;
     if (query) {
-      const hay = [idea.title, idea.description, ...(idea.tags || [])].join(" ").toLowerCase();
+      const problemTitles = (idea.problemIds || []).map((pid) => problemTitleMap.get(pid) || pid);
+      const hay = [idea.title, idea.description, ...(idea.tags || []), ...problemTitles]
+        .join(" ")
+        .toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
   });
+}
+
+export function buildGeminiIdeasPrompt(ideas, context = {}) {
+  const list = Array.isArray(ideas) ? ideas : [];
+  const problems = Array.isArray(context.problems) ? context.problems : [];
+  const discoveryEntries = Array.isArray(context.discoveryEntries) ? context.discoveryEntries : [];
+
+  const problemById = new Map(problems.map((p) => [p.id, p]));
+  const discoveryById = new Map(discoveryEntries.map((d) => [d.id, d]));
+
+  const activeFilters = [];
+  if (context.statusFilter && context.statusFilter !== "all") {
+    activeFilters.push(`Status: ${context.statusFilter}`);
+  }
+  if (context.search) activeFilters.push(`Search: "${context.search}"`);
+  const filterLine = activeFilters.length ? activeFilters.join(" | ") : "All Ideas";
+
+  const referencedProblemIds = [];
+  const seenProblemIds = new Set();
+  for (const idea of list) {
+    for (const pid of idea.problemIds || []) {
+      if (pid && !seenProblemIds.has(pid)) {
+        seenProblemIds.add(pid);
+        referencedProblemIds.push(pid);
+      }
+    }
+  }
+
+  const ideasBlock = list.length
+    ? list
+        .map((idea, idx) => {
+          const linkedNames = (idea.problemIds || []).map(
+            (pid) => problemById.get(pid)?.title || pid
+          );
+          const tags = (idea.tags || []).map((t) => `#${t}`).join(", ");
+          return [
+            `${idx + 1}. **${idea.title}** [${idea.status}]`,
+            `   - Rationale: ${idea.description || "(none)"}`,
+            `   - Linked Problems/Opportunities: ${linkedNames.length ? linkedNames.join(", ") : "None"}`,
+            ...(tags ? [`   - Tags: ${tags}`] : []),
+          ].join("\n");
+        })
+        .join("\n\n")
+    : "(No matching ideas currently visible.)";
+
+  const problemsBlock = referencedProblemIds.length
+    ? referencedProblemIds
+        .map((pid) => {
+          const p = problemById.get(pid);
+          if (!p) return `- ${pid} (not found in local Problems & Opportunities)`;
+          const evidenceLines = (p.linkedDiscovery || []).map((link) => {
+            const d = discoveryById.get(link.discoveryId);
+            const label = d ? `${d.title} (${d.date}, ${d.persona})` : link.discoveryId;
+            const takeaway = d?.summary ? ` — ${d.summary}` : "";
+            const note = link.note ? ` [Note: ${link.note}]` : "";
+            return `     * [${link.relation || "supports"}] ${label}${takeaway}${note}`;
+          });
+          return [
+            `- **${p.title}** (${p.type || "Problem"} · ${p.status || "New"} · ${p.origin || "Customer Discovery"})`,
+            `  - Summary: ${p.summary || "(none)"}`,
+            ...(evidenceLines.length ? ["  - Linked Discovery Evidence:", ...evidenceLines] : []),
+          ].join("\n");
+        })
+        .join("\n\n")
+    : "(No Problems or Opportunities linked to the visible ideas.)";
+
+  return [
+    "You are my Product Strategy & Discovery partner.",
+    `Active View Filters: ${filterLine}`,
+    "",
+    `## Candidate Ideas (${list.length})`,
+    ideasBlock,
+    "",
+    `## Linked Problems & Opportunities (${referencedProblemIds.length})`,
+    problemsBlock,
+    "",
+    "Please analyze these candidate ideas against the linked problem(s) and discovery evidence:",
+    "1. Evaluate problem–solution fit and compare which idea(s) best address the root cause",
+    "2. Identify key assumptions, risks, and open questions to validate",
+    "3. Recommend an MVP slice or next concrete steps to move the strongest bet forward",
+  ].join("\n");
+}
+
+export function renderIdeas() {
+  const listEl = document.getElementById("ideas-list");
+  if (!listEl) return;
+
+  const problemTitleMap = new Map(
+    (store.problemsState?.problems || []).map((p) => [p.id, p.title || p.id])
+  );
+  const items = getFilteredIdeas();
 
   if (!items.length) {
     ui.selectedIdeaId = null;
@@ -352,6 +443,18 @@ export function bindIdeasEvents() {
       filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
       renderIdeas();
     });
+  });
+
+  document.getElementById("btn-copy-gemini-ideas")?.addEventListener("click", (e) => {
+    flushPendingIdeaSave();
+    const visibleIdeas = getFilteredIdeas();
+    const prompt = buildGeminiIdeasPrompt(visibleIdeas, {
+      problems: store.problemsState?.problems || [],
+      discoveryEntries: store.discoveryState?.entries || [],
+      statusFilter: ui.ideasStatusFilter || "all",
+      search: ui.searchQuery || "",
+    });
+    copyTextWithFeedback(prompt, e.currentTarget);
   });
 
   listEl?.addEventListener("change", (e) => {

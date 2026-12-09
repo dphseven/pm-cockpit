@@ -13,7 +13,7 @@
 
 import { fetchCollection, saveCollection } from "../core/env.js";
 import { store, ui, DISCOVERY_STORAGE_KEY, writeFolderJson } from "../core/state.js";
-import { escapeHtml, getLocalDateStr } from "../core/utils.js";
+import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
@@ -342,32 +342,6 @@ export function buildGeminiEntryPrompt(entry) {
     "2. Key quotes or evidence to highlight for stakeholders",
     "3. Suggested follow-up questions or opportunity hypotheses",
   ].join("\n");
-}
-
-async function copyTextWithFeedback(text, btnEl) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
-    }
-    if (btnEl) {
-      const original = btnEl.textContent;
-      btnEl.textContent = "Copied ✓";
-      setTimeout(() => {
-        btnEl.textContent = original;
-      }, 1800);
-    }
-  } catch (err) {
-    console.warn("Clipboard copy failed:", err);
-  }
 }
 
 function renderPulseAndFilters(metrics) {

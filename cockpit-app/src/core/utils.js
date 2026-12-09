@@ -144,3 +144,29 @@ export function normalizeEpicsList(epics) {
   });
   return out;
 }
+
+export async function copyTextWithFeedback(text, btnEl) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    if (btnEl) {
+      const original = btnEl.textContent;
+      btnEl.textContent = "Copied ✓";
+      setTimeout(() => {
+        btnEl.textContent = original;
+      }, 1800);
+    }
+  } catch (err) {
+    console.warn("Clipboard copy failed:", err);
+  }
+}

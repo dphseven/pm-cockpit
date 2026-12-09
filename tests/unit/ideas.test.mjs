@@ -2,7 +2,7 @@ import "./helpers/dom-stub.mjs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { searchLinkableProblems, normalizeIdeaItem, startIdeaFromProblem } from "../../cockpit-app/src/planes/ideas.js";
+import { searchLinkableProblems, normalizeIdeaItem, startIdeaFromProblem, buildGeminiIdeasPrompt } from "../../cockpit-app/src/planes/ideas.js";
 import { store, ui } from "../../cockpit-app/src/core/state.js";
 
 describe("planes/ideas", () => {
@@ -60,5 +60,45 @@ describe("planes/ideas", () => {
     assert.deepEqual(created.problemIds, ["prob-42"]);
     assert.equal(ui.selectedIdeaId, created.id);
     assert.equal(ui.ideasStatusFilter, "all");
+  });
+
+  it("buildGeminiIdeasPrompt includes visible ideas, linked problems, and discovery evidence", () => {
+    const prompt = buildGeminiIdeasPrompt(
+      [
+        {
+          id: "idea-1",
+          title: "Incremental Cache",
+          description: "Cache unchanged modules across CI runs",
+          status: "Exploring",
+          problemIds: ["prob-1"],
+          tags: ["ci"],
+        },
+      ],
+      {
+        problems: [
+          {
+            id: "prob-1",
+            title: "Build Latency",
+            type: "Problem",
+            status: "Validated",
+            origin: "Customer Discovery",
+            summary: "CI builds take 18 minutes",
+            linkedDiscovery: [{ discoveryId: "disc-1", relation: "supports", note: "Confirmed by 4 teams" }],
+          },
+        ],
+        discoveryEntries: [
+          { id: "disc-1", title: "Eng Lead Interview", date: "2026-12-01", persona: "Engineer", summary: "Waiting on CI kills flow" },
+        ],
+        statusFilter: "Exploring",
+      }
+    );
+
+    assert.match(prompt, /Status: Exploring/);
+    assert.match(prompt, /Incremental Cache/);
+    assert.match(prompt, /Cache unchanged modules across CI runs/);
+    assert.match(prompt, /Build Latency/);
+    assert.match(prompt, /CI builds take 18 minutes/);
+    assert.match(prompt, /Eng Lead Interview/);
+    assert.match(prompt, /Waiting on CI kills flow/);
   });
 });
