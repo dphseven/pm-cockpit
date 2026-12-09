@@ -6,6 +6,7 @@ import {
   BACKLOG_STATUSES,
   normalizeDiscoveryState,
   getFilteredBacklogItems,
+  getLinkedProblemsAndIdeasForDiscovery,
   computeDiscoveryMetrics,
   buildGeminiStreamPrompt,
   buildGeminiEntryPrompt,
@@ -134,5 +135,41 @@ describe("planes/discovery", () => {
     const detailPrompt = buildGeminiEntryPrompt(entry);
     assert.match(detailPrompt, /Title: Onboarding friction/);
     assert.match(detailPrompt, /Ticket #402: couldn't find import button/);
+  });
+
+  it("getLinkedProblemsAndIdeasForDiscovery resolves problems (both directions) and linked ideas", () => {
+    const entry = { id: "disc-1", linkedProblems: ["Build Latency", "Ad-hoc Tag"] };
+    const problems = [
+      {
+        id: "prob-1",
+        title: "Build Latency",
+        type: "Problem",
+        status: "Validated",
+        linkedDiscovery: [{ discoveryId: "disc-1", relation: "supports", note: "18m CI" }],
+      },
+      {
+        id: "prob-2",
+        title: "Deploy Risk",
+        type: "Opportunity",
+        status: "New",
+        linkedDiscovery: [{ discoveryId: "disc-1", relation: "contradicts", note: "Rare" }],
+      },
+    ];
+    const ideas = [
+      { id: "idea-1", title: "Module Cache", problemIds: ["prob-1"] },
+      { id: "idea-2", title: "Canary Rollout", problemIds: ["prob-2"] },
+      { id: "idea-3", title: "Unrelated Idea", problemIds: ["prob-99"] },
+    ];
+
+    const res = getLinkedProblemsAndIdeasForDiscovery(entry, problems, ideas);
+    assert.deepEqual(
+      res.matchedProblems.map((m) => m.problem.id),
+      ["prob-1", "prob-2"]
+    );
+    assert.deepEqual(res.unmatchedProblemTags, ["Ad-hoc Tag"]);
+    assert.deepEqual(
+      res.linkedIdeas.map((i) => i.id),
+      ["idea-1", "idea-2"]
+    );
   });
 });

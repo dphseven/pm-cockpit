@@ -671,7 +671,10 @@
                   <h3>Problems &amp; Opportunities</h3>
                   <span class="tag" id="opp-stream-count">0</span>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-opp-filters">Clear filters</button>
+                <div class="discovery-stream-actions">
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-opp-filters">Clear filters</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-add-opp">+ Problem / Opportunity</button>
+                </div>
               </div>
               <div class="opportunities-list" id="opp-list"></div>
             </div>
@@ -1350,6 +1353,10 @@
         <h4>Linked Problems / Opportunities</h4>
         <div id="discovery-detail-problems" class="discovery-chips-row"></div>
       </div>
+      <div class="discovery-drawer-section" id="discovery-detail-ideas-wrap">
+        <h4>Linked Ideas</h4>
+        <div id="discovery-detail-ideas" class="opp-evidence-list"></div>
+      </div>
       <div class="discovery-drawer-section" id="discovery-detail-tags-wrap">
         <h4>Tags</h4>
         <div id="discovery-detail-tags" class="discovery-chips-row"></div>
@@ -1428,6 +1435,67 @@
           <div class="modal-footer-btns">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-discovery-edit">Cancel</button>
             <button type="submit" class="btn btn-primary btn-sm" id="btn-save-discovery">Save Discovery</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Problem / Opportunity Add / Edit Modal -->
+  <div class="modal-backdrop hidden" id="opp-edit-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="opp-edit-modal-title">
+      <div class="modal-header">
+        <h2 id="opp-edit-modal-title">Add Problem / Opportunity</h2>
+        <button type="button" class="btn btn-xs btn-ghost" id="btn-close-opp-edit">✕</button>
+      </div>
+      <form id="opp-edit-form" class="discovery-form">
+        <input type="hidden" id="opp-form-id" />
+        <div class="form-group">
+          <label for="opp-form-title">Title</label>
+          <input type="text" id="opp-form-title" required placeholder="e.g. Slow CI feedback loop blocks PR velocity" />
+        </div>
+        <div class="discovery-form-grid-3">
+          <div class="form-group">
+            <label for="opp-form-type">Type</label>
+            <select id="opp-form-type">
+              <option value="Problem">Problem</option>
+              <option value="Opportunity">Opportunity</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="opp-form-status">Status</label>
+            <select id="opp-form-status">
+              <option value="New">New</option>
+              <option value="Validated">Validated</option>
+              <option value="Addressed">Addressed</option>
+              <option value="Parked">Parked</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="opp-form-origin">Origin</label>
+            <select id="opp-form-origin">
+              <option value="Customer Discovery">Customer Discovery</option>
+              <option value="Internal Stakeholder">Internal Stakeholder</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="opp-form-source">Source (optional)</label>
+          <input type="text" id="opp-form-source" placeholder="e.g. Q4 Engineering Interviews, Support Escalations" />
+        </div>
+        <div class="form-group">
+          <label for="opp-form-summary">Summary / Framing</label>
+          <textarea id="opp-form-summary" rows="4" placeholder="Who experiences this, how often, and why it matters..."></textarea>
+        </div>
+        <div class="form-group">
+          <label for="opp-form-tags">Tags (comma-separated, optional)</label>
+          <input type="text" id="opp-form-tags" placeholder="e.g. ci, latency, developer-experience" />
+        </div>
+        <div class="modal-footer">
+          <span class="error-text" id="opp-form-error"></span>
+          <div class="modal-footer-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-opp-edit">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-opp">Save</button>
           </div>
         </div>
       </form>

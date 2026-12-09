@@ -121,6 +121,8 @@ import {
   registerOpportunitiesHooks,
   renderOpportunities,
   bindOpportunitiesEvents,
+  openProblemById,
+  closeProblemModal,
 } from "./planes/opportunities.js";
 import {
   loadIdeas,
@@ -246,6 +248,14 @@ function wireModuleHooks() {
     linkNoteToDiscovery,
     unlinkNoteDiscovery,
     switchToDiscovery: () => switchView("discovery"),
+    openProblemById: (problemId) => {
+      switchView("opportunities");
+      openProblemById(problemId);
+    },
+    openIdeaById: (ideaId) => {
+      switchView("ideas");
+      openIdeaById(ideaId);
+    },
   });
 
   registerOpportunitiesHooks({
@@ -433,6 +443,7 @@ function bindGlobalEvents() {
       els.jiraModal?.classList.add("hidden");
       document.getElementById("jira-create-modal")?.classList.add("hidden");
       closeDiscoveryModals();
+      closeProblemModal();
       closeConfirmDeleteModal();
       closeMediaLightbox();
     }

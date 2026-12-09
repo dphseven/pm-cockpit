@@ -640,6 +640,55 @@ function formatRawNotesToHtml(rawNotes) {
   return sanitizeTodoHtml(parts.join(""));
 }
 
+export function getLinkedProblemsAndIdeasForDiscovery(entry, problems = [], ideas = []) {
+  if (!entry || !entry.id) return { matchedProblems: [], unmatchedProblemTags: [], linkedIdeas: [] };
+  const problemList = Array.isArray(problems) ? problems : [];
+  const ideaList = Array.isArray(ideas) ? ideas : [];
+
+  const matchedMap = new Map();
+  for (const p of problemList) {
+    if (!p || !p.id) continue;
+    const discLink = (p.linkedDiscovery || []).find((l) => l.discoveryId === entry.id);
+    if (discLink) {
+      matchedMap.set(p.id, { problem: p, relation: discLink.relation || "supports", note: discLink.note || "" });
+    }
+  }
+
+  const unmatchedProblemTags = [];
+  for (const rawTag of entry.linkedProblems || []) {
+    const tagLower = String(rawTag || "").trim().toLowerCase();
+    if (!tagLower) continue;
+    const match = problemList.find(
+      (p) =>
+        p &&
+        p.id &&
+        (String(p.id).toLowerCase() === tagLower || String(p.title || "").trim().toLowerCase() === tagLower)
+    );
+    if (match) {
+      if (!matchedMap.has(match.id)) {
+        matchedMap.set(match.id, { problem: match, relation: "", note: "" });
+      }
+    } else {
+      unmatchedProblemTags.push(rawTag);
+    }
+  }
+
+  const matchedProblemIds = new Set(matchedMap.keys());
+  const linkedIdeas = matchedProblemIds.size
+    ? ideaList.filter(
+        (idea) =>
+          Array.isArray(idea?.problemIds) &&
+          idea.problemIds.some((pid) => matchedProblemIds.has(pid))
+      )
+    : [];
+
+  return {
+    matchedProblems: Array.from(matchedMap.values()),
+    unmatchedProblemTags,
+    linkedIdeas,
+  };
+}
+
 export function openDiscoveryDetail(id) {
   const entry = (store.discoveryState?.entries || []).find((e) => e.id === id);
   if (!entry) return;
@@ -652,6 +701,8 @@ export function openDiscoveryDetail(id) {
   const summaryEl = document.getElementById("discovery-detail-summary");
   const problemsWrap = document.getElementById("discovery-detail-problems-wrap");
   const problemsEl = document.getElementById("discovery-detail-problems");
+  const ideasWrap = document.getElementById("discovery-detail-ideas-wrap");
+  const ideasEl = document.getElementById("discovery-detail-ideas");
   const tagsWrap = document.getElementById("discovery-detail-tags-wrap");
   const tagsEl = document.getElementById("discovery-detail-tags");
   const rawEl = document.getElementById("discovery-detail-raw");
@@ -667,11 +718,59 @@ export function openDiscoveryDetail(id) {
   if (metaEl) metaEl.textContent = `Logged ${formatDisplayDate(entry.date)}`;
   if (summaryEl) summaryEl.textContent = entry.summary || "No summary provided.";
 
-  const probs = entry.linkedProblems || [];
+  const { matchedProblems, unmatchedProblemTags, linkedIdeas } =
+    getLinkedProblemsAndIdeasForDiscovery(
+      entry,
+      store.problemsState?.problems || [],
+      store.ideasState?.ideas || []
+    );
+
   if (problemsWrap && problemsEl) {
-    problemsWrap.classList.toggle("hidden", probs.length === 0);
-    problemsEl.innerHTML = probs
+    const hasAnyProblems = matchedProblems.length > 0 || unmatchedProblemTags.length > 0;
+    problemsWrap.classList.toggle("hidden", !hasAnyProblems);
+    const problemCardsHtml = matchedProblems
+      .map(({ problem, relation, note }) => {
+        const isContradicts = relation === "contradicts";
+        const relationBadge = relation
+          ? `<span class="opp-ev-pill ${isContradicts ? "is-contradicts" : "is-supports"}">${
+              isContradicts ? "▼ Contradicts" : "▲ Supports"
+            }</span>`
+          : `<span class="tag">${escapeHtml(problem.type || "Problem")} · ${escapeHtml(problem.status || "New")}</span>`;
+        return `
+          <div class="opp-evidence-card ${isContradicts ? "is-contradicts" : ""}" style="width: 100%;">
+            <div class="opp-evidence-top">
+              ${relationBadge}
+              <button type="button" class="opp-disc-jump-btn" data-open-problem-id="${escapeHtml(problem.id)}" title="Open in Problems & Opportunities">
+                ${escapeHtml(problem.title || "Untitled")} ↗
+              </button>
+            </div>
+            ${note ? `<p class="opp-evidence-note">${escapeHtml(note)}</p>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+    const tagChipsHtml = unmatchedProblemTags
       .map((p) => `<button type="button" class="discovery-problem-chip" data-problem="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+      .join("");
+    problemsEl.innerHTML = `${problemCardsHtml}${tagChipsHtml}`;
+  }
+
+  if (ideasWrap && ideasEl) {
+    ideasWrap.classList.toggle("hidden", linkedIdeas.length === 0);
+    ideasEl.innerHTML = linkedIdeas
+      .map(
+        (idea) => `
+          <div class="opp-idea-card">
+            <div class="opp-evidence-top">
+              <span class="tag">${escapeHtml(idea.status || "New")}</span>
+              <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Ideas">
+                ${escapeHtml(idea.title || "Untitled Idea")} ↗
+              </button>
+            </div>
+            ${idea.description ? `<p class="opp-evidence-note">${escapeHtml(idea.description)}</p>` : ""}
+          </div>
+        `
+      )
       .join("");
   }
 
@@ -1045,6 +1144,18 @@ export function bindDiscoveryEvents() {
   document.getElementById("discovery-detail-modal")?.addEventListener("click", (e) => {
     if (e.target.id === "discovery-detail-modal") {
       e.currentTarget.classList.add("hidden");
+      return;
+    }
+    const probBtn = e.target.closest("[data-open-problem-id]");
+    if (probBtn) {
+      e.currentTarget.classList.add("hidden");
+      discoveryHooks.openProblemById?.(probBtn.dataset.openProblemId);
+      return;
+    }
+    const ideaBtn = e.target.closest("[data-open-idea-id]");
+    if (ideaBtn) {
+      e.currentTarget.classList.add("hidden");
+      discoveryHooks.openIdeaById?.(ideaBtn.dataset.openIdeaId);
     }
   });
   document.getElementById("btn-edit-discovery-detail")?.addEventListener("click", () => {

@@ -12,6 +12,7 @@
 import { fetchCollection, saveCollection } from "../core/env.js";
 import { store, ui, PROBLEMS_STORAGE_KEY } from "../core/state.js";
 import { escapeHtml } from "../core/utils.js";
+import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
 export const PROBLEM_TYPES = ["Problem", "Opportunity"];
 export const PROBLEM_ORIGINS = ["Customer Discovery", "Internal Stakeholder"];
@@ -386,6 +387,8 @@ function renderInspector(selected) {
         </div>
         <div class="opp-inspector-actions">
           <button type="button" class="btn btn-xs btn-secondary" data-start-idea="${escapeHtml(selected.id)}" title="Start a new Idea linked to this ${escapeHtml(selected.type)}">+ Start Idea</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-edit-opp="${escapeHtml(selected.id)}" title="Edit this ${escapeHtml(selected.type)}">Edit</button>
+          <button type="button" class="btn btn-xs btn-danger" data-delete-opp="${escapeHtml(selected.id)}" title="Delete this ${escapeHtml(selected.type)}">Delete</button>
           <code class="opp-id-chip">${escapeHtml(selected.id)}</code>
         </div>
       </div>
@@ -441,7 +444,123 @@ export function renderOpportunities() {
   renderInspector(selected);
 }
 
+export function openProblemById(problemId) {
+  if (!problemId) return;
+  ui.problemsTypeFilter = "all";
+  ui.problemsStatusFilter = "all";
+  ui.problemsOriginFilter = "all";
+  ui.selectedProblemId = problemId;
+  renderOpportunities();
+}
+
+export function closeProblemModal() {
+  document.getElementById("opp-edit-modal")?.classList.add("hidden");
+}
+
+export function openProblemModal(item = null) {
+  const modal = document.getElementById("opp-edit-modal");
+  const heading = document.getElementById("opp-edit-modal-title");
+  const idInput = document.getElementById("opp-form-id");
+  const titleInput = document.getElementById("opp-form-title");
+  const typeInput = document.getElementById("opp-form-type");
+  const statusInput = document.getElementById("opp-form-status");
+  const originInput = document.getElementById("opp-form-origin");
+  const sourceInput = document.getElementById("opp-form-source");
+  const summaryInput = document.getElementById("opp-form-summary");
+  const tagsInput = document.getElementById("opp-form-tags");
+  const errEl = document.getElementById("opp-form-error");
+
+  const isEdit = Boolean(item && item.id);
+  if (heading) heading.textContent = isEdit ? "Edit Problem / Opportunity" : "Add Problem / Opportunity";
+  if (idInput) idInput.value = isEdit ? item.id : "";
+  if (titleInput) titleInput.value = item?.title || "";
+  if (typeInput) typeInput.value = PROBLEM_TYPES.includes(item?.type) ? item.type : "Problem";
+  if (statusInput) statusInput.value = PROBLEM_STATUSES.includes(item?.status) ? item.status : "New";
+  if (originInput) originInput.value = PROBLEM_ORIGINS.includes(item?.origin) ? item.origin : "Customer Discovery";
+  if (sourceInput) sourceInput.value = item?.source || "";
+  if (summaryInput) summaryInput.value = item?.summary || "";
+  if (tagsInput) tagsInput.value = Array.isArray(item?.tags) ? item.tags.join(", ") : "";
+  if (errEl) errEl.textContent = "";
+
+  modal?.classList.remove("hidden");
+  titleInput?.focus();
+}
+
 export function bindOpportunitiesEvents() {
+  document.getElementById("btn-add-opp")?.addEventListener("click", () => {
+    openProblemModal(null);
+  });
+  document.getElementById("btn-close-opp-edit")?.addEventListener("click", closeProblemModal);
+  document.getElementById("btn-cancel-opp-edit")?.addEventListener("click", closeProblemModal);
+  document.getElementById("opp-edit-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "opp-edit-modal") closeProblemModal();
+  });
+
+  document.getElementById("opp-edit-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("opp-form-id")?.value.trim();
+    const title = document.getElementById("opp-form-title")?.value.trim();
+    const type = document.getElementById("opp-form-type")?.value || "Problem";
+    const status = document.getElementById("opp-form-status")?.value || "New";
+    const origin = document.getElementById("opp-form-origin")?.value || "Customer Discovery";
+    const source = document.getElementById("opp-form-source")?.value.trim() || "";
+    const summary = document.getElementById("opp-form-summary")?.value.trim() || "";
+    const tags = String(document.getElementById("opp-form-tags")?.value || "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const errEl = document.getElementById("opp-form-error");
+
+    if (!title) {
+      if (errEl) errEl.textContent = "Title is required.";
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const problems = Array.isArray(store.problemsState?.problems) ? [...store.problemsState.problems] : [];
+
+    if (id) {
+      const idx = problems.findIndex((p) => p.id === id);
+      if (idx >= 0) {
+        problems[idx] = normalizeProblemItem({
+          ...problems[idx],
+          title,
+          type,
+          status,
+          origin,
+          source,
+          summary,
+          tags,
+          updatedAt: nowIso,
+        });
+        ui.selectedProblemId = problems[idx].id;
+      }
+    } else {
+      const created = normalizeProblemItem({
+        id: `prob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        title,
+        type,
+        status,
+        origin,
+        source,
+        summary,
+        tags,
+        linkedDiscovery: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+      problems.unshift(created);
+      ui.selectedProblemId = created.id;
+      if (ui.problemsTypeFilter !== "all" && ui.problemsTypeFilter !== created.type) ui.problemsTypeFilter = "all";
+      if (ui.problemsStatusFilter !== "all" && ui.problemsStatusFilter !== created.status) ui.problemsStatusFilter = "all";
+      if (ui.problemsOriginFilter !== "all" && ui.problemsOriginFilter !== created.origin) ui.problemsOriginFilter = "all";
+    }
+
+    store.problemsState = { problems };
+    closeProblemModal();
+    await persistProblems();
+    renderOpportunities();
+  });
   document.getElementById("opp-type-filter")?.addEventListener("change", (e) => {
     ui.problemsTypeFilter = e.target.value;
     renderOpportunities();
@@ -489,6 +608,30 @@ export function bindOpportunitiesEvents() {
       const probId = startIdeaBtn.dataset.startIdea;
       const problem = (store.problemsState?.problems || []).find((p) => p.id === probId);
       if (problem) opportunitiesHooks.startIdeaFromProblem?.(problem);
+      return;
+    }
+    const editOppBtn = e.target.closest("[data-edit-opp]");
+    if (editOppBtn) {
+      const probId = editOppBtn.dataset.editOpp;
+      const problem = (store.problemsState?.problems || []).find((p) => p.id === probId);
+      if (problem) openProblemModal(problem);
+      return;
+    }
+    const deleteOppBtn = e.target.closest("[data-delete-opp]");
+    if (deleteOppBtn) {
+      const probId = deleteOppBtn.dataset.deleteOpp;
+      const problem = (store.problemsState?.problems || []).find((p) => p.id === probId);
+      if (!problem) return;
+      openConfirmDeleteModal({
+        title: `Delete ${problem.type || "Problem"}`,
+        message: `Delete "${problem.title || "this item"}"? This cannot be undone.`,
+        onConfirm: async () => {
+          store.problemsState.problems = (store.problemsState?.problems || []).filter((p) => p.id !== probId);
+          if (ui.selectedProblemId === probId) ui.selectedProblemId = null;
+          await persistProblems();
+          renderOpportunities();
+        },
+      });
       return;
     }
     const discBtn = e.target.closest("[data-open-disc-id]");
