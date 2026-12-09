@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { searchLinkableProblems, normalizeIdeaItem, startIdeaFromProblem, buildGeminiIdeasPrompt } from "../../cockpit-app/src/planes/ideas.js";
+import { getLinkedIdeasForProblem } from "../../cockpit-app/src/planes/opportunities.js";
 import { store, ui } from "../../cockpit-app/src/core/state.js";
 
 describe("planes/ideas", () => {
@@ -100,5 +101,18 @@ describe("planes/ideas", () => {
     assert.match(prompt, /CI builds take 18 minutes/);
     assert.match(prompt, /Eng Lead Interview/);
     assert.match(prompt, /Waiting on CI kills flow/);
+  });
+
+  it("getLinkedIdeasForProblem returns only ideas linked to the given problem ID", () => {
+    const ideas = [
+      { id: "i1", title: "Idea A", problemIds: ["prob-1"] },
+      { id: "i2", title: "Idea B", problemIds: ["prob-2"] },
+      { id: "i3", title: "Idea C", problemIds: ["prob-2", "prob-1"] },
+    ];
+    const linked = getLinkedIdeasForProblem("prob-1", ideas);
+    assert.deepEqual(
+      linked.map((i) => i.id),
+      ["i1", "i3"]
+    );
   });
 });

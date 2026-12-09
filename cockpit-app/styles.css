@@ -4326,6 +4326,17 @@ a.epic-chip-key:hover {
   border-left-color: var(--red, #f87171);
 }
 
+.opp-idea-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .opp-evidence-top {
   display: flex;
   align-items: center;

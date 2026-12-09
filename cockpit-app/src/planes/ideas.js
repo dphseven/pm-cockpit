@@ -129,13 +129,17 @@ export function addIdea(title, description = "", problemId = "") {
   return idea;
 }
 
-export function startIdeaFromProblem(problem) {
-  if (!problem || !problem.id) return null;
-  flushPendingIdeaSave();
+function resetIdeasStatusFilter() {
   ui.ideasStatusFilter = "all";
   document.querySelectorAll("#ideas-status-filters .seg-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.ideaStatusFilter === "all");
   });
+}
+
+export function startIdeaFromProblem(problem) {
+  if (!problem || !problem.id) return null;
+  flushPendingIdeaSave();
+  resetIdeasStatusFilter();
   const seedTitle = problem.title ? `Idea: ${problem.title}` : "Untitled Idea";
   const idea = addIdea(seedTitle, "", problem.id);
   const titleEl = document.getElementById("idea-detail-title");
@@ -144,6 +148,14 @@ export function startIdeaFromProblem(problem) {
     titleEl.select?.();
   }
   return idea;
+}
+
+export function openIdeaById(ideaId) {
+  if (!ideaId) return;
+  flushPendingIdeaSave();
+  resetIdeasStatusFilter();
+  ui.selectedIdeaId = ideaId;
+  renderIdeas();
 }
 
 export function promoteIdeaToIntent(ideaId) {

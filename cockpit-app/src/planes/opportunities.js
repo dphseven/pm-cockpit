@@ -283,6 +283,11 @@ function renderProblemList(filtered) {
     .join("");
 }
 
+export function getLinkedIdeasForProblem(problemId, ideas) {
+  if (!problemId || !Array.isArray(ideas)) return [];
+  return ideas.filter((idea) => Array.isArray(idea?.problemIds) && idea.problemIds.includes(problemId));
+}
+
 function renderInspector(selected) {
   const inspectorEl = document.getElementById("opp-inspector");
   if (!inspectorEl) return;
@@ -340,6 +345,37 @@ function renderInspector(selected) {
     </div>
   `;
 
+  const linkedIdeas = getLinkedIdeasForProblem(selected.id, store.ideasState?.ideas || []);
+  const linkedIdeasHtml = `
+    <div class="opp-inspector-section">
+      <div class="opp-section-header">
+        <h4>Linked Ideas</h4>
+        <span class="tag">${linkedIdeas.length}</span>
+      </div>
+      ${
+        linkedIdeas.length > 0
+          ? `<div class="opp-evidence-list">
+              ${linkedIdeas
+                .map(
+                  (idea) => `
+                    <div class="opp-idea-card">
+                      <div class="opp-evidence-top">
+                        <span class="tag">${escapeHtml(idea.status || "New")}</span>
+                        <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Ideas">
+                          ${escapeHtml(idea.title || "Untitled Idea")} ↗
+                        </button>
+                      </div>
+                      ${idea.description ? `<p class="opp-evidence-note">${escapeHtml(idea.description)}</p>` : ""}
+                    </div>
+                  `
+                )
+                .join("")}
+            </div>`
+          : `<p class="muted">No ideas linked yet.</p>`
+      }
+    </div>
+  `;
+
   inspectorEl.innerHTML = `
     <div class="opp-inspector-body">
       <div class="opp-inspector-meta">
@@ -376,6 +412,8 @@ function renderInspector(selected) {
       }
 
       ${evidenceHtml}
+
+      ${linkedIdeasHtml}
 
       <div class="opp-inspector-timestamps muted">
         <span>Created ${escapeHtml(formatShortDate(selected.createdAt))}</span>
@@ -456,6 +494,11 @@ export function bindOpportunitiesEvents() {
     const discBtn = e.target.closest("[data-open-disc-id]");
     if (discBtn) {
       opportunitiesHooks.openDiscoveryById?.(discBtn.dataset.openDiscId);
+      return;
+    }
+    const ideaBtn = e.target.closest("[data-open-idea-id]");
+    if (ideaBtn) {
+      opportunitiesHooks.openIdeaById?.(ideaBtn.dataset.openIdeaId);
     }
   });
 }

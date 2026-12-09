@@ -128,6 +128,7 @@ import {
   renderIdeas,
   bindIdeasEvents,
   startIdeaFromProblem,
+  openIdeaById,
 } from "./planes/ideas.js";
 
 async function loadProfile() {
@@ -252,6 +253,10 @@ function wireModuleHooks() {
     startIdeaFromProblem: (problem) => {
       switchView("ideas");
       startIdeaFromProblem(problem);
+    },
+    openIdeaById: (ideaId) => {
+      switchView("ideas");
+      openIdeaById(ideaId);
     },
   });
 
