@@ -4369,13 +4369,192 @@ body.cockpit-loading .main-plane {
 
 /* Ideas Plane */
 .ideas-workspace {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr);
+  gap: 18px;
   padding: 18px 24px;
   flex: 1;
   min-height: 0;
-  max-width: 1040px;
+}
+
+@media (max-width: 1024px) {
+  .ideas-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ideas-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.ideas-detail-col {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ideas-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ideas-detail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ideas-detail-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ideas-save-state {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.idea-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.idea-detail-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.ideas-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.ideas-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.idea-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.idea-chip-remove {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 11px;
+  opacity: 0.7;
+  line-height: 1;
+}
+
+.idea-chip-remove:hover {
+  opacity: 1;
+}
+
+.idea-problem-picker {
+  position: relative;
+}
+
+.idea-problem-picker .ideas-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.idea-problem-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 210px;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  z-index: 30;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.idea-problem-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs, 4px);
+  padding: 7px 8px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.idea-problem-suggestion:hover {
+  background: var(--bg-elevated);
+}
+
+.idea-problem-suggestion-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.idea-problem-suggestion-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.idea-problem-suggestion-empty {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.idea-tag-add-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.idea-tag-add-row .ideas-input {
+  min-width: 0;
 }
 
 .ideas-add-form {
@@ -4429,11 +4608,17 @@ body.cockpit-loading .main-plane {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: border-color 0.15s ease;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .idea-card:hover {
   border-color: var(--border-strong, var(--accent));
+}
+
+.idea-card.selected {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
 }
 
 .idea-card-header {

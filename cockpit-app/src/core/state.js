@@ -139,6 +139,7 @@ export const ui = {
   problemsStatusFilter: "all",
   problemsOriginFilter: "all",
   selectedProblemId: null,
+  selectedIdeaId: null,
   draftDocs: [],
   saveTimer: null,
   saveFeedbackTimer: null,

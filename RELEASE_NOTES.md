@@ -10,7 +10,9 @@
    - Added a `900ms` debounce on status pill cycling so cards do not jump or hide mid-click.
    - Added `pm` (attached PM) to `discovery.entries[]` and `discovery.backlog[]`, with form inputs, `Log Discovery` carry-over, and `PM: <name>` badges.
    - Added `Cancelled`, `Declined`, and `Deferred` interview statuses to `discovery.backlog[].status`.
-2. **Aligned `/proxy` Transport in `PORT_CONTRACT.md`:**
+2. **Ideas Detail Inspector (`cockpit-app/`):**
+   - Converted Ideas into a 70/30 split view with a right-hand detail panel for editing title/rationale (debounced autosave), linking/unlinking Problems & Opportunities via title/tag typeahead, and adding/removing tags (no schema or contract change).
+3. **Aligned `/proxy` Transport in `PORT_CONTRACT.md`:**
    - Updated `PORT_CONTRACT.md` Section 5 to match `jiraAdapter.default.js`'s `X-Jira-Target` header transport (`GET|POST|PUT|PATCH|DELETE /proxy` + `OPTIONS /proxy` allowing `X-Jira-Target`), with `POST /proxy` JSON envelope as optional fallback.
 
 ---

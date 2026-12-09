@@ -15,9 +15,51 @@ import { openConfirmDeleteModal } from "../core/confirmModal.js";
 export const IDEA_STATUSES = ["New", "Exploring", "Ready", "Promoted", "Archived"];
 
 let ideasHooks = {};
+let ideaSaveTimer = null;
+let ideaSaveFeedbackTimer = null;
+let pendingIdeaSaveId = null;
 
 export function registerIdeasHooks(hooks) {
   ideasHooks = hooks || {};
+}
+
+export function searchLinkableProblems(problems, query = "", linkedIds = []) {
+  const linked = new Set((linkedIds || []).map((id) => String(id)));
+  const q = String(query || "").trim().toLowerCase();
+  const list = (Array.isArray(problems) ? problems : []).filter(
+    (p) => p && p.id && !linked.has(String(p.id))
+  );
+  const filtered = q
+    ? list.filter((p) => {
+        const hay = [p.title, p.type, p.status, ...(p.tags || [])]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      })
+    : list;
+  return filtered.slice(0, 8);
+}
+
+export function flushPendingIdeaSave() {
+  if (!ideaSaveTimer) return;
+  clearTimeout(ideaSaveTimer);
+  ideaSaveTimer = null;
+  const id = pendingIdeaSaveId;
+  pendingIdeaSaveId = null;
+  if (!id) return;
+  const idea = (store.ideasState?.ideas || []).find((i) => i.id === id);
+  if (!idea) return;
+  const titleEl = document.getElementById("idea-detail-title");
+  const descEl = document.getElementById("idea-detail-desc");
+  if (titleEl) {
+    const nextTitle = titleEl.value.trim();
+    if (nextTitle) idea.title = nextTitle;
+  }
+  if (descEl) {
+    idea.description = descEl.value.trim();
+  }
+  idea.updatedAt = new Date().toISOString();
+  persistIdeas();
 }
 
 export function normalizeIdeaItem(item) {
@@ -81,6 +123,7 @@ export function addIdea(title, description = "", problemId = "") {
     updatedAt: now,
   });
   store.ideasState.ideas.unshift(idea);
+  ui.selectedIdeaId = idea.id;
   persistIdeas();
   renderIdeas();
   return idea;
@@ -119,17 +162,24 @@ export function renderIdeas() {
   });
 
   if (!items.length) {
+    ui.selectedIdeaId = null;
     listEl.innerHTML = `
       <div class="inspector-empty">
         <div class="empty-icon">✧</div>
         <p><strong>No ideas match your filters</strong></p>
         <p class="muted">Capture a candidate solution or bet above to link it to Problems and promote to Intent.</p>
       </div>`;
+    renderIdeaDetail();
     return;
+  }
+
+  if (!items.some((i) => i.id === ui.selectedIdeaId)) {
+    ui.selectedIdeaId = items[0].id;
   }
 
   listEl.innerHTML = items
     .map((idea) => {
+      const isSelected = idea.id === ui.selectedIdeaId;
       const problemBadges = (idea.problemIds || [])
         .map((pid) => `<span class="idea-problem-chip">❖ ${escapeHtml(problemTitleMap.get(pid) || pid)}</span>`)
         .join("");
@@ -144,7 +194,7 @@ export function renderIdeas() {
         : `<button type="button" class="btn btn-xs btn-secondary" data-idea-promote="${escapeHtml(idea.id)}">Promote to Intent</button>`;
 
       return `
-        <article class="idea-card" data-idea-id="${escapeHtml(idea.id)}">
+        <article class="idea-card${isSelected ? " selected" : ""}" data-idea-id="${escapeHtml(idea.id)}">
           <div class="idea-card-header">
             <div class="idea-card-main">
               <h3 class="idea-card-title">${escapeHtml(idea.title)}</h3>
@@ -160,6 +210,106 @@ export function renderIdeas() {
         </article>`;
     })
     .join("");
+
+  renderIdeaDetail();
+}
+
+function renderIdeaProblemSuggestions(idea, query = "") {
+  const box = document.getElementById("idea-problem-suggestions");
+  if (!box || !idea) return;
+  const matches = searchLinkableProblems(
+    store.problemsState?.problems || [],
+    query,
+    idea.problemIds || []
+  );
+  if (!matches.length) {
+    const allCount = (store.problemsState?.problems || []).length;
+    box.innerHTML = `<div class="idea-problem-suggestion-empty">${
+      allCount === 0
+        ? "No Problems or Opportunities yet."
+        : "No matching unlinked Problems or Opportunities."
+    }</div>`;
+    return;
+  }
+  box.innerHTML = matches
+    .map(
+      (p) => `
+      <button type="button" class="idea-problem-suggestion" data-link-problem="${escapeHtml(p.id)}" role="option">
+        <span class="idea-problem-suggestion-title">❖ ${escapeHtml(p.title || "Untitled")}</span>
+        <span class="idea-problem-suggestion-meta">${escapeHtml(p.type || "Problem")} · ${escapeHtml(p.status || "New")}</span>
+      </button>`
+    )
+    .join("");
+}
+
+export function renderIdeaDetail() {
+  const emptyEl = document.getElementById("ideas-detail-empty");
+  const contentEl = document.getElementById("ideas-detail-content");
+  if (!emptyEl || !contentEl) return;
+
+  const idea = (store.ideasState?.ideas || []).find((i) => i.id === ui.selectedIdeaId) || null;
+  if (!idea) {
+    emptyEl.classList.remove("hidden");
+    contentEl.classList.add("hidden");
+    return;
+  }
+
+  emptyEl.classList.add("hidden");
+  contentEl.classList.remove("hidden");
+
+  const statusEl = document.getElementById("idea-detail-status");
+  if (statusEl) statusEl.value = IDEA_STATUSES.includes(idea.status) ? idea.status : "New";
+
+  const promoteWrap = document.getElementById("idea-detail-promote-wrap");
+  if (promoteWrap) {
+    promoteWrap.innerHTML = idea.promotedIntentId
+      ? `<span class="idea-promoted-badge">Promoted (${escapeHtml(idea.promotedIntentId)})</span>`
+      : `<button type="button" class="btn btn-xs btn-secondary" data-idea-promote="${escapeHtml(idea.id)}">Promote to Intent</button>`;
+  }
+
+  const titleEl = document.getElementById("idea-detail-title");
+  if (titleEl && document.activeElement !== titleEl) {
+    titleEl.value = idea.title || "";
+  }
+  const descEl = document.getElementById("idea-detail-desc");
+  if (descEl && document.activeElement !== descEl) {
+    descEl.value = idea.description || "";
+  }
+
+  const problemTitleMap = new Map(
+    (store.problemsState?.problems || []).map((p) => [p.id, p.title || p.id])
+  );
+  const problemsEl = document.getElementById("idea-detail-problems");
+  if (problemsEl) {
+    const pids = idea.problemIds || [];
+    problemsEl.innerHTML = pids.length
+      ? pids
+          .map(
+            (pid) => `
+          <span class="idea-problem-chip">
+            ❖ ${escapeHtml(problemTitleMap.get(pid) || pid)}
+            <button type="button" class="idea-chip-remove" data-remove-problem="${escapeHtml(pid)}" title="Unlink problem" aria-label="Unlink problem">✕</button>
+          </span>`
+          )
+          .join("")
+      : `<span class="muted" style="font-size: 12px;">No linked problems yet.</span>`;
+  }
+
+  const tagsEl = document.getElementById("idea-detail-tags");
+  if (tagsEl) {
+    const tags = idea.tags || [];
+    tagsEl.innerHTML = tags.length
+      ? tags
+          .map(
+            (t) => `
+          <span class="idea-tag-chip">
+            #${escapeHtml(t)}
+            <button type="button" class="idea-chip-remove" data-remove-tag="${escapeHtml(t)}" title="Remove tag" aria-label="Remove tag">✕</button>
+          </span>`
+          )
+          .join("")
+      : `<span class="muted" style="font-size: 12px;">No tags yet.</span>`;
+  }
 }
 
 export function bindIdeasEvents() {
@@ -214,11 +364,201 @@ export function bindIdeasEvents() {
         title: "Delete Idea",
         message: `Delete "${label}"? This cannot be undone.`,
         onConfirm: () => {
+          if (pendingIdeaSaveId === id && ideaSaveTimer) {
+            clearTimeout(ideaSaveTimer);
+            ideaSaveTimer = null;
+            pendingIdeaSaveId = null;
+          }
           store.ideasState.ideas = (store.ideasState.ideas || []).filter((i) => i.id !== id);
+          if (ui.selectedIdeaId === id) ui.selectedIdeaId = null;
           persistIdeas();
           renderIdeas();
         },
       });
+      return;
     }
+    if (e.target.closest("[data-idea-status]")) return;
+    const card = e.target.closest(".idea-card[data-idea-id]");
+    if (card && card.dataset.ideaId !== ui.selectedIdeaId) {
+      flushPendingIdeaSave();
+      ui.selectedIdeaId = card.dataset.ideaId;
+      renderIdeas();
+    }
+  });
+
+  // Detail panel bindings
+  const detailPanel = document.getElementById("ideas-detail-panel");
+  const detailTitle = document.getElementById("idea-detail-title");
+  const detailDesc = document.getElementById("idea-detail-desc");
+  const detailStatus = document.getElementById("idea-detail-status");
+  const saveStateEl = document.getElementById("idea-detail-save-state");
+  const problemSearchEl = document.getElementById("idea-detail-problem-search");
+  const problemSuggestionsEl = document.getElementById("idea-problem-suggestions");
+  const tagForm = document.getElementById("idea-detail-tag-form");
+  const tagInput = document.getElementById("idea-detail-tag-input");
+
+  const showSavedFeedback = () => {
+    if (!saveStateEl) return;
+    saveStateEl.textContent = "Saved";
+    if (ideaSaveFeedbackTimer) clearTimeout(ideaSaveFeedbackTimer);
+    ideaSaveFeedbackTimer = setTimeout(() => {
+      saveStateEl.textContent = "";
+    }, 1500);
+  };
+
+  const scheduleDetailTextSave = () => {
+    const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
+    if (!idea) return;
+    pendingIdeaSaveId = idea.id;
+    const nextTitle = detailTitle?.value.trim();
+    if (nextTitle) idea.title = nextTitle;
+    if (detailDesc) idea.description = detailDesc.value.trim();
+
+    // Update the left-hand card text in place without stealing focus
+    const card = listEl?.querySelector(`.idea-card[data-idea-id="${CSS.escape(idea.id)}"]`);
+    if (card) {
+      const cardTitle = card.querySelector(".idea-card-title");
+      if (cardTitle && nextTitle) cardTitle.textContent = nextTitle;
+      let cardDesc = card.querySelector(".idea-card-desc");
+      if (idea.description) {
+        if (!cardDesc) {
+          cardDesc = document.createElement("p");
+          cardDesc.className = "idea-card-desc";
+          card.querySelector(".idea-card-main")?.appendChild(cardDesc);
+        }
+        cardDesc.textContent = idea.description;
+      } else if (cardDesc) {
+        cardDesc.remove();
+      }
+    }
+
+    if (saveStateEl) saveStateEl.textContent = "Saving...";
+    if (ideaSaveTimer) clearTimeout(ideaSaveTimer);
+    ideaSaveTimer = setTimeout(() => {
+      ideaSaveTimer = null;
+      pendingIdeaSaveId = null;
+      idea.updatedAt = new Date().toISOString();
+      persistIdeas();
+      showSavedFeedback();
+    }, 400);
+  };
+
+  detailTitle?.addEventListener("input", scheduleDetailTextSave);
+  detailDesc?.addEventListener("input", scheduleDetailTextSave);
+  detailTitle?.addEventListener("blur", () => {
+    flushPendingIdeaSave();
+    renderIdeas();
+  });
+  detailDesc?.addEventListener("blur", () => {
+    flushPendingIdeaSave();
+    renderIdeas();
+  });
+
+  detailStatus?.addEventListener("change", () => {
+    const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
+    if (!idea) return;
+    idea.status = IDEA_STATUSES.includes(detailStatus.value) ? detailStatus.value : "New";
+    idea.updatedAt = new Date().toISOString();
+    persistIdeas();
+    renderIdeas();
+  });
+
+  const openProblemSuggestions = () => {
+    const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
+    if (!idea || !problemSuggestionsEl) return;
+    renderIdeaProblemSuggestions(idea, problemSearchEl?.value || "");
+    problemSuggestionsEl.classList.remove("hidden");
+  };
+
+  problemSearchEl?.addEventListener("focus", openProblemSuggestions);
+  problemSearchEl?.addEventListener("input", openProblemSuggestions);
+  problemSearchEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      problemSuggestionsEl?.classList.add("hidden");
+      return;
+    }
+    if (e.key === "Enter") {
+      const firstOption = problemSuggestionsEl?.querySelector("[data-link-problem]");
+      if (firstOption) {
+        e.preventDefault();
+        firstOption.click();
+      }
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".idea-problem-picker")) {
+      problemSuggestionsEl?.classList.add("hidden");
+    }
+  });
+
+  detailPanel?.addEventListener("click", (e) => {
+    const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
+    if (!idea) return;
+
+    const promoteBtn = e.target.closest("[data-idea-promote]");
+    if (promoteBtn) {
+      promoteIdeaToIntent(promoteBtn.dataset.ideaPromote);
+      return;
+    }
+
+    const linkBtn = e.target.closest("[data-link-problem]");
+    if (linkBtn) {
+      const pid = linkBtn.dataset.linkProblem;
+      if (pid && !(idea.problemIds || []).includes(pid)) {
+        idea.problemIds = [...(idea.problemIds || []), pid];
+        idea.updatedAt = new Date().toISOString();
+        persistIdeas();
+        renderIdeas();
+      }
+      if (problemSearchEl) problemSearchEl.value = "";
+      problemSuggestionsEl?.classList.add("hidden");
+      return;
+    }
+
+    const removeProblemBtn = e.target.closest("[data-remove-problem]");
+    if (removeProblemBtn) {
+      const pid = removeProblemBtn.dataset.removeProblem;
+      idea.problemIds = (idea.problemIds || []).filter((id) => id !== pid);
+      idea.updatedAt = new Date().toISOString();
+      persistIdeas();
+      renderIdeas();
+      return;
+    }
+
+    const removeTagBtn = e.target.closest("[data-remove-tag]");
+    if (removeTagBtn) {
+      const tag = removeTagBtn.dataset.removeTag;
+      idea.tags = (idea.tags || []).filter((t) => t !== tag);
+      idea.updatedAt = new Date().toISOString();
+      persistIdeas();
+      renderIdeas();
+    }
+  });
+
+  tagForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
+    if (!idea || !tagInput) return;
+    const rawTags = tagInput.value
+      .split(",")
+      .map((t) => t.trim().replace(/^#+/, ""))
+      .filter(Boolean);
+    if (!rawTags.length) return;
+    const existingLower = new Set((idea.tags || []).map((t) => t.toLowerCase()));
+    const added = [];
+    for (const t of rawTags) {
+      if (!existingLower.has(t.toLowerCase())) {
+        existingLower.add(t.toLowerCase());
+        added.push(t);
+      }
+    }
+    if (added.length) {
+      idea.tags = [...(idea.tags || []), ...added];
+      idea.updatedAt = new Date().toISOString();
+      persistIdeas();
+      renderIdeas();
+    }
+    tagInput.value = "";
   });
 }
