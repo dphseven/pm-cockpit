@@ -4251,6 +4251,12 @@ a.epic-chip-key:hover {
   flex-wrap: wrap;
 }
 
+.opp-inspector-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .opp-id-chip,
 .opp-disc-id {
   font-size: 11px;

@@ -12,6 +12,7 @@
    - Added `Cancelled`, `Declined`, and `Deferred` interview statuses to `discovery.backlog[].status`.
 2. **Ideas Detail Inspector (`cockpit-app/`):**
    - Converted Ideas into a 70/30 split view with a right-hand detail panel for editing title/rationale (debounced autosave), linking/unlinking Problems & Opportunities via title/tag typeahead, and adding/removing tags (no schema or contract change).
+   - Added **+ Start Idea** in the Problems & Opportunities detail inspector to create a new linked Idea and jump directly to Ideas.
 3. **Aligned `/proxy` Transport in `PORT_CONTRACT.md`:**
    - Updated `PORT_CONTRACT.md` Section 5 to match `jiraAdapter.default.js`'s `X-Jira-Target` header transport (`GET|POST|PUT|PATCH|DELETE /proxy` + `OPTIONS /proxy` allowing `X-Jira-Target`), with `POST /proxy` JSON envelope as optional fallback.
 

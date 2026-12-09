@@ -348,7 +348,10 @@ function renderInspector(selected) {
           <span class="opp-status-badge ${statusClass(selected.status)}">${escapeHtml(selected.status)}</span>
           <span class="opp-origin-badge">${escapeHtml(selected.origin)}</span>
         </div>
-        <code class="opp-id-chip">${escapeHtml(selected.id)}</code>
+        <div class="opp-inspector-actions">
+          <button type="button" class="btn btn-xs btn-secondary" data-start-idea="${escapeHtml(selected.id)}" title="Start a new Idea linked to this ${escapeHtml(selected.type)}">+ Start Idea</button>
+          <code class="opp-id-chip">${escapeHtml(selected.id)}</code>
+        </div>
       </div>
 
       <h3 class="opp-inspector-title">${escapeHtml(selected.title || "Untitled")}</h3>
@@ -443,6 +446,13 @@ export function bindOpportunitiesEvents() {
   });
 
   document.getElementById("opp-inspector")?.addEventListener("click", (e) => {
+    const startIdeaBtn = e.target.closest("[data-start-idea]");
+    if (startIdeaBtn) {
+      const probId = startIdeaBtn.dataset.startIdea;
+      const problem = (store.problemsState?.problems || []).find((p) => p.id === probId);
+      if (problem) opportunitiesHooks.startIdeaFromProblem?.(problem);
+      return;
+    }
     const discBtn = e.target.closest("[data-open-disc-id]");
     if (discBtn) {
       opportunitiesHooks.openDiscoveryById?.(discBtn.dataset.openDiscId);

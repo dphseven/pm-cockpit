@@ -129,6 +129,23 @@ export function addIdea(title, description = "", problemId = "") {
   return idea;
 }
 
+export function startIdeaFromProblem(problem) {
+  if (!problem || !problem.id) return null;
+  flushPendingIdeaSave();
+  ui.ideasStatusFilter = "all";
+  document.querySelectorAll("#ideas-status-filters .seg-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.ideaStatusFilter === "all");
+  });
+  const seedTitle = problem.title ? `Idea: ${problem.title}` : "Untitled Idea";
+  const idea = addIdea(seedTitle, "", problem.id);
+  const titleEl = document.getElementById("idea-detail-title");
+  if (titleEl) {
+    titleEl.focus();
+    titleEl.select?.();
+  }
+  return idea;
+}
+
 export function promoteIdeaToIntent(ideaId) {
   const idea = (store.ideasState.ideas || []).find((i) => i.id === ideaId);
   if (!idea) return;
