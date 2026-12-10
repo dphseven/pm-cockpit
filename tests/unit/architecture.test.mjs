@@ -68,4 +68,48 @@ describe("architecture boundaries (AGENTS.md)", () => {
       }
     }
   });
+
+  it("planes/ and ui/ never call fetch() directly", () => {
+    const restricted = files.filter((f) => {
+      const rel = path.relative(SRC_ROOT, f).replace(/\\/g, "/");
+      return rel.startsWith("planes/") || rel.startsWith("ui/");
+    });
+    for (const f of restricted) {
+      const src = fs.readFileSync(f, "utf8");
+      assert.equal(
+        /\bfetch\s*\(/.test(src),
+        false,
+        `${path.relative(SRC_ROOT, f)} must not call fetch() directly; use commandClient or jiraAdapter`
+      );
+    }
+  });
+
+  it("planes/ and ui/ never read or write domain localStorage keys", () => {
+    const restricted = files.filter((f) => {
+      const rel = path.relative(SRC_ROOT, f).replace(/\\/g, "/");
+      return rel.startsWith("planes/") || rel.startsWith("ui/");
+    });
+    const bannedKeys = [
+      "pm_cockpit_intent_v1",
+      "pm_cockpit_todos_v1",
+      "pm_cockpit_notes_v1",
+      "pm_cockpit_discovery_v1",
+      "pm_cockpit_problems_v1",
+      "pm_cockpit_ideas_v1",
+      "pm_cockpit_jira_v1",
+      "pm_cockpit_profile_v1",
+      "pm_cockpit_prefs_v1",
+      "pm_cockpit_folder_expected",
+    ];
+    for (const f of restricted) {
+      const src = fs.readFileSync(f, "utf8");
+      for (const key of bannedKeys) {
+        assert.equal(
+          src.includes(key),
+          false,
+          `${path.relative(SRC_ROOT, f)} must not reference domain localStorage key "${key}"`
+        );
+      }
+    }
+  });
 });

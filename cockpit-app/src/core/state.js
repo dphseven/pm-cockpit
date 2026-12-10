@@ -11,7 +11,6 @@
  * - Keep this module free of plane/UI imports; use `writeFolderJson` for shared folder writes.
  */
 
-import { fetchCollection, saveCollection } from "./env.js";
 import { getLocalDateStr } from "./utils.js";
 
 export const STORAGE_KEY = "pm_cockpit_intent_v1";
@@ -85,9 +84,26 @@ export function applyViewPrefs(parsed) {
   }
 }
 
+let prefsHooks = {
+  /** @type {(() => Promise<any>) | null} */
+  load: null,
+  /** @type {((payload: Record<string, any>) => Promise<any>) | null} */
+  save: null,
+};
+
+let prefsUpdatedAt = "";
+
+export function registerPrefsHooks(hooks) {
+  prefsHooks = {
+    load: hooks?.load || null,
+    save: hooks?.save || null,
+  };
+}
+
 export async function loadViewPrefs() {
-  const parsed = await fetchCollection("prefs");
+  const parsed = prefsHooks.load ? await prefsHooks.load() : null;
   if (parsed && typeof parsed === "object") {
+    if (typeof parsed.updatedAt === "string") prefsUpdatedAt = parsed.updatedAt;
     applyViewPrefs(parsed);
     return {
       intentCompact: ui.intentCompact,
@@ -157,8 +173,9 @@ export const ui = {
   saveFeedbackTimer: null,
 };
 
-export function saveViewPrefs() {
-  saveCollection("prefs", {
+export async function saveViewPrefs() {
+  if (!prefsHooks.save) return;
+  const updated = await prefsHooks.save({
     intentCompact: ui.intentCompact,
     intentGroupByProduct: ui.intentGroupByProduct,
     intentGroupByStage: ui.intentGroupByStage,
@@ -166,7 +183,11 @@ export function saveViewPrefs() {
     roadmapShowDone: ui.roadmapShowDone,
     roadmapGroupByProduct: ui.roadmapGroupByProduct,
     todoSortMode: ui.todoSortMode,
+    expectedUpdatedAt: prefsUpdatedAt,
   });
+  if (updated && typeof updated.updatedAt === "string") {
+    prefsUpdatedAt = updated.updatedAt;
+  }
 }
 
 export const els = {

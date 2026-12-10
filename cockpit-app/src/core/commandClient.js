@@ -80,7 +80,6 @@ function getItemRouteBase(routeKind) {
  * }} [options]
  */
 export function createCommandClient(options = {}) {
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const resolveUrl = options.resolveUrl ?? resolveAssetUrl;
   const readBootState = options.getBootState ?? getBootState;
   const writeBootState = options.setBootState ?? setBootState;
@@ -139,7 +138,8 @@ export function createCommandClient(options = {}) {
       throw err;
     }
 
-    if (typeof fetchImpl !== "function") {
+    const activeFetch = options.fetchImpl !== undefined ? options.fetchImpl : globalThis.fetch;
+    if (typeof activeFetch !== "function") {
       writeBootState("OFFLINE_READONLY");
       const err = new CommandError("fetch is unavailable", { status: 0, code: "NETWORK_ERROR" });
       onSyncStatusChange("offline", { message: err.message });
@@ -172,7 +172,7 @@ export function createCommandClient(options = {}) {
             }
           : {}),
       };
-      resp = await fetchImpl(resolveUrl(relPath), fetchOpts);
+      resp = await activeFetch(resolveUrl(relPath), fetchOpts);
     } catch (networkErr) {
       if (timer) clearTimeout(timer);
       if (isMutation) inFlightMutations = Math.max(0, inFlightMutations - 1);
@@ -216,12 +216,17 @@ export function createCommandClient(options = {}) {
           currentUpdatedAt: typeof bodyObj.currentUpdatedAt === "string" ? bodyObj.currentUpdatedAt : "",
         }
       );
-      onSyncStatusChange("error", {
-        status: err.status,
-        code: err.code,
-        message: err.message,
-        currentUpdatedAt: err.currentUpdatedAt,
-      });
+      if (!isMutation && readBootState() === "BOOTING") {
+        writeBootState("OFFLINE_READONLY");
+        onSyncStatusChange("offline", { status: err.status, code: err.code, message: err.message });
+      } else {
+        onSyncStatusChange("error", {
+          status: err.status,
+          code: err.code,
+          message: err.message,
+          currentUpdatedAt: err.currentUpdatedAt,
+        });
+      }
       onCommandError(err);
       throw err;
     }

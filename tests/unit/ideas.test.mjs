@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { searchLinkableProblems, normalizeIdeaItem, startIdeaFromProblem, buildGeminiIdeasPrompt } from "../../cockpit-app/src/planes/ideas.js";
 import { getLinkedIdeasForProblem } from "../../cockpit-app/src/planes/opportunities.js";
-import { store, ui } from "../../cockpit-app/src/core/state.js";
+import { store, ui, setBootState } from "../../cockpit-app/src/core/state.js";
 
 describe("planes/ideas", () => {
   it("searchLinkableProblems filters out linked IDs and matches by title, type, status, or tags", () => {
@@ -50,17 +50,28 @@ describe("planes/ideas", () => {
     assert.deepEqual(idea.tags, ["perf", "ci"]);
   });
 
-  it("startIdeaFromProblem creates a linked idea, selects it, and resets status filter", () => {
+  it("startIdeaFromProblem creates a linked idea, selects it, and resets status filter", async () => {
     store.ideasState = { ideas: [] };
     ui.ideasStatusFilter = "Promoted";
     ui.selectedIdeaId = null;
-
-    const created = startIdeaFromProblem({ id: "prob-42", title: "Slow CI" });
-    assert.ok(created);
-    assert.equal(created.title, "Idea: Slow CI");
-    assert.deepEqual(created.problemIds, ["prob-42"]);
-    assert.equal(ui.selectedIdeaId, created.id);
-    assert.equal(ui.ideasStatusFilter, "all");
+    setBootState("READY");
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (_url, opts = {}) => ({
+      ok: true,
+      status: 201,
+      json: async () => ({ ...JSON.parse(String(opts.body || "{}")), updatedAt: "t1" }),
+    });
+    try {
+      const created = await startIdeaFromProblem({ id: "prob-42", title: "Slow CI" });
+      assert.ok(created);
+      assert.equal(created.title, "Idea: Slow CI");
+      assert.deepEqual(created.problemIds, ["prob-42"]);
+      assert.equal(ui.selectedIdeaId, created.id);
+      assert.equal(ui.ideasStatusFilter, "all");
+    } finally {
+      globalThis.fetch = origFetch;
+      setBootState("BOOTING");
+    }
   });
 
   it("buildGeminiIdeasPrompt includes visible ideas, linked problems, and discovery evidence", () => {

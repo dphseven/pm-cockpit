@@ -1,8 +1,7 @@
 // @ts-check
 /**
- * @fileoverview Host environment configuration (`GET /api/env` + `window.CockpitEnv`),
- * relative asset resolution, and HTTP Collection Port helpers (`/api/collection/*`,
- * `/api/notes/*`). Domain `localStorage` fallbacks are retired in v2.0.
+ * @fileoverview Host environment configuration (`GET /api/env` + `window.CockpitEnv`)
+ * and relative asset resolution. All domain HTTP requests use `commandClient.js`.
  *
  * Guidelines & Agent Considerations:
  * - `core/` modules must never import from `integrations/`, `ui/`, or `planes/`.
@@ -43,20 +42,10 @@ if (win) {
 }
 
 let apiAvailable = false;
-let lastReadError = "";
 
 /** @returns {boolean} */
 export function isApiAvailable() {
   return apiAvailable;
-}
-
-/** @returns {string} */
-export function getLastReadError() {
-  return lastReadError;
-}
-
-export function clearLastReadError() {
-  lastReadError = "";
 }
 
 /** @param {boolean} val */
@@ -109,117 +98,6 @@ export async function loadEnvFromServer() {
     ENV.mode = "offline";
     ENV.capabilities.folderSync = false;
     return ENV;
-  }
-}
-
-/**
- * @param {string} name
- * @returns {Promise<any>}
- */
-export async function fetchCollection(name) {
-  if (!apiAvailable || typeof fetch !== "function") return null;
-  try {
-    const resp = await fetch(resolveAssetUrl(`api/collection/${encodeURIComponent(name)}`), {
-      cache: "no-store",
-    });
-    if (resp.ok) {
-      return await resp.json();
-    }
-    if (resp.status !== 404) {
-      lastReadError = `GET /api/collection/${name} returned ${resp.status}`;
-      console.warn(lastReadError);
-    }
-    return null;
-  } catch (err) {
-    lastReadError = `GET /api/collection/${name} failed`;
-    console.warn(`${lastReadError}:`, err);
-    return null;
-  }
-}
-
-/**
- * Legacy whole-collection PUT bridge kept for un-migrated planes during Phase 2.
- * Will be retired once Phase 3 migrates all planes to `commandClient.js`.
- * @param {string} name
- * @param {any} data
- * @returns {Promise<boolean>}
- */
-export async function saveCollection(name, data) {
-  if (!apiAvailable || typeof fetch !== "function") return false;
-  try {
-    const resp = await fetch(resolveAssetUrl(`api/collection/${encodeURIComponent(name)}`), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data, null, 2),
-    });
-    if (resp.ok) return true;
-    console.warn(`PUT /api/collection/${name} returned ${resp.status}`);
-    return false;
-  } catch (err) {
-    console.warn(`PUT /api/collection/${name} failed:`, err);
-    return false;
-  }
-}
-
-export async function fetchNotesIndex() {
-  if (!apiAvailable || typeof fetch !== "function") return null;
-  try {
-    const resp = await fetch(resolveAssetUrl("api/notes"), { cache: "no-store" });
-    if (!resp.ok) {
-      lastReadError = `GET /api/notes returned ${resp.status}`;
-      return null;
-    }
-    const list = await resp.json();
-    return Array.isArray(list) ? list : null;
-  } catch {
-    lastReadError = "GET /api/notes failed";
-    return null;
-  }
-}
-
-/** @param {string} slug */
-export async function fetchNote(slug) {
-  if (!apiAvailable || typeof fetch !== "function") return null;
-  try {
-    const resp = await fetch(resolveAssetUrl(`api/notes/${encodeURIComponent(slug)}`), {
-      cache: "no-store",
-    });
-    if (!resp.ok) return null;
-    return await resp.json();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param {string} slug
- * @param {any} payload
- */
-export async function saveNote(slug, payload) {
-  if (!apiAvailable || typeof fetch !== "function") return null;
-  try {
-    const resp = await fetch(resolveAssetUrl(`api/notes/${encodeURIComponent(slug)}`), {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!resp.ok) return null;
-    return await resp.json();
-  } catch {
-    return null;
-  }
-}
-
-/** @param {string} slug */
-export async function deleteNote(slug) {
-  if (!apiAvailable || typeof fetch !== "function") return false;
-  try {
-    const resp = await fetch(resolveAssetUrl(`api/notes/${encodeURIComponent(slug)}`), {
-      method: "DELETE",
-    });
-    return resp.ok;
-  } catch {
-    return false;
   }
 }
 

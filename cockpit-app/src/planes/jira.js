@@ -10,9 +10,10 @@
  *   via `registerJiraHooks()` (wired in `main.js`) to avoid circular imports with `intent/`.
  */
 
-import { ENV, fetchCollection, saveCollection } from "../core/env.js";
+import { ENV } from "../core/env.js";
+import { commandClient } from "../core/commandClient.js";
 import { loadJiraAdapter, getAdapterStatus } from "../core/adapterLoader.js";
-import { store, ui, els, JIRA_STORAGE_KEY } from "../core/state.js";
+import { store, ui, els } from "../core/state.js";
 import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
 import { getCurrentSprint, parseSpanTimestamp } from "../core/span.js";
 import { switchView, switchSettingsTab, renderSettings } from "../ui/navigation.js";
@@ -34,7 +35,7 @@ export function registerJiraHooks(hooks) {
 export async function loadJira() {
   const envJira = ENV.jira || {};
   try {
-    const parsed = await fetchCollection("jira", JIRA_STORAGE_KEY);
+    const parsed = await commandClient.getCollection("jira");
     if (parsed && Array.isArray(parsed.issues)) {
       const cfg = parsed.config || {};
       if (!cfg.baseUrl && envJira.defaultBaseUrl) cfg.baseUrl = envJira.defaultBaseUrl;
@@ -46,6 +47,7 @@ export async function loadJira() {
         lastSyncedAt: parsed.lastSyncedAt || "",
         syncSource: parsed.syncSource || "",
         issues: parsed.issues,
+        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
       };
     }
   } catch (err) {
@@ -62,11 +64,25 @@ export async function loadJira() {
     lastSyncedAt: "",
     syncSource: "",
     issues: [],
+    updatedAt: "",
   };
 }
 
 export async function persistJira() {
-  await saveCollection("jira", store.jiraState, JIRA_STORAGE_KEY);
+  try {
+    const updated = await commandClient.patchSingleton("jira", {
+      config: store.jiraState.config || {},
+      issues: store.jiraState.issues || [],
+      lastSyncedAt: store.jiraState.lastSyncedAt || "",
+      syncSource: store.jiraState.syncSource || "",
+      expectedUpdatedAt: typeof store.jiraState.updatedAt === "string" ? store.jiraState.updatedAt : "",
+    });
+    if (updated && typeof updated.updatedAt === "string") {
+      store.jiraState.updatedAt = updated.updatedAt;
+    }
+  } catch (err) {
+    console.warn("Could not save jira collection:", err);
+  }
 }
 
 export function openJiraSettings() {

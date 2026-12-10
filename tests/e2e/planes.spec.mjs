@@ -6,6 +6,7 @@ test.describe("Plane Workflows & Command Palette", () => {
     await page.goto("/index.html#/intent");
 
     await page.click("#btn-new-intent");
+    await expect(page.locator("#field-title")).toHaveValue("New PM Intent");
     await page.fill("#field-title", "Ship E2E Test Suite");
     await page.fill("#field-why", "Catch regressions across refactored modules");
 
@@ -130,24 +131,23 @@ test.describe("Plane Workflows & Command Palette", () => {
 
     const result = await page.evaluate(async () => {
       const { store } = await import("/src/core/state.js");
+      const { createIntentItem } = await import("/src/planes/intent/intentStore.js");
       const { assignEpicToIntent, syncJiraEpicsToIntents } = await import("/src/planes/intent/intentInspector.js");
 
-      store.state.intents = [
-        { id: "int-a", title: "Intent A", epics: [] },
-        { id: "int-b", title: "Intent B", epics: [] },
-      ];
+      const intA = await createIntentItem({ id: `int-a-${Date.now()}`, title: "Intent A", epics: [] });
+      const intB = await createIntentItem({ id: `int-b-${Date.now()}`, title: "Intent B", epics: [] });
 
-      assignEpicToIntent("int-a", { key: "PM-500", summary: "Old", start: "", end: "" });
-      assignEpicToIntent("int-b", { key: "PM-500", summary: "Old", start: "", end: "" });
+      await assignEpicToIntent(intA.id, { key: "PM-500", summary: "Old", start: "", end: "" });
+      await assignEpicToIntent(intB.id, { key: "PM-500", summary: "Old", start: "", end: "" });
 
       store.jiraState.issues = [
         { key: "PM-500", summary: "Updated Summary", start: "PI 26.8", end: "PI 26.9" },
       ];
-      syncJiraEpicsToIntents();
+      await syncJiraEpicsToIntents();
 
       return {
-        aEpics: store.state.intents[0].epics,
-        bEpics: store.state.intents[1].epics,
+        aEpics: store.state.intents.find((i) => i.id === intA.id)?.epics,
+        bEpics: store.state.intents.find((i) => i.id === intB.id)?.epics,
       };
     });
 
@@ -163,6 +163,7 @@ test.describe("Plane Workflows & Command Palette", () => {
     await page.click('.nav-item[data-view="notes"]');
 
     await page.click("#btn-new-intent");
+    await expect(page.locator("#note-title-input")).toHaveValue("Untitled Meeting");
     await page.fill("#note-title-input", "Flushed Sync Note");
     await page.locator("#note-rich-editor").click();
     await page.locator("#note-rich-editor").type("Captured before switching");

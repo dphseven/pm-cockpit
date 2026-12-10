@@ -7,15 +7,15 @@ import {
   getBootState,
   setBootState,
   applyViewPrefs,
+  registerPrefsHooks,
   loadViewPrefs,
   saveViewPrefs,
 } from "../../cockpit-app/src/core/state.js";
-import { setApiAvailableForTests } from "../../cockpit-app/src/core/env.js";
 
 describe("core/state", () => {
   beforeEach(() => {
     setBootState("BOOTING");
-    setApiAvailableForTests(false);
+    registerPrefsHooks({});
   });
 
   it("manages bootState transitions and rejects invalid states", () => {
@@ -45,37 +45,29 @@ describe("core/state", () => {
     assert.equal(ui.todoSortMode, "importance");
   });
 
-  it("loadViewPrefs and saveViewPrefs handle API success and failure gracefully", async () => {
+  it("loadViewPrefs and saveViewPrefs delegate to registered prefs hooks", async () => {
     const fallback = await loadViewPrefs();
     assert.equal(typeof fallback.intentCompact, "boolean");
+    await saveViewPrefs(); // no-op when unregistered
 
-    setApiAvailableForTests(true);
-    const origFetch = globalThis.fetch;
-    globalThis.fetch = async (_url, opts = {}) => {
-      if ((opts.method || "GET") === "PUT") {
-        return { ok: true, status: 200, json: async () => ({ status: "ok" }) };
-      }
-      return { ok: true, status: 200, json: async () => ({ intentCompact: true, todoSortMode: "urgency" }) };
-    };
-    try {
-      const loaded = await loadViewPrefs();
-      assert.equal(loaded.intentCompact, true);
-      assert.equal(loaded.todoSortMode, "urgency");
-      saveViewPrefs();
-    } finally {
-      globalThis.fetch = origFetch;
-    }
+    /** @type {any[]} */
+    const savedPayloads = [];
+    registerPrefsHooks({
+      load: async () => ({ intentCompact: true, todoSortMode: "urgency", updatedAt: "t1" }),
+      save: async (payload) => {
+        savedPayloads.push(payload);
+        return { ...payload, updatedAt: "t2" };
+      },
+    });
+    const loaded = await loadViewPrefs();
+    assert.equal(loaded.intentCompact, true);
+    assert.equal(loaded.todoSortMode, "urgency");
 
-    // Error resilience
-    const origFetch2 = globalThis.fetch;
-    globalThis.fetch = async () => {
-      throw new Error("boom");
-    };
-    try {
-      const res = await loadViewPrefs();
-      assert.equal(typeof res.todoSortMode, "string");
-    } finally {
-      globalThis.fetch = origFetch2;
-    }
+    await saveViewPrefs();
+    assert.equal(savedPayloads.length, 1);
+    assert.equal(savedPayloads[0].expectedUpdatedAt, "t1");
+
+    await saveViewPrefs();
+    assert.equal(savedPayloads[1].expectedUpdatedAt, "t2");
   });
 });

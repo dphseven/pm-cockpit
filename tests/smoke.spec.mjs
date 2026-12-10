@@ -146,6 +146,7 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
 
     await page.click("#btn-new-intent"); // "+ New Meeting" in notes view
     await expect(page.locator("#notes-editor-active")).toBeVisible();
+    await expect(page.locator("#note-title-input")).toHaveValue("Untitled Meeting");
 
     const titleInput = page.locator("#note-title-input");
     if (await titleInput.count()) {
