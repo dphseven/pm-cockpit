@@ -1,7 +1,7 @@
 # PM Cockpit — Agent Guidelines
 
 ## Architecture & Zero-Build Constraint
-- **Runtime boundary (`cockpit-app/`):** All browser runtime assets (`index.html`, `styles.css`, `app.js`, `reference-data/`, `mock-data/`, `src/`) live inside `cockpit-app/`. Keep `dev_server.py`, `PORT_CONTRACT.md`, `RELEASE_NOTES.md`, `docs/`, `tests/`, and root config files outside `cockpit-app/`.
+- **Runtime boundary (`cockpit-app/`):** All browser runtime assets (`index.html`, `styles.css`, `app.js`, `reference-data/`, `mock-data/`, `src/`) live inside `cockpit-app/`. Keep `dev_server.py`, `docs/`, `tests/`, and root config files outside `cockpit-app/`.
 - **No build step:** The app runs directly as native browser ES modules (`cockpit-app/src/main.js`) loaded via the [cockpit-app/app.js](cockpit-app/app.js) shim. Do not introduce a bundler or transpiler unless explicitly requested.
 - **Entrypoint:** Keep [cockpit-app/app.js](cockpit-app/app.js) as the `<script defer src="app.js">` entrypoint for [cockpit-app/index.html](cockpit-app/index.html).
 
@@ -24,7 +24,7 @@ Maintain strict unidirectional dependencies to avoid circular imports:
 ## Home vs. Work Deployment Model
 - **Home (source of truth):** Core UI, state, and default adapters are built and tested inside `cockpit-app/` using `dev_server.py` + Node/Playwright (`npm test`).
 - **Work (zero-touch black box):** `cockpit-app/` and `docs/work/` (`PORT_CONTRACT.md`, `RELEASE_NOTES.md`, `CLAUDE.template.md`) are dropped into `pm-cockpit-work/`. Permanent work files (`CLAUDE.md`, `cockpit.config.json`, `server.py`) live outside `cockpit-app/` so updates never overwrite them.
-- **Keep `PORT_CONTRACT.md` & `RELEASE_NOTES.md` in sync:** Whenever you add, rename, or change collection item fields, status enums, `/api/env` shape, or `/proxy` / adapter transport behavior in `cockpit-app/`, update both `docs/work/PORT_CONTRACT.md` and `docs/work/RELEASE_NOTES.md` (and root copies if present) with `Contract Impact` (`NONE`, `ADDITIVE`, or `BREAKING`) and `server.py` adapter actions.
+- **Keep `PORT_CONTRACT.md` & `RELEASE_NOTES.md` in sync:** Whenever you add, rename, or change collection item fields, status enums, `/api/env` shape, or `/proxy` / adapter transport behavior in `cockpit-app/`, update both `docs/work/PORT_CONTRACT.md` and `docs/work/RELEASE_NOTES.md` with `Contract Impact` (`NONE`, `ADDITIVE`, or `BREAKING`) and `server.py` adapter actions.
 - **Work overrides (`$COCKPIT_HOME`, default `~/.pm-cockpit/`):** Place company-specific customizations in `~/.pm-cockpit/adapters/jiraAdapter.js` and `~/.pm-cockpit/reference-data/pi-calendar.json` so `cockpit-app/` updates never overwrite them.
 - **Enterprise server config:** `dev_server.py` / work `server.py` expose `/proxy` (forwarding requests with the `X-Jira-Target` header, plus `POST /proxy` JSON `{ url, method, headers, body }` fallback), load Windows `ROOT`/`CA` cert stores automatically, and honor `COCKPIT_CA_BUNDLE` / `SSL_CERT_FILE`, `COCKPIT_INSECURE_SSL=1`, `COCKPIT_DIRECT_PROXY=1`, and `PORT`—use env vars rather than patching `cockpit-app/`.
 
