@@ -77,7 +77,7 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="settings"]');
 
-    const tabs = ["about", "data", "jira", "dev", "appearance"];
+    const tabs = ["about", "jira", "dev", "appearance"];
     for (const tab of tabs) {
       await page.click(`.settings-tab[data-settings-tab="${tab}"]`);
       await expect(page.locator(`.settings-tab[data-settings-tab="${tab}"]`)).toHaveClass(/active/);

@@ -6,8 +6,11 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
+    const rows = page.locator("#todos-tbody tr:has(.status-cycle)");
+    const beforeCount = await rows.count();
     await page.click("#btn-new-intent");
-    const row = page.locator("#todos-tbody tr:has(.status-cycle)").first();
+    await expect(rows).toHaveCount(beforeCount + 1);
+    const row = rows.first();
 
     const prioBtn = row.locator(".priority-cycle");
     const initialPrio = (await prioBtn.textContent())?.trim();

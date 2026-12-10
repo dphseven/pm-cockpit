@@ -35,8 +35,11 @@ test.describe("Phase 3 Command Port Hardening", () => {
     await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
 
     // Create a to-do first
+    const rows = page.locator("#todos-tbody tr:has(.status-cycle)");
+    const beforeCount = await rows.count();
     await page.click("#btn-new-intent");
-    const statusPill = page.locator("#todos-tbody tr:has(.status-cycle) .status-cycle").first();
+    await expect(rows).toHaveCount(beforeCount + 1);
+    const statusPill = rows.first().locator(".status-cycle");
     await expect(statusPill).toHaveAttribute("data-status", "todo");
 
     // Intercept PATCH with 409 Conflict
