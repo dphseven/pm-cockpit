@@ -1,0 +1,152 @@
+# PM Cockpit — HTTP Command Port Contract (`v2.0`)
+
+> **Audience:** Backend Adapter maintainers & AI agents (`pm-cockpit-work/server.py`, `dev_server.py`).
+> `cockpit-app/` is a zero-build frontend black box that communicates exclusively over this HTTP contract.
+
+---
+
+## 1. Core Invariants
+
+1. **No Whole-Collection Overwrites:** `PUT /api/collection/<name>` and `PUT /api/notes/<slug>` are retired. All mutations use explicit `POST`, `PATCH`, or `DELETE` commands.
+2. **Optimistic Concurrency (`expectedUpdatedAt`):** Every `PATCH` request must include `expectedUpdatedAt` (string, ISO-8601 or `""` for legacy un-timestamped records). If the authoritative record on disk has a different `updatedAt`, the server rejects the write with **`409 Conflict`** (`{ "error": "...", "code": "CONFLICT", "currentUpdatedAt": "..." }`).
+3. **Non-Destructive `PATCH` Semantics:** `PATCH` applies only the fields present in the request body and preserves any omitted or server-owned fields on disk.
+4. **Soft-Delete Only:** `DELETE` requests represent explicit user-initiated removal. The server must archive deleted records (e.g., `.trash/` folder or `deletedAt` filtered out of `GET`) and never perform destructive hard deletes (`rm`).
+5. **Blank-Content Guard:** `PATCH /api/notes/<slug>` rejects empty/whitespace-only `content` with **`422 Unprocessable Entity`** unless `forceEmpty: true` is explicitly sent.
+6. **Atomic Writes & Backups:** Every write creates a backup snapshot (e.g., `.bak/`) before atomically replacing the target file (`temp file` + `fsync` + `replace`).
+7. **No Offline Shadow Datastore:** If `GET /api/env` or initial `GET` hydration fails, `cockpit-app/` enters **Read-Only / Offline** mode rather than falling back to `localStorage`.
+
+---
+
+## 2. Environment & Health Endpoints
+
+### `GET /health`
+- **Response `200 OK` (`application/json`):**
+  ```json
+  { "status": "ok", "app": "pm-cockpit" }
+  ```
+
+### `GET /api/env`
+- **Response `200 OK` (`application/json`):**
+  ```json
+  {
+    "mode": "standalone",
+    "envLabel": "",
+    "jira": {
+      "defaultBaseUrl": "",
+      "defaultApiMode": "v2-token",
+      "defaultJql": ""
+    },
+    "capabilities": {
+      "folderSync": false,
+      "jiraSync": true
+    }
+  }
+  ```
+
+---
+
+## 3. Collection Read Endpoints (`GET /api/collection/<name>`)
+
+Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empty default if not yet created). Returns `404` for unknown collection names.
+
+| Collection `<name>` | Form | Storage Location (Work) | Canonical JSON Shape |
+| :--- | :--- | :--- | :--- |
+| `todos` | Array-based | `personalDataDir` | `TodoItem[]` |
+| `problems` | Array-based | `teamBrainDir` | `ProblemItem[]` |
+| `ideas` | Array-based | `personalDataDir` | `IdeaItem[]` |
+| `discovery` | Nested | `teamBrainDir` | `{ weeklyTarget, quarterlyTarget, updatedAt, entries: [], backlog: [] }` |
+| `intent` | Nested | `personalDataDir` | `{ operatingFocus, updatedAt, intents: [] }` |
+| `profile` | Singleton | `personalDataDir` | `{ name, sprintEndDate, team, updatedAt }` |
+| `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, updatedAt }` |
+| `jira` | Singleton | `personalDataDir` | `{ config, issues, lastSyncedAt, syncSource, updatedAt }` |
+
+---
+
+## 4. Granular Collection Command Endpoints
+
+### A. Array-Based Collections (`todos`, `problems`, `ideas`)
+- **`POST /api/collection/<name>/items`**
+  - Validates required fields (`text` for `todos`; `title` for `problems`/`ideas`).
+  - Assigns `id` (if omitted) or rejects duplicate `id` with `409 Conflict`.
+  - Sets `createdAt` and `updatedAt` (UTC ISO-8601).
+  - Returns **`201 Created`** with the created item object.
+- **`PATCH /api/collection/<name>/items/<id>`**
+  - Requires `expectedUpdatedAt` in body (`400` if omitted, `404` if `<id>` not found, `409` if stale).
+  - Merges provided fields onto the existing item, sets new `updatedAt`.
+  - Returns **`200 OK`** with the updated item object.
+- **`DELETE /api/collection/<name>/items/<id>`**
+  - Soft-deletes the item (`404` if `<id>` not found).
+  - Returns **`200 OK`** (`{ "deleted": true, "id": "<id>" }`).
+
+### B. Nested Collection: `discovery`
+- **Entries (`discovery.entries[]`):**
+  - `POST /api/collection/discovery/entries` → `201 Created` (requires `title`, `date`)
+  - `PATCH /api/collection/discovery/entries/<id>` → `200 OK` (requires `expectedUpdatedAt`)
+  - `DELETE /api/collection/discovery/entries/<id>` → `200 OK` (soft-delete)
+- **Backlog (`discovery.backlog[]`):**
+  - `POST /api/collection/discovery/backlog` → `201 Created` (requires `title`)
+  - `PATCH /api/collection/discovery/backlog/<id>` → `200 OK` (requires `expectedUpdatedAt`)
+  - `DELETE /api/collection/discovery/backlog/<id>` → `200 OK` (soft-delete)
+- **Top-Level Targets:**
+  - `PATCH /api/collection/discovery` → `200 OK` (updates `weeklyTarget`, `quarterlyTarget`; requires `expectedUpdatedAt`; returns updated `{ weeklyTarget, quarterlyTarget, updatedAt }`).
+
+### C. Nested Collection: `intent`
+- **Items (`intent.intents[]`):**
+  - `POST /api/collection/intent/items` → `201 Created` (requires `title`)
+  - `PATCH /api/collection/intent/items/<id>` → `200 OK` (requires `expectedUpdatedAt`)
+  - `DELETE /api/collection/intent/items/<id>` → `200 OK` (soft-delete)
+- **Top-Level Operating Focus:**
+  - `PATCH /api/collection/intent` → `200 OK` (updates `operatingFocus`; requires `expectedUpdatedAt`; returns `{ operatingFocus, updatedAt }`).
+
+### D. Singletons (`profile`, `prefs`, `jira`)
+- **`PATCH /api/collection/<name>`** (`profile`, `prefs`, `jira`)
+  - Requires `expectedUpdatedAt` (`409` if stale).
+  - Merges provided fields onto the existing singleton, sets new `updatedAt`.
+  - Returns **`200 OK`** with the updated singleton object.
+
+---
+
+## 5. Collection Item Schemas
+
+- **`todos[]`:** Required `id`, `text`. Optional `html` (sanitized), `done` (boolean), `starred` (boolean), `priority` (`"P0" | "P1" | "P2" | "someday" | "none"`), `targetDate` (`YYYY-MM-DD`), `sourceNoteId`, `sourceNoteTitle`, `createdAt`, `updatedAt`.
+- **`problems[]`:** Required `id`, `title`. Optional `summary`, `type` (`"Problem" | "Opportunity"`), `origin` (`"Customer Discovery" | "Internal Stakeholder"`), `source`, `status` (`"New" | "Validated" | "Addressed" | "Parked"`), `linkedDiscovery` (`Array<{ discoveryId, relation: "supports" | "contradicts", note }>`), `tags` (`string[]`), `createdAt`, `updatedAt`.
+- **`ideas[]`:** Required `id`, `title`. Optional `description`, `status` (`"New" | "Exploring" | "Ready" | "Promoted" | "Archived"`), `problemIds` (`string[]`), `tags` (`string[]`), `promotedIntentId`, `createdAt`, `updatedAt`.
+- **`discovery.entries[]`:** Required `id`, `title`, `date` (`YYYY-MM-DD`). Optional `persona`, `type`, `pm`, `summary`, `rawNotes`, `rawHtml`, `linkedProblems` (`string[]`), `tags` (`string[]`), `backlogId`, `sourceNoteId`, `createdAt`, `updatedAt`.
+- **`discovery.backlog[]`:** Required `id`, `title`. Optional `topic`, `persona`, `type`, `pm`, `status`, `scheduledDate`, `notes`, `linkedProblems` (`string[]`), `discoveryId`, `noteId`, `createdAt`, `updatedAt`.
+- **`intent.intents[]`:** Required `id`, `title`. Optional `start`, `end`, `sdlcStage`, `status`, `product`, `team`, `engLead`, `why`, `scope`, `waitingOn`, `docs` (`Array<{ name, url }>`), `epics` (`Array<string | { key, summary }>`), `createdAt`, `updatedAt`.
+
+---
+
+## 6. Markdown Notes Endpoints (`/api/notes`)
+
+- **`GET /api/notes`** → `200 OK`: `[{ "slug", "title", "updatedAt" }]` (excludes `.trash/`).
+- **`GET /api/notes/<slug>`** → `200 OK`: `{ "slug", "title", "content", "updatedAt" }` (`404` if missing).
+- **`POST /api/notes`**
+  - Body: `{ "slug"?, "title"?, "content" }` (`409` if `slug` already exists; `400` if invalid `slug` or missing `content`).
+  - Returns **`201 Created`**: `{ "slug", "title", "content", "updatedAt" }`.
+- **`PATCH /api/notes/<slug>`**
+  - Body: `{ "expectedUpdatedAt", "title"?, "content"?, "forceEmpty"? }`.
+  - Returns `404` if missing, `409` if `expectedUpdatedAt` is stale, `422` if `content` is blank/whitespace without `forceEmpty: true`.
+  - Returns **`200 OK`**: `{ "slug", "title", "content", "updatedAt" }`.
+- **`DELETE /api/notes/<slug>`**
+  - Moves `<slug>.md` to `notes/.trash/<slug>.<timestamp>.md` (`404` if missing).
+  - Returns **`200 OK`**: `{ "deleted": true, "slug": "<slug>" }`.
+
+---
+
+## 7. Standard Error Responses
+
+| Status | Code | Meaning |
+| :--- | :--- | :--- |
+| `400` | `BAD_REQUEST` | Malformed JSON, invalid slug/ID, missing required field, or missing `expectedUpdatedAt` |
+| `404` | `NOT_FOUND` | Unknown collection, item ID, or note slug |
+| `409` | `CONFLICT` | Stale `expectedUpdatedAt` (`currentUpdatedAt` included in body) or duplicate ID/slug on `POST` |
+| `422` | `EMPTY_CONTENT` | Attempted to save blank note content without `forceEmpty: true` |
+
+---
+
+## 8. External Overrides & Jira Proxy (Unchanged)
+
+- **`GET /adapters/<filename>`**: Resolve from `$COCKPIT_HOME/adapters/<filename>` first, falling back to `cockpit-app/src/integrations/<stem>.default.js`.
+- **`GET /reference-data/<filename>`**: Resolve from `$COCKPIT_HOME/reference-data/<filename>` first, falling back to `cockpit-app/reference-data/<filename>`.
+- **`GET|POST|PUT|PATCH|DELETE /proxy`** (plus `OPTIONS /proxy`): Relays upstream Jira requests via `X-Jira-Target` (or `POST /proxy` JSON `{ url, method, headers, body }` fallback) using enterprise SSL/Windows cert stores.

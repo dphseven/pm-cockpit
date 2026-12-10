@@ -9,6 +9,7 @@ and provides `POST /proxy` using Python's standard library only.
 """
 
 import argparse
+import copy
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -19,9 +20,11 @@ import re
 import shutil
 import ssl
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 ROOT_DIR = Path(__file__).resolve().parent
 APP_DIR = ROOT_DIR / "cockpit-app"
@@ -30,17 +33,22 @@ MOCK_DATA_DIR = APP_DIR / "mock-data"
 DEFAULT_DEV_DATA_DIR = ROOT_DIR / ".dev-data"
 
 ALLOWED_COLLECTIONS = {
-    "discovery": {"weeklyTarget": 2, "quarterlyTarget": 25, "entries": [], "backlog": []},
+    "discovery": {"weeklyTarget": 2, "quarterlyTarget": 25, "updatedAt": "", "entries": [], "backlog": []},
     "problems": [],
     "ideas": [],
     "todos": [],
-    "intent": {"operatingFocus": "", "intents": []},
-    "jira": {"config": {}, "issues": [], "lastSyncedAt": "", "syncSource": ""},
-    "profile": {"name": "", "sprintEndDate": ""},
-    "prefs": {},
+    "intent": {"operatingFocus": "", "updatedAt": "", "intents": []},
+    "jira": {"config": {}, "issues": [], "lastSyncedAt": "", "syncSource": "", "updatedAt": ""},
+    "profile": {"name": "", "sprintEndDate": "", "team": "", "updatedAt": ""},
+    "prefs": {"updatedAt": ""},
 }
 
+SINGLETON_COLLECTIONS = {"profile", "prefs", "jira"}
+MAX_BACKUPS_PER_FILE = 10
+DATA_LOCK = threading.Lock()
+
 SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
+ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
 
 HOP_BY_HOP_HEADERS = {
     "connection",
@@ -141,9 +149,88 @@ def extract_note_title(slug: str, content: str) -> str:
 def parse_note_file(path: Path) -> tuple[str, str, str]:
     raw = path.read_text(encoding="utf-8")
     slug = path.stem
-    updated_at = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat()
+    updated_at = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat().replace("+00:00", "Z")
     title = extract_note_title(slug, raw)
     return title, raw, updated_at
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def atomic_write_bytes(target: Path, data: bytes, *, backup_dir: Path | None = None) -> None:
+    """Create a rolling backup snapshot (if target exists), then fsync + atomically replace."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if backup_dir is not None and target.is_file():
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = backup_dir / f"{target.stem}.{stamp}{target.suffix}"
+        shutil.copy2(target, backup_path)
+        existing = sorted(backup_dir.glob(f"{target.stem}.*{target.suffix}"))
+        for stale in existing[:-MAX_BACKUPS_PER_FILE]:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+
+    tmp_path = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    with open(tmp_path, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    tmp_path.replace(target)
+
+
+def load_collection_data(data_dir: Path, name: str):
+    target = data_dir / f"{name}.json"
+    if not target.is_file():
+        return copy.deepcopy(ALLOWED_COLLECTIONS[name])
+    return json.loads(target.read_text(encoding="utf-8"))
+
+
+def save_collection_data(data_dir: Path, name: str, data) -> None:
+    target = data_dir / f"{name}.json"
+    payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
+    atomic_write_bytes(target, payload, backup_dir=data_dir / ".bak")
+
+
+def append_trash_record(data_dir: Path, collection: str, subkey: str, item: dict) -> None:
+    trash_file = data_dir / ".trash" / f"{collection}.deleted.json"
+    records = []
+    if trash_file.is_file():
+        try:
+            loaded = json.loads(trash_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                records = loaded
+        except Exception:
+            records = []
+    records.append({"deletedAt": now_iso(), "subkey": subkey, "item": item})
+    atomic_write_bytes(trash_file, (json.dumps(records, indent=2) + "\n").encode("utf-8"))
+
+
+def resolve_array_target(path_suffix: str, data):
+    """Map v2 collection sub-routes to (collection_name, subkey, items_list, required_fields)."""
+    parts = [urllib.parse.unquote(p).strip() for p in path_suffix.split("/") if p]
+    if len(parts) < 2 or len(parts) > 3:
+        return None
+    name = parts[0]
+    segment = parts[1]
+    item_id = parts[2] if len(parts) == 3 else None
+
+    if name in ("todos", "problems", "ideas") and segment == "items":
+        req = ("text",) if name == "todos" else ("title",)
+        items = data if isinstance(data, list) else []
+        return name, "items", items, req, item_id
+    if name == "discovery" and segment == "entries":
+        items = data.setdefault("entries", []) if isinstance(data, dict) else []
+        return name, "entries", items, ("title", "date"), item_id
+    if name == "discovery" and segment == "backlog":
+        items = data.setdefault("backlog", []) if isinstance(data, dict) else []
+        return name, "backlog", items, ("title",), item_id
+    if name == "intent" and segment == "items":
+        items = data.setdefault("intents", []) if isinstance(data, dict) else []
+        return name, "intents", items, ("title",), item_id
+    return None
 
 
 def build_ssl_context() -> ssl.SSLContext:
@@ -254,14 +341,22 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
-        if parsed.path == "/proxy":
+        path = parsed.path
+        if path == "/proxy":
             self._handle_proxy_request()
             return
-        if parsed.path == "/api/dev/reset":
-            seed_data_dir(get_data_dir(), force_reset=True)
+        if path == "/api/dev/reset":
+            with DATA_LOCK:
+                seed_data_dir(get_data_dir(), force_reset=True)
             self._send_json(200, {"status": "ok", "reset": True})
             return
-        self.send_error(404, "Not Found")
+        if path == "/api/notes":
+            self._handle_note_post()
+            return
+        if path.startswith("/api/collection/"):
+            self._handle_collection_post(path[len("/api/collection/"):])
+            return
+        self._send_json_error(404, "Not Found", code="NOT_FOUND")
 
     def do_PUT(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
@@ -275,14 +370,21 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         if path.startswith("/api/notes/"):
             self._handle_note_put(path[len("/api/notes/"):])
             return
-        self.send_error(404, "Not Found")
+        self._send_json_error(404, "Not Found", code="NOT_FOUND")
 
     def do_PATCH(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
-        if parsed.path == "/proxy":
+        path = parsed.path
+        if path == "/proxy":
             self._handle_proxy_request()
             return
-        self.send_error(404, "Not Found")
+        if path.startswith("/api/collection/"):
+            self._handle_collection_patch(path[len("/api/collection/"):])
+            return
+        if path.startswith("/api/notes/"):
+            self._handle_note_patch(path[len("/api/notes/"):])
+            return
+        self._send_json_error(404, "Not Found", code="NOT_FOUND")
 
     def do_DELETE(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
@@ -290,10 +392,13 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         if path == "/proxy":
             self._handle_proxy_request()
             return
+        if path.startswith("/api/collection/"):
+            self._handle_collection_delete(path[len("/api/collection/"):])
+            return
         if path.startswith("/api/notes/"):
             self._handle_note_delete(path[len("/api/notes/"):])
             return
-        self.send_error(404, "Not Found")
+        self._send_json_error(404, "Not Found", code="NOT_FOUND")
 
     def _read_json_body(self):
         try:
@@ -316,8 +421,20 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_json_error(self, status: int, message: str) -> None:
-        self._send_json(status, {"error": message})
+    def _send_json_error(
+        self,
+        status: int,
+        message: str,
+        *,
+        code: str | None = None,
+        extra: dict | None = None,
+    ) -> None:
+        body: dict = {"error": message}
+        if code:
+            body["code"] = code
+        if extra:
+            body.update(extra)
+        self._send_json(status, body)
 
     def _handle_health_get(self) -> None:
         self._send_json(200, {"status": "ok", "app": "pm-cockpit"})
@@ -359,17 +476,170 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
     def _handle_collection_put(self, raw_name: str) -> None:
         name = urllib.parse.unquote(raw_name).strip()
         if name not in ALLOWED_COLLECTIONS:
-            self._send_json_error(404, f"Unknown collection: {name}")
+            self._send_json_error(404, f"Unknown collection: {name}", code="NOT_FOUND")
             return
         payload = self._read_json_body()
         if payload is None:
             return
-        target = get_data_dir() / f"{name}.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = target.with_name(f".{target.name}.tmp")
-        tmp_path.write_bytes((json.dumps(payload, indent=2) + "\n").encode("utf-8"))
-        tmp_path.replace(target)
+        with DATA_LOCK:
+            save_collection_data(get_data_dir(), name, payload)
         self._send_json(200, {"status": "ok", "collection": name})
+
+    def _handle_collection_post(self, raw_suffix: str) -> None:
+        parts = [urllib.parse.unquote(p).strip() for p in raw_suffix.split("/") if p]
+        if len(parts) != 2 or parts[0] not in ALLOWED_COLLECTIONS:
+            self._send_json_error(404, f"Unknown collection route: {raw_suffix}", code="NOT_FOUND")
+            return
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        if not isinstance(payload, dict):
+            self._send_json_error(400, "Item payload must be a JSON object", code="BAD_REQUEST")
+            return
+
+        data_dir = get_data_dir()
+        with DATA_LOCK:
+            data = load_collection_data(data_dir, parts[0])
+            resolved = resolve_array_target(raw_suffix, data)
+            if resolved is None:
+                self._send_json_error(404, f"Unknown collection route: {raw_suffix}", code="NOT_FOUND")
+                return
+            name, _subkey, items, req_fields, _item_id = resolved
+            for field in req_fields:
+                if not str(payload.get(field) or "").strip():
+                    self._send_json_error(400, f"Missing required field: {field}", code="BAD_REQUEST")
+                    return
+
+            item_id = str(payload.get("id") or "").strip()
+            if item_id:
+                if not ID_RE.match(item_id):
+                    self._send_json_error(400, f"Invalid item id: {item_id}", code="BAD_REQUEST")
+                    return
+                if any(isinstance(x, dict) and x.get("id") == item_id for x in items):
+                    self._send_json_error(409, f"Duplicate item id: {item_id}", code="CONFLICT")
+                    return
+            else:
+                prefix = "td" if name == "todos" else name[:3]
+                item_id = f"{prefix}-{uuid.uuid4().hex[:10]}"
+
+            ts = now_iso()
+            created = copy.deepcopy(payload)
+            created["id"] = item_id
+            created.setdefault("createdAt", ts)
+            created["updatedAt"] = ts
+            items.append(created)
+            save_collection_data(data_dir, name, data)
+
+        self._send_json(201, created)
+
+    def _handle_collection_patch(self, raw_suffix: str) -> None:
+        parts = [urllib.parse.unquote(p).strip() for p in raw_suffix.split("/") if p]
+        if not parts or parts[0] not in ALLOWED_COLLECTIONS:
+            self._send_json_error(404, f"Unknown collection route: {raw_suffix}", code="NOT_FOUND")
+            return
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        if not isinstance(payload, dict):
+            self._send_json_error(400, "PATCH payload must be a JSON object", code="BAD_REQUEST")
+            return
+        if "expectedUpdatedAt" not in payload:
+            self._send_json_error(400, "Missing expectedUpdatedAt", code="BAD_REQUEST")
+            return
+
+        expected = payload.get("expectedUpdatedAt")
+        expected_str = "" if expected is None else str(expected)
+        patch_fields = {k: v for k, v in payload.items() if k not in ("expectedUpdatedAt", "id", "createdAt", "updatedAt")}
+
+        data_dir = get_data_dir()
+        with DATA_LOCK:
+            data = load_collection_data(data_dir, parts[0])
+            if len(parts) == 1:
+                name = parts[0]
+                if name not in SINGLETON_COLLECTIONS and name not in ("discovery", "intent"):
+                    self._send_json_error(404, f"Collection {name} does not support singleton PATCH", code="NOT_FOUND")
+                    return
+                if not isinstance(data, dict):
+                    self._send_json_error(500, f"Corrupt singleton collection: {name}")
+                    return
+                current_ts = str(data.get("updatedAt") or "")
+                if expected_str != current_ts:
+                    self._send_json_error(
+                        409,
+                        f"Stale write on {name}",
+                        code="CONFLICT",
+                        extra={"currentUpdatedAt": current_ts},
+                    )
+                    return
+                if name == "discovery":
+                    allowed = {"weeklyTarget", "quarterlyTarget"}
+                    patch_fields = {k: v for k, v in patch_fields.items() if k in allowed}
+                elif name == "intent":
+                    allowed = {"operatingFocus"}
+                    patch_fields = {k: v for k, v in patch_fields.items() if k in allowed}
+                data.update(patch_fields)
+                data["updatedAt"] = now_iso()
+                save_collection_data(data_dir, name, data)
+                if name == "discovery":
+                    resp_obj = {
+                        "weeklyTarget": data.get("weeklyTarget"),
+                        "quarterlyTarget": data.get("quarterlyTarget"),
+                        "updatedAt": data["updatedAt"],
+                    }
+                elif name == "intent":
+                    resp_obj = {
+                        "operatingFocus": data.get("operatingFocus", ""),
+                        "updatedAt": data["updatedAt"],
+                    }
+                else:
+                    resp_obj = data
+                self._send_json(200, resp_obj)
+                return
+
+            resolved = resolve_array_target(raw_suffix, data)
+            if resolved is None or resolved[4] is None:
+                self._send_json_error(404, f"Unknown collection item route: {raw_suffix}", code="NOT_FOUND")
+                return
+            name, _subkey, items, _req_fields, item_id = resolved
+            target_item = next((x for x in items if isinstance(x, dict) and x.get("id") == item_id), None)
+            if target_item is None:
+                self._send_json_error(404, f"Item not found: {item_id}", code="NOT_FOUND")
+                return
+            current_ts = str(target_item.get("updatedAt") or "")
+            if expected_str != current_ts:
+                self._send_json_error(
+                    409,
+                    f"Stale write on {name}/{item_id}",
+                    code="CONFLICT",
+                    extra={"currentUpdatedAt": current_ts},
+                )
+                return
+            target_item.update(patch_fields)
+            target_item["updatedAt"] = now_iso()
+            save_collection_data(data_dir, name, data)
+            self._send_json(200, target_item)
+
+    def _handle_collection_delete(self, raw_suffix: str) -> None:
+        parts = [urllib.parse.unquote(p).strip() for p in raw_suffix.split("/") if p]
+        if not parts or parts[0] not in ALLOWED_COLLECTIONS:
+            self._send_json_error(404, f"Unknown collection route: {raw_suffix}", code="NOT_FOUND")
+            return
+        data_dir = get_data_dir()
+        with DATA_LOCK:
+            data = load_collection_data(data_dir, parts[0])
+            resolved = resolve_array_target(raw_suffix, data)
+            if resolved is None or resolved[4] is None:
+                self._send_json_error(404, f"Unknown collection item route: {raw_suffix}", code="NOT_FOUND")
+                return
+            name, subkey, items, _req_fields, item_id = resolved
+            idx = next((i for i, x in enumerate(items) if isinstance(x, dict) and x.get("id") == item_id), None)
+            if idx is None:
+                self._send_json_error(404, f"Item not found: {item_id}", code="NOT_FOUND")
+                return
+            removed = items.pop(idx)
+            append_trash_record(data_dir, name, subkey, removed)
+            save_collection_data(data_dir, name, data)
+        self._send_json(200, {"deleted": True, "id": item_id})
 
     def _handle_notes_list_get(self) -> None:
         notes_dir = get_data_dir() / "notes"
@@ -405,25 +675,21 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
     def _handle_note_put(self, raw_slug: str) -> None:
         slug = urllib.parse.unquote(raw_slug).strip()
         if not SLUG_RE.match(slug):
-            self._send_json_error(400, f"Invalid note slug: {slug}")
+            self._send_json_error(400, f"Invalid note slug: {slug}", code="BAD_REQUEST")
             return
         payload = self._read_json_body()
         if not isinstance(payload, dict):
             if payload is not None:
-                self._send_json_error(400, "Note payload must be a JSON object")
+                self._send_json_error(400, "Note payload must be a JSON object", code="BAD_REQUEST")
             return
         content = str(payload.get("content") or "")
         title = str(payload.get("title") or "").strip() or extract_note_title(slug, content)
-        if content and not content.lstrip().startswith("# ") and title and title != slug:
-            # Keep raw markdown clean; only prepend H1 if content has no heading and caller didn't supply it
-            pass
-        notes_dir = get_data_dir() / "notes"
-        notes_dir.mkdir(parents=True, exist_ok=True)
+        data_dir = get_data_dir()
+        notes_dir = data_dir / "notes"
         target = notes_dir / f"{slug}.md"
-        tmp_path = target.with_name(f".{target.name}.tmp")
-        tmp_path.write_bytes(content.encode("utf-8"))
-        tmp_path.replace(target)
-        updated_at = datetime.fromtimestamp(target.stat().st_mtime, tz=timezone.utc).isoformat()
+        with DATA_LOCK:
+            atomic_write_bytes(target, content.encode("utf-8"), backup_dir=data_dir / ".bak" / "notes")
+            _t, _c, updated_at = parse_note_file(target)
         self._send_json(200, {
             "slug": slug,
             "title": title,
@@ -431,14 +697,116 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             "updatedAt": updated_at,
         })
 
+    def _handle_note_post(self) -> None:
+        payload = self._read_json_body()
+        if not isinstance(payload, dict):
+            if payload is not None:
+                self._send_json_error(400, "Note payload must be a JSON object", code="BAD_REQUEST")
+            return
+        raw_slug = str(payload.get("slug") or "").strip()
+        if not raw_slug:
+            raw_slug = f"note-{uuid.uuid4().hex[:10]}"
+        if not SLUG_RE.match(raw_slug):
+            self._send_json_error(400, f"Invalid note slug: {raw_slug}", code="BAD_REQUEST")
+            return
+        if "content" not in payload or payload.get("content") is None:
+            self._send_json_error(400, "Missing required field: content", code="BAD_REQUEST")
+            return
+        content = str(payload.get("content"))
+        title = str(payload.get("title") or "").strip() or extract_note_title(raw_slug, content)
+
+        data_dir = get_data_dir()
+        notes_dir = data_dir / "notes"
+        target = notes_dir / f"{raw_slug}.md"
+        with DATA_LOCK:
+            if target.is_file():
+                self._send_json_error(409, f"Note already exists: {raw_slug}", code="CONFLICT")
+                return
+            atomic_write_bytes(target, content.encode("utf-8"))
+            _t, _c, updated_at = parse_note_file(target)
+        self._send_json(201, {
+            "slug": raw_slug,
+            "title": title,
+            "content": content,
+            "updatedAt": updated_at,
+        })
+
+    def _handle_note_patch(self, raw_slug: str) -> None:
+        slug = urllib.parse.unquote(raw_slug).strip()
+        if not SLUG_RE.match(slug):
+            self._send_json_error(400, f"Invalid note slug: {slug}", code="BAD_REQUEST")
+            return
+        payload = self._read_json_body()
+        if not isinstance(payload, dict):
+            if payload is not None:
+                self._send_json_error(400, "Note payload must be a JSON object", code="BAD_REQUEST")
+            return
+        if "expectedUpdatedAt" not in payload:
+            self._send_json_error(400, "Missing expectedUpdatedAt", code="BAD_REQUEST")
+            return
+
+        expected = payload.get("expectedUpdatedAt")
+        expected_str = "" if expected is None else str(expected)
+        data_dir = get_data_dir()
+        target = data_dir / "notes" / f"{slug}.md"
+
+        with DATA_LOCK:
+            if not target.is_file():
+                self._send_json_error(404, f"Note not found: {slug}", code="NOT_FOUND")
+                return
+            current_title, current_content, current_ts = parse_note_file(target)
+            if expected_str != current_ts:
+                self._send_json_error(
+                    409,
+                    f"Stale write on note {slug}",
+                    code="CONFLICT",
+                    extra={"currentUpdatedAt": current_ts},
+                )
+                return
+
+            new_content = current_content
+            if "content" in payload:
+                candidate = "" if payload.get("content") is None else str(payload.get("content"))
+                if not candidate.strip() and payload.get("forceEmpty") is not True:
+                    self._send_json_error(
+                        422,
+                        "Refusing to overwrite note with empty content without forceEmpty: true",
+                        code="EMPTY_CONTENT",
+                    )
+                    return
+                new_content = candidate
+
+            new_title = (
+                str(payload.get("title") or "").strip()
+                if "title" in payload
+                else current_title
+            ) or extract_note_title(slug, new_content)
+            atomic_write_bytes(target, new_content.encode("utf-8"), backup_dir=data_dir / ".bak" / "notes")
+            _t, _c, updated_at = parse_note_file(target)
+
+        self._send_json(200, {
+            "slug": slug,
+            "title": new_title,
+            "content": new_content,
+            "updatedAt": updated_at,
+        })
+
     def _handle_note_delete(self, raw_slug: str) -> None:
         slug = urllib.parse.unquote(raw_slug).strip()
         if not SLUG_RE.match(slug):
-            self._send_json_error(400, f"Invalid note slug: {slug}")
+            self._send_json_error(400, f"Invalid note slug: {slug}", code="BAD_REQUEST")
             return
-        target = get_data_dir() / "notes" / f"{slug}.md"
-        if target.is_file():
-            target.unlink()
+        data_dir = get_data_dir()
+        notes_dir = data_dir / "notes"
+        target = notes_dir / f"{slug}.md"
+        with DATA_LOCK:
+            if not target.is_file():
+                self._send_json_error(404, f"Note not found: {slug}", code="NOT_FOUND")
+                return
+            trash_dir = notes_dir / ".trash"
+            trash_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            target.replace(trash_dir / f"{slug}.{stamp}.md")
         self._send_json(200, {"deleted": True, "slug": slug})
 
     def _handle_adapter_get(self, rel_name: str) -> None:
