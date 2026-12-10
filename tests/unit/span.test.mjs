@@ -22,9 +22,11 @@ describe("core/span", () => {
     ];
   });
 
-  it("getCurrentSprint matches date inside sprint range and returns null outside", () => {
+  it("getCurrentSprint matches date inside sprint range and returns null outside or when empty", () => {
     assert.equal(getCurrentSprint("2026-12-04")?.sprint, "26.8.2");
     assert.equal(getCurrentSprint("2025-01-01"), null);
+    store.piCalendar = [];
+    assert.equal(getCurrentSprint("2026-12-04"), null);
   });
 
   it("parseSpanTimestamp resolves PI start/end from piCalendar", () => {
@@ -51,21 +53,50 @@ describe("core/span", () => {
       parseSpanTimestamp("3/15/27"),
       new Date(2027, 2, 15).getTime()
     );
+    assert.equal(parseSpanTimestamp(""), null);
+    assert.equal(parseSpanTimestamp("Q2", false), new Date(new Date().getFullYear(), 3, 1).getTime());
+    assert.equal(parseSpanTimestamp("Nov 26 2027"), new Date(2027, 10, 26).getTime());
+    assert.equal(parseSpanTimestamp("Nov", false), new Date(new Date().getFullYear(), 10, 1).getTime());
+    assert.equal(parseSpanTimestamp("Nov", true), new Date(new Date().getFullYear(), 11, 0).getTime());
+    assert.equal(parseSpanTimestamp("3/15"), new Date(new Date().getFullYear(), 2, 15).getTime());
+    assert.equal(parseSpanTimestamp("unrecognized-span"), null);
   });
 
   it("compareSpanValues orders chronologically and puts empty strings last", () => {
     const items = ["", "Q2 2027", "PI 26.8", "PI 27.1", ""];
     items.sort(compareSpanValues);
     assert.deepEqual(items, ["PI 26.8", "PI 27.1", "Q2 2027", "", ""]);
+    assert.equal(compareSpanValues("", ""), 0);
+    assert.ok(compareSpanValues("alpha", "beta") < 0);
   });
 
   it("normalizeSpanInput resolves explicit values unchanged and bumps ambiguous end past refStart", () => {
     assert.equal(normalizeSpanInput("  PI 26.8  "), "PI 26.8");
     assert.equal(normalizeSpanInput(""), "");
 
-    // Ambiguous quarter bumped past refStartRaw
+    // Ambiguous quarter bumped past refStartRaw & non-bumped Q4
     const endQ = normalizeSpanInput("Q1", "Q3 2027");
     assert.equal(endQ, "Q1 2028");
+    assert.match(normalizeSpanInput("Q4"), /^Q4 20\d{2}$/);
+
+    // Ambiguous PI without year prefix (with & without current sprint in piCalendar)
+    assert.match(normalizeSpanInput("PI 8"), /^PI \d{2}\.8$/);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    store.piCalendar.push({ pi: "26.5", sprint: "26.5.1", startDate: "2000-01-01", endDate: "2099-12-31" });
+    assert.match(normalizeSpanInput("PI 1", "2099-01-01"), /^PI \d{2}\.1$/);
+    assert.match(normalizeSpanInput("PI 9"), /^PI \d{2}\.9$/);
+    assert.match(normalizeSpanInput("PI 8", todayIso), /^PI \d{2}\.8$/);
+
+    // Ambiguous month & slash dates (including bumpIfBeforeRef and current/future months)
+    assert.match(normalizeSpanInput("Nov 26", "Dec 20 2026"), /^Nov 26 20\d{2}$/);
+    assert.match(normalizeSpanInput("Dec"), /^Dec 20\d{2}$/);
+    assert.match(normalizeSpanInput("Jan", "2099-01-01"), /^Jan 20\d{2}$/);
+    assert.match(normalizeSpanInput("Feb 10", "2099-01-01"), /^Feb 10 20\d{2}$/);
+    assert.match(normalizeSpanInput("12/20"), /^12\/20\/20\d{2}$/);
+    assert.match(normalizeSpanInput("9/26", "12/1/2026"), /^9\/26\/20\d{2}$/);
+    assert.match(normalizeSpanInput("2/10", "2099-01-01"), /^2\/10\/20\d{2}$/);
+    assert.equal(normalizeSpanInput("13/40"), "13/40");
+    assert.equal(normalizeSpanInput("backlog"), "backlog");
   });
 
   it("getDominantQuarter picks the quarter with the most overlapping days", () => {
@@ -91,5 +122,13 @@ describe("core/span", () => {
     assert.equal(doesIntentMatchQuarter(multiSpan, 4, now), true);
     assert.equal(doesIntentMatchQuarter(multiSpan, 1, now), true);
     assert.equal(doesIntentMatchQuarter(multiSpan, 2, now), false);
+
+    // Single resolved bound (startDom only, and endDom only)
+    assert.equal(doesIntentMatchQuarter({ start: "PI 26.8", end: "unknown" }, 4, now), true);
+    assert.equal(doesIntentMatchQuarter({ start: "unknown", end: "PI 26.8" }, 4, now), true);
+    // Horizon fallback when neither start nor end resolves
+    assert.equal(doesIntentMatchQuarter({ horizon: "Q4" }, 4, now), true);
+    assert.equal(doesIntentMatchQuarter({ start: "unknown", end: "" }, 1, now), false);
+    assert.equal(getDominantQuarter("unrecognized"), null);
   });
 });

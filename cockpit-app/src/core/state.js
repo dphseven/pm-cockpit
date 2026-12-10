@@ -11,7 +11,7 @@
  * - Keep this module free of plane/UI imports; use `writeFolderJson` for shared folder writes.
  */
 
-import { ENV, fetchCollection, saveCollection } from "./env.js";
+import { fetchCollection, saveCollection } from "./env.js";
 import { getLocalDateStr } from "./utils.js";
 
 export const STORAGE_KEY = "pm_cockpit_intent_v1";
@@ -25,7 +25,6 @@ export const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
 export const THEME_KEY = "pm_cockpit_theme";
 export const VIEW_KEY = "pm_cockpit_active_view";
 export const PREFS_STORAGE_KEY = "pm_cockpit_prefs_v1";
-export const FOLDER_EXPECTED_KEY = "pm_cockpit_folder_expected";
 export const IDB_NAME = "pm_cockpit_db";
 export const IDB_STORE = "handles";
 export const IDB_MEDIA_STORE = "media";
@@ -33,6 +32,23 @@ export const IDB_FOLDER_KEY = "data_dir";
 export const MEDIA_ASSETS_DIR = "assets";
 
 export const mediaUrlCache = new Map();
+
+/** @type {"BOOTING" | "READY" | "OFFLINE_READONLY"} */
+let bootState = "BOOTING";
+
+/** @returns {"BOOTING" | "READY" | "OFFLINE_READONLY"} */
+export function getBootState() {
+  return bootState;
+}
+
+/** @param {"BOOTING" | "READY" | "OFFLINE_READONLY"} next */
+export function setBootState(next) {
+  if (next !== "BOOTING" && next !== "READY" && next !== "OFFLINE_READONLY") {
+    throw new Error(`Invalid bootState: ${next}`);
+  }
+  bootState = next;
+  return bootState;
+}
 
 export const store = {
   state: { operatingFocus: "", intents: [] },
@@ -70,22 +86,18 @@ export function applyViewPrefs(parsed) {
 }
 
 export async function loadViewPrefs() {
-  try {
-    const parsed = await fetchCollection("prefs", PREFS_STORAGE_KEY);
-    if (parsed && typeof parsed === "object") {
-      applyViewPrefs(parsed);
-      return {
-        intentCompact: ui.intentCompact,
-        intentGroupByProduct: ui.intentGroupByProduct,
-        intentGroupByStage: ui.intentGroupByStage,
-        roadmapCompressed: ui.roadmapCompressed,
-        roadmapShowDone: ui.roadmapShowDone,
-        roadmapGroupByProduct: ui.roadmapGroupByProduct,
-        todoSortMode: ui.todoSortMode,
-      };
-    }
-  } catch {
-    // Ignore malformed prefs
+  const parsed = await fetchCollection("prefs");
+  if (parsed && typeof parsed === "object") {
+    applyViewPrefs(parsed);
+    return {
+      intentCompact: ui.intentCompact,
+      intentGroupByProduct: ui.intentGroupByProduct,
+      intentGroupByStage: ui.intentGroupByStage,
+      roadmapCompressed: ui.roadmapCompressed,
+      roadmapShowDone: ui.roadmapShowDone,
+      roadmapGroupByProduct: ui.roadmapGroupByProduct,
+      todoSortMode: ui.todoSortMode,
+    };
   }
   return { ...DEFAULT_VIEW_PREFS };
 }
@@ -143,40 +155,18 @@ export const ui = {
   draftDocs: [],
   saveTimer: null,
   saveFeedbackTimer: null,
-  dirHandle: null,
-  folderBannerDismissed: false,
 };
 
 export function saveViewPrefs() {
-  try {
-    saveCollection(
-      "prefs",
-      {
-        intentCompact: ui.intentCompact,
-        intentGroupByProduct: ui.intentGroupByProduct,
-        intentGroupByStage: ui.intentGroupByStage,
-        roadmapCompressed: ui.roadmapCompressed,
-        roadmapShowDone: ui.roadmapShowDone,
-        roadmapGroupByProduct: ui.roadmapGroupByProduct,
-        todoSortMode: ui.todoSortMode,
-      },
-      PREFS_STORAGE_KEY
-    );
-  } catch {
-    // Ignore storage failures
-  }
-}
-
-export async function writeFolderJson(filename, data) {
-  if (ENV.mode !== "static" || !ui.dirHandle) return;
-  try {
-    const fileHandle = await ui.dirHandle.getFileHandle(filename, { create: true });
-    const writable = await fileHandle.createWritable();
-    await writable.write(JSON.stringify(data, null, 2));
-    await writable.close();
-  } catch (err) {
-    console.warn(`Folder sync write failed (${filename}):`, err);
-  }
+  saveCollection("prefs", {
+    intentCompact: ui.intentCompact,
+    intentGroupByProduct: ui.intentGroupByProduct,
+    intentGroupByStage: ui.intentGroupByStage,
+    roadmapCompressed: ui.roadmapCompressed,
+    roadmapShowDone: ui.roadmapShowDone,
+    roadmapGroupByProduct: ui.roadmapGroupByProduct,
+    todoSortMode: ui.todoSortMode,
+  });
 }
 
 export const els = {

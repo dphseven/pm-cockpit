@@ -3,6 +3,10 @@
  * Must be imported before modules that evaluate `document` or `localStorage` at load time.
  */
 
+if (typeof globalThis.window === "undefined") {
+  globalThis.window = globalThis;
+}
+
 if (typeof globalThis.document === "undefined") {
   globalThis.document = {
     getElementById: () => null,

@@ -11,21 +11,14 @@
  *   renderer in `registerNavigationHooks(...)`.
  */
 
-import { ENV, loadEnvFromServer, resolveAssetUrl, fetchCollection, saveCollection, applyEnvironmentUi } from "./core/env.js";
+import { ENV, loadEnvFromServer, resolveAssetUrl, fetchCollection, saveCollection, applyEnvironmentUi, isApiAvailable, getLastReadError, clearLastReadError } from "./core/env.js";
 await loadEnvFromServer();
 import { loadJiraAdapter } from "./core/adapterLoader.js";
-import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, loadViewPrefs, saveViewPrefs } from "./core/state.js";
+import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, loadViewPrefs, saveViewPrefs, setBootState } from "./core/state.js";
+import { commandClient } from "./core/commandClient.js";
 import { getLocalDateStr, downloadJson } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
 import { closeConfirmDeleteModal } from "./core/confirmModal.js";
-import {
-  registerFolderSyncHooks,
-  updateFolderBanner,
-  forgetSavedFolder,
-  tryAutoReconnectFolder,
-  reconnectOrPickFolder,
-  connectLocalFolder,
-} from "./core/folderSync.js";
 const { normalizeJiraPayload } = await loadJiraAdapter();
 import {
   registerNavigationHooks,
@@ -199,20 +192,6 @@ function wireModuleHooks() {
     flushPendingIntentSave,
     flushPendingNoteSave,
     unwrapNoteSearchHighlights,
-  });
-
-  registerFolderSyncHooks({
-    normalizeImportedJson,
-    normalizeDiscoveryState,
-    normalizeJiraPayload: (parsed) => normalizeJiraPayload(parsed, store.jiraState.config?.baseUrl || ""),
-    persistState,
-    persistTodos,
-    persistNotes,
-    persistDiscovery,
-    persistJira,
-    render,
-    renderJira,
-    renderSettings,
   });
 
   registerCommandActions({
@@ -391,17 +370,7 @@ function bindGlobalEvents() {
   });
   document.getElementById("btn-apply-raw-json").addEventListener("click", applyRawJson);
 
-  // Folder Sync
-  document.getElementById("btn-connect-folder").addEventListener("click", () => {
-    if (ui.dirHandle) {
-      switchView("settings");
-      switchSettingsTab("data");
-    } else {
-      reconnectOrPickFolder();
-    }
-  });
-
-  // Theme, Settings & Folder Banner
+  // Theme & Settings
   document.querySelectorAll(".settings-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchSettingsTab(btn.dataset.settingsTab));
   });
@@ -410,8 +379,9 @@ function bindGlobalEvents() {
       setTheme(btn.dataset.themeChoice);
     });
   });
-  document.getElementById("btn-settings-connect-folder")?.addEventListener("click", connectLocalFolder);
-  document.getElementById("btn-settings-forget-folder")?.addEventListener("click", forgetSavedFolder);
+  document.getElementById("btn-retry-connection")?.addEventListener("click", () => {
+    window.location.reload();
+  });
   const aboutTeamInput = document.getElementById("settings-about-team");
   aboutTeamInput?.addEventListener("input", () => {
     store.profileState.team = aboutTeamInput.value.trim();
@@ -424,11 +394,6 @@ function bindGlobalEvents() {
         statusEl.textContent = "";
       }, 1800);
     }
-  });
-  document.getElementById("btn-banner-reconnect")?.addEventListener("click", reconnectOrPickFolder);
-  document.getElementById("btn-banner-dismiss")?.addEventListener("click", () => {
-    ui.folderBannerDismissed = true;
-    updateFolderBanner();
   });
 
   // Global Shortcuts & Modals
@@ -501,14 +466,64 @@ function hasActiveInlineEdit() {
   return Boolean(document.querySelector(".modal:not(.hidden), .modal-backdrop:not(.hidden)"));
 }
 
+function updateSyncBadge(status, detail = {}) {
+  const badge = document.getElementById("sync-status-badge");
+  const banner = document.getElementById("offline-readonly-banner");
+  if (badge) {
+    badge.dataset.status = status;
+    if (status === "saving") badge.textContent = "Saving…";
+    else if (status === "saved") badge.textContent = "Saved";
+    else if (status === "error") badge.textContent = detail?.code === "CONFLICT" ? "Save Failed (Conflict)" : "Save Failed";
+    else if (status === "offline") badge.textContent = "Offline / Read-Only";
+    else badge.textContent = "Connecting…";
+  }
+  if (banner) {
+    banner.classList.toggle("hidden", status !== "offline");
+  }
+}
+
+function showCommandErrorToast(err) {
+  let toast = document.getElementById("cockpit-command-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "cockpit-command-toast";
+    toast.className = "cockpit-command-toast hidden";
+    toast.setAttribute("role", "status");
+    document.body?.appendChild(toast);
+  }
+  toast.textContent =
+    err?.code === "CONFLICT"
+      ? "Could not save — reload latest state"
+      : err?.message || "Save failed";
+  toast.classList.remove("hidden");
+  clearTimeout(ui.commandToastTimer);
+  ui.commandToastTimer = setTimeout(() => {
+    toast?.classList.add("hidden");
+  }, 4500);
+}
+
 async function init() {
   document.body?.classList.add("cockpit-loading");
+  setBootState("BOOTING");
+  updateSyncBadge("booting");
+  commandClient.setHooks({
+    onSyncStatusChange: updateSyncBadge,
+    onCommandError: showCommandErrorToast,
+  });
   wireModuleHooks();
   applySavedTheme();
   applyEnvironmentUi();
   renderDate();
   renderQuarterFilters();
+  clearLastReadError();
   await hydrateAllStores();
+  if (isApiAvailable() && !getLastReadError()) {
+    setBootState("READY");
+    updateSyncBadge("saved");
+  } else {
+    setBootState("OFFLINE_READONLY");
+    updateSyncBadge("offline");
+  }
   document.body?.classList.remove("cockpit-loading");
   bindGlobalEvents();
   bindIntentListEvents();
@@ -534,10 +549,6 @@ async function init() {
   syncIntentControls();
   syncRoadmapControls();
   render();
-  updateFolderBanner();
-  if (ENV.mode === "static" && (!ENV.capabilities || ENV.capabilities.folderSync !== false)) {
-    tryAutoReconnectFolder();
-  }
   loadPiCalendar();
   const initialRoute = parseHashRoute(window.location.hash);
   switchView(initialRoute ? initialRoute.view : DEFAULT_VIEW, {
