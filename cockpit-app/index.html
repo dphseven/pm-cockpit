@@ -911,7 +911,6 @@
         <div class="settings-tabs" role="tablist" aria-label="Settings Sections">
           <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="appearance">Appearance</button>
           <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about">About You</button>
-          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="data">Data &amp; Sync</button>
           <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="jira">Jira Integration</button>
           <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="dev">Developer &amp; Testing</button>
         </div>
@@ -1025,35 +1024,6 @@
                 </div>
                 <div class="settings-actions-row">
                   <span class="settings-status-text" id="settings-about-status"></span>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <div class="settings-panel" id="settings-panel-data" role="tabpanel">
-            <article class="settings-card">
-              <div class="settings-card-header">
-                <h2 class="settings-card-title">Data &amp; Sync</h2>
-                <p class="settings-card-desc">Persistence status and JSON backups.</p>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label">HTTP Command Port</div>
-                  <div class="settings-row-hint" id="settings-folder-status">Managed via HTTP Command Port (local server)</div>
-                </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-info">
-                  <div class="settings-row-label">Export JSON Backups</div>
-                  <div class="settings-row-hint">Download local snapshots for migration or backup.</div>
-                </div>
-                <div class="settings-inline-btns">
-                  <button type="button" class="btn btn-xs btn-primary" id="btn-export-all">All</button>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-todos">todos.json</button>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-notes">notes.json</button>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-discovery">discovery.json</button>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-export-intents">intent.json</button>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-jira-cmd-export">jira.json</button>
                 </div>
               </div>
             </article>

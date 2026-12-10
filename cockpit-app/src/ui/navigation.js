@@ -239,10 +239,6 @@ export function renderSettings() {
     const val = btn.dataset.prefVal === "true";
     btn.classList.toggle("active", Boolean(ui[key]) === val);
   });
-  const folderStatus = document.getElementById("settings-folder-status");
-  if (folderStatus) {
-    folderStatus.textContent = "Managed via HTTP Command Port (local server)";
-  }
   const cfg = store.jiraState.config || {};
   if (els.jiraBaseUrl) els.jiraBaseUrl.value = cfg.baseUrl || "";
   if (els.jiraApiVersion) els.jiraApiVersion.value = cfg.apiMode || "v2-token";

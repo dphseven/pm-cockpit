@@ -16,7 +16,7 @@ await loadEnvFromServer();
 import { loadJiraAdapter } from "./core/adapterLoader.js";
 import { store, ui, els, THEME_KEY, VIEW_KEY, loadViewPrefs, saveViewPrefs, registerPrefsHooks, getBootState, setBootState } from "./core/state.js";
 import { commandClient } from "./core/commandClient.js";
-import { getLocalDateStr, downloadJson } from "./core/utils.js";
+import { getLocalDateStr } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
 import { closeConfirmDeleteModal } from "./core/confirmModal.js";
 const { normalizeJiraPayload } = await loadJiraAdapter();
@@ -361,21 +361,7 @@ function bindGlobalEvents() {
     flushPendingNoteSave();
   });
 
-  // Export & JSON Modal
-  document.getElementById("btn-export-all")?.addEventListener("click", () => {
-    downloadJson(`pm-cockpit-backup-${getLocalDateStr(0)}.json`, {
-      exportedAt: new Date().toISOString(),
-      intent: store.state,
-      todos: store.todosState,
-      notes: store.notesState,
-      discovery: store.discoveryState,
-      jira: store.jiraState,
-    });
-  });
-  document.getElementById("btn-export-intents")?.addEventListener("click", exportJsonFile);
-  document.getElementById("btn-export-todos")?.addEventListener("click", () => downloadJson("todos.json", store.todosState));
-  document.getElementById("btn-export-notes")?.addEventListener("click", () => downloadJson("notes.json", store.notesState));
-  document.getElementById("btn-export-discovery")?.addEventListener("click", () => downloadJson("discovery.json", store.discoveryState));
+  // Raw JSON Modal
   document.getElementById("btn-close-json-modal").addEventListener("click", () => els.jsonModal.classList.add("hidden"));
   document.getElementById("btn-copy-raw-json").addEventListener("click", () => {
     navigator.clipboard?.writeText(els.rawJsonTextarea.value);
