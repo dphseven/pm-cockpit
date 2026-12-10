@@ -243,10 +243,6 @@ export function renderSettings() {
   if (folderStatus) {
     folderStatus.textContent = "Managed via HTTP Command Port (local server)";
   }
-  const forgetBtn = document.getElementById("btn-settings-forget-folder");
-  if (forgetBtn) {
-    forgetBtn.classList.add("hidden");
-  }
   const cfg = store.jiraState.config || {};
   if (els.jiraBaseUrl) els.jiraBaseUrl.value = cfg.baseUrl || "";
   if (els.jiraApiVersion) els.jiraApiVersion.value = cfg.apiMode || "v2-token";
