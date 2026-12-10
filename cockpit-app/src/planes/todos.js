@@ -11,7 +11,7 @@
  */
 
 import { fetchCollection, saveCollection } from "../core/env.js";
-import { store, ui, els, TODOS_STORAGE_KEY, writeFolderJson, saveViewPrefs } from "../core/state.js";
+import { store, ui, els, TODOS_STORAGE_KEY, saveViewPrefs } from "../core/state.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { getLocalDateStr } from "../core/utils.js";
@@ -56,7 +56,6 @@ export async function loadTodos() {
 
 export async function persistTodos() {
   await saveCollection("todos", store.todosState.todos, TODOS_STORAGE_KEY);
-  await writeFolderJson("todos.json", store.todosState);
 }
 
 const PRIORITY_RANK = { P0: 4, P1: 3, P2: 2, someday: 1, none: 0 };

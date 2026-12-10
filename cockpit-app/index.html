@@ -98,6 +98,7 @@
         <div class="topbar-left">
           <h1 id="view-title">Intent</h1>
           <span class="topbar-date" id="today-date"></span>
+          <span class="sync-status-badge" id="sync-status-badge" data-status="booting" aria-live="polite">Connecting…</span>
         </div>
         <div class="topbar-actions">
           <div class="search-box">
@@ -114,15 +115,14 @@
         </div>
       </header>
 
-      <!-- Folder Reconnect Warning Banner (shown only if user previously connected a folder) -->
-      <div class="folder-reconnect-banner hidden" id="folder-reconnect-banner" role="alert">
+      <!-- Offline / Read-Only Banner (shown when server is unreachable) -->
+      <div class="folder-reconnect-banner hidden" id="offline-readonly-banner" role="alert">
         <div class="folder-reconnect-msg">
           <span class="folder-status-dot" aria-hidden="true"></span>
-          <span id="folder-reconnect-text">Data folder disconnected. Reconnect before editing to avoid overwriting local changes.</span>
+          <span id="offline-readonly-text">Offline / Read-Only — Writes Paused. Reconnect to local server before editing.</span>
         </div>
         <div class="folder-reconnect-actions">
-          <button type="button" class="btn btn-xs btn-primary" id="btn-banner-reconnect">Reconnect Folder</button>
-          <button type="button" class="btn btn-xs btn-ghost" id="btn-banner-dismiss">Edit Offline</button>
+          <button type="button" class="btn btn-xs btn-primary" id="btn-retry-connection">Retry Connection</button>
         </div>
       </div>
 

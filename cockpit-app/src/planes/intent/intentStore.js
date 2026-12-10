@@ -10,7 +10,7 @@
  */
 
 import { fetchCollection, saveCollection } from "../../core/env.js";
-import { store, ui, els, STORAGE_KEY, writeFolderJson } from "../../core/state.js";
+import { store, ui, els, STORAGE_KEY } from "../../core/state.js";
 import { downloadJson } from "../../core/utils.js";
 import { compareSpanValues, doesIntentMatchQuarter } from "../../core/span.js";
 import { stripHtml } from "../../core/richText.js";
@@ -36,7 +36,6 @@ export async function loadState() {
 
 export async function persistState() {
   await saveCollection("intent", store.state, STORAGE_KEY);
-  await writeFolderJson("intent.json", store.state);
 }
 
 export function getFilteredIntents() {

@@ -9,7 +9,7 @@
  * - Failures are caught gracefully because IndexedDB may be unavailable in restricted contexts.
  */
 
-import { IDB_NAME, IDB_STORE, IDB_MEDIA_STORE, IDB_FOLDER_KEY } from "./state.js";
+import { IDB_NAME, IDB_STORE, IDB_MEDIA_STORE } from "./state.js";
 
 export function openHandleDb() {
   return new Promise((resolve, reject) => {
@@ -29,46 +29,4 @@ export function openHandleDb() {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
-}
-
-export async function saveFolderHandle(handle) {
-  try {
-    const db = await openHandleDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      tx.objectStore(IDB_STORE).put(handle, IDB_FOLDER_KEY);
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // Ignore IndexedDB storage failures
-  }
-}
-
-export async function loadSavedFolderHandle() {
-  try {
-    const db = await openHandleDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readonly");
-      const req = tx.objectStore(IDB_STORE).get(IDB_FOLDER_KEY);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return null;
-  }
-}
-
-export async function clearSavedFolderHandle() {
-  try {
-    const db = await openHandleDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      tx.objectStore(IDB_STORE).delete(IDB_FOLDER_KEY);
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // Ignore IndexedDB cleanup failures
-  }
 }

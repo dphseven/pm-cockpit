@@ -20,7 +20,7 @@ import {
   saveNote,
   deleteNote,
 } from "../core/env.js";
-import { store, ui, els, NOTES_STORAGE_KEY, writeFolderJson } from "../core/state.js";
+import { store, ui, els, NOTES_STORAGE_KEY } from "../core/state.js";
 import { getLocalDateStr, escapeHtml } from "../core/utils.js";
 import { hydrateEditorMedia, attachNoteImageResizeOverlay, closeMediaLightbox } from "../core/media.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
@@ -113,7 +113,6 @@ export async function persistNotes() {
     return;
   }
   await saveCollection("notes", store.notesState, NOTES_STORAGE_KEY);
-  await writeFolderJson("notes.json", store.notesState);
 }
 
 export function importSemicolonMeetings() {

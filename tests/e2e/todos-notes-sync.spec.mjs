@@ -66,18 +66,23 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
       .toBe(true);
   });
 
-  test("Folder reconnect banner appears in static mode when expected folder is disconnected and can be dismissed", async ({ page }) => {
+  test("Offline / Read-Only banner and sync badge appear when /api/env fails", async ({ page }) => {
     await page.route("**/api/env", (route) => route.fulfill({ status: 404, body: "{}" }));
-    await page.addInitScript(() => {
-      window.localStorage.setItem("pm_cockpit_folder_expected", "my-cockpit-data");
-    });
 
     await page.goto("/index.html");
-    const banner = page.locator("#folder-reconnect-banner");
+    const banner = page.locator("#offline-readonly-banner");
     await expect(banner).not.toHaveClass(/hidden/);
-    await expect(page.locator("#folder-reconnect-text")).toContainText("my-cockpit-data");
+    await expect(page.locator("#offline-readonly-text")).toContainText("Offline / Read-Only");
+    await expect(page.locator("#sync-status-badge")).toHaveText("Offline / Read-Only");
+  });
 
-    await page.click("#btn-banner-dismiss");
-    await expect(banner).toHaveClass(/hidden/);
+  test("Offline / Read-Only banner appears when initial collection GET fails with 500", async ({ page }) => {
+    await page.route("**/api/collection/todos", (route) =>
+      route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"db down"}' })
+    );
+
+    await page.goto("/index.html");
+    await expect(page.locator("#offline-readonly-banner")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#sync-status-badge")).toHaveText("Offline / Read-Only");
   });
 });

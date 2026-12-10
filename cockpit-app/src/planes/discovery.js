@@ -12,7 +12,7 @@
  */
 
 import { fetchCollection, saveCollection } from "../core/env.js";
-import { store, ui, DISCOVERY_STORAGE_KEY, writeFolderJson } from "../core/state.js";
+import { store, ui, DISCOVERY_STORAGE_KEY } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
@@ -185,7 +185,6 @@ export async function hydrateDiscoveryFromServer() {
 
 export async function persistDiscovery() {
   await saveCollection("discovery", store.discoveryState, DISCOVERY_STORAGE_KEY);
-  await writeFolderJson("discovery.json", store.discoveryState);
 }
 
 function parseLocalYmd(ymd) {

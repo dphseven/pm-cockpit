@@ -17,7 +17,6 @@ import {
   els,
   THEME_KEY,
   VIEW_KEY,
-  FOLDER_EXPECTED_KEY,
 } from "../core/state.js";
 
 let navHooks = {};
@@ -241,19 +240,12 @@ export function renderSettings() {
     btn.classList.toggle("active", Boolean(ui[key]) === val);
   });
   const folderStatus = document.getElementById("settings-folder-status");
-  const expectedFolder = localStorage.getItem(FOLDER_EXPECTED_KEY);
   if (folderStatus) {
-    if (ui.dirHandle) {
-      folderStatus.textContent = `Connected: ${ui.dirHandle.name}`;
-    } else if (expectedFolder) {
-      folderStatus.textContent = `Disconnected (last: ${expectedFolder})`;
-    } else {
-      folderStatus.textContent = "Not connected (using browser localStorage)";
-    }
+    folderStatus.textContent = "Managed via HTTP Command Port (local server)";
   }
   const forgetBtn = document.getElementById("btn-settings-forget-folder");
   if (forgetBtn) {
-    forgetBtn.classList.toggle("hidden", !expectedFolder);
+    forgetBtn.classList.add("hidden");
   }
   const cfg = store.jiraState.config || {};
   if (els.jiraBaseUrl) els.jiraBaseUrl.value = cfg.baseUrl || "";
