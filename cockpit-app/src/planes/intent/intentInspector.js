@@ -17,7 +17,10 @@ import { isSafeUrl, escapeHtml, normalizeEpicsList } from "../../core/utils.js";
 import { normalizeSpanInput } from "../../core/span.js";
 import { sanitizeTodoHtml, attachRichTextBehaviors } from "../../core/richText.js";
 import { render } from "../../ui/navigation.js";
-import { persistState } from "./intentStore.js";
+import { createIntentItem, patchIntentItem, deleteIntentItem } from "./intentStore.js";
+
+/** @type {Set<string>} */
+const dirtyIntentIds = new Set();
 import { renderProductDatalist, renderIntentList } from "./intentList.js";
 
 const { getIssueBrowseUrl } = await loadJiraAdapter();
@@ -92,20 +95,20 @@ function getEpicOwnerMap() {
   return map;
 }
 
-export function assignEpicToIntent(intentId, epicObj) {
+export async function assignEpicToIntent(intentId, epicObj) {
   const key = String(epicObj?.key || "").trim().toUpperCase();
   if (!key) return;
   const summary = (epicObj?.summary || "").trim();
 
-  store.state.intents.forEach((intent) => {
+  for (const intent of store.state.intents) {
     if (intent.id !== intentId && Array.isArray(intent.epics)) {
       const before = intent.epics.length;
-      intent.epics = normalizeEpicsList(intent.epics).filter((e) => e.key !== key);
-      if (intent.epics.length !== before) {
-        intent.updatedAt = new Date().toISOString();
+      const nextEpics = normalizeEpicsList(intent.epics).filter((e) => e.key !== key);
+      if (nextEpics.length !== before) {
+        await patchIntentItem(intent, { epics: nextEpics });
       }
     }
-  });
+  }
 
   const target = store.state.intents.find((i) => i.id === intentId);
   if (!target) return;
@@ -116,30 +119,28 @@ export function assignEpicToIntent(intentId, epicObj) {
     const end = String(epicObj?.end || live?.end || start).trim();
     list.push({ key, summary, start, end });
   }
-  target.epics = list;
-  target.updatedAt = new Date().toISOString();
-
-  persistState();
+  await patchIntentItem(target, { epics: list });
   renderIntentList();
   if (ui.selectedId === intentId) {
     renderInspectorEpics(target);
   }
 }
 
-export function syncJiraEpicsToIntents() {
+export async function syncJiraEpicsToIntents() {
   if (!Array.isArray(store.jiraState?.issues) || !Array.isArray(store.state?.intents)) return;
   const jiraByKey = new Map(store.jiraState.issues.map((iss) => [String(iss.key || "").toUpperCase(), iss]));
-  let changed = false;
+  let anyChanged = false;
 
-  store.state.intents.forEach((intent) => {
-    if (!Array.isArray(intent.epics) || intent.epics.length === 0) return;
+  for (const intent of store.state.intents) {
+    if (!Array.isArray(intent.epics) || intent.epics.length === 0) continue;
     const list = normalizeEpicsList(intent.epics);
+    let itemChanged = false;
     list.forEach((ep) => {
       const live = jiraByKey.get(ep.key);
       if (!live) return;
       if (live.summary && live.summary !== ep.summary) {
         ep.summary = live.summary;
-        changed = true;
+        itemChanged = true;
       }
       if (live.start || live.end) {
         const nextStart = live.start || live.end;
@@ -147,26 +148,27 @@ export function syncJiraEpicsToIntents() {
         if (ep.start !== nextStart || ep.end !== nextEnd) {
           ep.start = nextStart;
           ep.end = nextEnd;
-          changed = true;
+          itemChanged = true;
         }
       }
     });
-    intent.epics = list;
-  });
+    if (itemChanged) {
+      anyChanged = true;
+      await patchIntentItem(intent, { epics: list });
+    }
+  }
 
-  if (changed) {
-    persistState();
+  if (anyChanged) {
     render();
   }
 }
 
-function unlinkEpicFromIntent(intentId, epicKey) {
+async function unlinkEpicFromIntent(intentId, epicKey) {
   const key = String(epicKey || "").trim().toUpperCase();
   const target = store.state.intents.find((i) => i.id === intentId);
   if (!target) return;
-  target.epics = normalizeEpicsList(target.epics).filter((e) => e.key !== key);
-  target.updatedAt = new Date().toISOString();
-  persistState();
+  const nextEpics = normalizeEpicsList(target.epics).filter((e) => e.key !== key);
+  await patchIntentItem(target, { epics: nextEpics });
   renderIntentList();
   if (ui.selectedId === intentId) {
     renderInspectorEpics(target);
@@ -202,8 +204,7 @@ function updateEpicSpanOnIntent(intentId, epicKey, rawSpan) {
   const { start, end } = parseEpicSpanInput(rawSpan);
   ep.start = start;
   ep.end = end;
-  intent.epics = list;
-  persistState();
+  patchIntentItem(intent, { epics: list });
   if (ui.activeView === "roadmap") inspectorCallbacks.renderRoadmap?.();
 }
 
@@ -352,10 +353,14 @@ function scheduleIntentSave(immediate = false) {
     ui.saveTimer = null;
   }
   if (immediate) {
-    saveInspectorForm();
+    if (isInspectorDirty() && els.fieldId?.value) {
+      dirtyIntentIds.add(els.fieldId.value);
+      saveInspectorForm();
+    }
     return;
   }
   if (!isInspectorDirty()) return;
+  if (els.fieldId?.value) dirtyIntentIds.add(els.fieldId.value);
   if (ui.saveFeedbackTimer) {
     clearTimeout(ui.saveFeedbackTimer);
     ui.saveFeedbackTimer = null;
@@ -372,6 +377,8 @@ export function flushPendingIntentSave() {
   if (ui.saveTimer) {
     clearTimeout(ui.saveTimer);
     ui.saveTimer = null;
+  }
+  if (els.fieldId?.value && dirtyIntentIds.has(els.fieldId.value)) {
     saveInspectorForm();
   }
 }
@@ -563,10 +570,10 @@ function addDraftDoc() {
   renderInspectorDocs(ui.draftDocs.length - 1);
 }
 
-export function startNewIntent() {
+export async function startNewIntent() {
   flushPendingIntentSave();
   const defaultSpan = ui.horizonFilter === "all" ? "" : ui.horizonFilter.toUpperCase();
-  const newItem = {
+  const payload = {
     id: "int-" + Date.now().toString(36),
     title: "New PM Intent",
     start: defaultSpan,
@@ -580,52 +587,50 @@ export function startNewIntent() {
     waitingOn: "",
     docs: [],
     epics: [],
-    updatedAt: new Date().toISOString(),
   };
-  store.state.intents.unshift(newItem);
-  ui.selectedId = newItem.id;
-  persistState();
+  const created = await createIntentItem(payload);
+  if (!created) return;
+  ui.selectedId = created.id;
   render();
   els.fieldTitle.focus();
   els.fieldTitle.select();
 }
 
-function saveInspectorForm() {
+async function saveInspectorForm() {
   const id = els.fieldId.value;
   const item = store.state.intents.find((i) => i.id === id);
   if (!item) return;
 
-  item.title = els.fieldTitle.value.trim() || "Untitled Intent";
-  item.start = els.fieldStart.value.trim();
-  item.end = els.fieldEnd.value.trim();
-  if (els.fieldSdlcStage) item.sdlcStage = els.fieldSdlcStage.value;
-  item.status = els.fieldStatus.value;
-  if (els.fieldProduct) item.product = els.fieldProduct.value.trim();
-  item.team = els.fieldTeam.value.trim();
-  item.engLead = els.fieldEngLead.value.trim();
-  item.why = els.fieldWhy.value.trim();
-  if (els.fieldScope) item.scope = sanitizeTodoHtml(els.fieldScope.innerHTML);
-  item.waitingOn = els.fieldWaiting.value.trim();
-  item.docs = ui.draftDocs
-    .map((d) => ({
-      id: d.id,
-      name: d.name.trim(),
-      url: d.url.trim(),
-    }))
-    .filter((d) => d.name || d.url);
-  delete item.targetDate;
-  delete item.horizon;
-  delete item.stakeholders;
-  item.updatedAt = new Date().toISOString();
+  dirtyIntentIds.delete(id);
+  const patchFields = {
+    title: els.fieldTitle.value.trim() || "Untitled Intent",
+    start: els.fieldStart.value.trim(),
+    end: els.fieldEnd.value.trim(),
+    ...(els.fieldSdlcStage ? { sdlcStage: els.fieldSdlcStage.value } : {}),
+    status: els.fieldStatus.value,
+    ...(els.fieldProduct ? { product: els.fieldProduct.value.trim() } : {}),
+    team: els.fieldTeam.value.trim(),
+    engLead: els.fieldEngLead.value.trim(),
+    why: els.fieldWhy.value.trim(),
+    ...(els.fieldScope ? { scope: sanitizeTodoHtml(els.fieldScope.innerHTML) } : {}),
+    waitingOn: els.fieldWaiting.value.trim(),
+    docs: ui.draftDocs
+      .map((d) => ({
+        id: d.id,
+        name: d.name.trim(),
+        url: d.url.trim(),
+      }))
+      .filter((d) => d.name || d.url),
+  };
 
-  persistState();
+  const ok = await patchIntentItem(item, patchFields, () => renderInspector());
   renderIntentList();
   els.saveFeedback.classList.remove("is-saving");
-  els.saveFeedback.textContent = "Saved ✓";
+  els.saveFeedback.textContent = ok ? "Saved ✓" : "Save failed";
   if (ui.saveFeedbackTimer) clearTimeout(ui.saveFeedbackTimer);
   ui.saveFeedbackTimer = setTimeout(() => {
     els.saveFeedback.textContent = "";
-  }, 1800);
+  }, ok ? 1800 : 3000);
 }
 
 function openDeleteIntentModal() {
@@ -649,16 +654,18 @@ function closeDeleteIntentModal() {
   document.getElementById("delete-intent-modal")?.classList.add("hidden");
 }
 
-function deleteSelectedIntent() {
+async function deleteSelectedIntent() {
   if (!ui.selectedId) return;
   if (ui.saveTimer) {
     clearTimeout(ui.saveTimer);
     ui.saveTimer = null;
   }
-  store.state.intents = store.state.intents.filter((i) => i.id !== ui.selectedId);
+  const doomedId = ui.selectedId;
+  const ok = await deleteIntentItem(doomedId);
+  if (!ok) return;
+  dirtyIntentIds.delete(doomedId);
   ui.selectedId = store.state.intents[0] ? store.state.intents[0].id : null;
   closeDeleteIntentModal();
-  persistState();
   render();
 }
 

@@ -11,8 +11,8 @@
  *   and the local Python server helper (`PUT /data/discovery.json`) when available.
  */
 
-import { fetchCollection, saveCollection } from "../core/env.js";
-import { store, ui, DISCOVERY_STORAGE_KEY } from "../core/state.js";
+import { commandClient } from "../core/commandClient.js";
+import { store, ui } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
@@ -64,8 +64,9 @@ function clearCompletedBacklogGrace(id) {
   }
 }
 
-function scheduleBacklogStatusCommit(id) {
-  if (!id) return;
+function scheduleBacklogStatusCommit(item) {
+  if (!item?.id) return;
+  const id = item.id;
   pendingCompletedBacklogIds.add(id);
   if (pendingBacklogStatusCommitTimers[id]) {
     clearTimeout(pendingBacklogStatusCommitTimers[id]);
@@ -73,7 +74,7 @@ function scheduleBacklogStatusCommit(id) {
   pendingBacklogStatusCommitTimers[id] = setTimeout(async () => {
     delete pendingBacklogStatusCommitTimers[id];
     pendingCompletedBacklogIds.delete(id);
-    await persistDiscovery();
+    await patchBacklogItem(item, { status: item.status });
     renderDiscovery();
   }, BACKLOG_STATUS_DEBOUNCE_MS);
 }
@@ -110,7 +111,7 @@ function normalizeEntry(item) {
     backlogId: safe.backlogId ? String(safe.backlogId) : "",
     sourceNoteId: safe.sourceNoteId ? String(safe.sourceNoteId) : "",
     createdAt: safe.createdAt || new Date().toISOString(),
-    updatedAt: safe.updatedAt || new Date().toISOString(),
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
 
@@ -131,6 +132,8 @@ function normalizeBacklogItem(item) {
       : parseCsvTags(safe.linkedProblems),
     discoveryId: safe.discoveryId ? String(safe.discoveryId) : "",
     noteId: safe.noteId ? String(safe.noteId) : "",
+    createdAt: typeof safe.createdAt === "string" ? safe.createdAt : "",
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
 
@@ -149,6 +152,7 @@ export function normalizeDiscoveryState(raw) {
   return {
     weeklyTarget: Number.isFinite(weekly) && weekly > 0 ? weekly : DEFAULT_WEEKLY_TARGET,
     quarterlyTarget: Number.isFinite(quarterly) && quarterly > 0 ? quarterly : DEFAULT_QUARTERLY_TARGET,
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
     entries: Array.isArray(safe.entries) ? safe.entries.map(normalizeEntry) : [],
     backlog: Array.isArray(safe.backlog) ? safe.backlog.map(normalizeBacklogItem) : [],
   };
@@ -156,8 +160,8 @@ export function normalizeDiscoveryState(raw) {
 
 export async function loadDiscovery() {
   try {
-    const parsed = await fetchCollection("discovery", DISCOVERY_STORAGE_KEY);
-    if (parsed && (Array.isArray(parsed) || typeof parsed === "object")) {
+    const parsed = await commandClient.getCollection("discovery");
+    if (parsed && typeof parsed === "object") {
       return normalizeDiscoveryState(parsed);
     }
   } catch (err) {
@@ -166,6 +170,7 @@ export async function loadDiscovery() {
   return {
     weeklyTarget: DEFAULT_WEEKLY_TARGET,
     quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
+    updatedAt: "",
     entries: [],
     backlog: [],
   };
@@ -173,8 +178,8 @@ export async function loadDiscovery() {
 
 export async function hydrateDiscoveryFromServer() {
   try {
-    const parsed = await fetchCollection("discovery", DISCOVERY_STORAGE_KEY);
-    if (!parsed || (!Array.isArray(parsed) && typeof parsed !== "object")) return false;
+    const parsed = await commandClient.getCollection("discovery");
+    if (!parsed || typeof parsed !== "object") return false;
     store.discoveryState = normalizeDiscoveryState(parsed);
     renderDiscovery();
     return true;
@@ -183,8 +188,44 @@ export async function hydrateDiscoveryFromServer() {
   }
 }
 
-export async function persistDiscovery() {
-  await saveCollection("discovery", store.discoveryState, DISCOVERY_STORAGE_KEY);
+async function patchBacklogItem(item, patchFields) {
+  const snapshot = { ...item };
+  const expectedUpdatedAt = typeof item.updatedAt === "string" ? item.updatedAt : "";
+  Object.assign(item, patchFields);
+  try {
+    const updated = await commandClient.patchItem("discovery.backlog", item.id, {
+      ...patchFields,
+      expectedUpdatedAt,
+    });
+    if (updated && typeof updated.updatedAt === "string") {
+      item.updatedAt = updated.updatedAt;
+    }
+    return true;
+  } catch {
+    Object.assign(item, snapshot);
+    renderDiscovery();
+    return false;
+  }
+}
+
+async function patchDiscoveryEntry(entry, patchFields) {
+  const snapshot = { ...entry };
+  const expectedUpdatedAt = typeof entry.updatedAt === "string" ? entry.updatedAt : "";
+  Object.assign(entry, patchFields);
+  try {
+    const updated = await commandClient.patchItem("discovery.entries", entry.id, {
+      ...patchFields,
+      expectedUpdatedAt,
+    });
+    if (updated && typeof updated.updatedAt === "string") {
+      entry.updatedAt = updated.updatedAt;
+    }
+    return true;
+  } catch {
+    Object.assign(entry, snapshot);
+    renderDiscovery();
+    return false;
+  }
 }
 
 function parseLocalYmd(ymd) {
@@ -966,13 +1007,24 @@ export function bindDiscoveryEvents() {
     const period = document.getElementById("discovery-goal-period")?.value;
     const val = parseInt(document.getElementById("discovery-goal-value")?.value || "", 10);
     if (!Number.isFinite(val) || val < 1) return;
-    if (period === "quarterly") {
-      store.discoveryState.quarterlyTarget = val;
-    } else {
-      store.discoveryState.weeklyTarget = val;
-    }
+    const prevWeekly = store.discoveryState.weeklyTarget;
+    const prevQuarterly = store.discoveryState.quarterlyTarget;
+    const expectedUpdatedAt = typeof store.discoveryState.updatedAt === "string" ? store.discoveryState.updatedAt : "";
+    const patchFields = period === "quarterly" ? { quarterlyTarget: val } : { weeklyTarget: val };
+    Object.assign(store.discoveryState, patchFields);
     closeGoalModal();
-    await persistDiscovery();
+    try {
+      const updated = await commandClient.patchSingleton("discovery", {
+        ...patchFields,
+        expectedUpdatedAt,
+      });
+      if (updated && typeof updated.updatedAt === "string") {
+        store.discoveryState.updatedAt = updated.updatedAt;
+      }
+    } catch {
+      store.discoveryState.weeklyTarget = prevWeekly;
+      store.discoveryState.quarterlyTarget = prevQuarterly;
+    }
     renderDiscovery();
   });
 
@@ -1071,9 +1123,13 @@ export function bindDiscoveryEvents() {
         confirmLabel: "Remove",
         onConfirm: async () => {
           clearCompletedBacklogGrace(id);
-          store.discoveryState.backlog = store.discoveryState.backlog.filter((b) => b.id !== id);
-          await persistDiscovery();
-          renderDiscovery();
+          try {
+            await commandClient.deleteItem("discovery.backlog", id);
+            store.discoveryState.backlog = store.discoveryState.backlog.filter((b) => b.id !== id);
+            renderDiscovery();
+          } catch (err) {
+            console.warn("Could not delete backlog item:", err);
+          }
         },
       });
     } else if (action === "cycle-status") {
@@ -1088,15 +1144,14 @@ export function bindDiscoveryEvents() {
       card.classList.toggle("is-completed", nextStatus === "Completed");
       card.classList.toggle("is-terminal", TERMINAL_BACKLOG_STATUSES.has(nextStatus));
 
-      scheduleBacklogStatusCommit(item.id);
+      scheduleBacklogStatusCommit(item);
     } else if (action === "prep-note") {
       if (item.noteId && discoveryHooks.hasNoteById?.(item.noteId)) {
         discoveryHooks.openNoteById?.(item.noteId);
       } else if (discoveryHooks.createNoteFromDiscoveryBacklog) {
-        const createdNoteId = discoveryHooks.createNoteFromDiscoveryBacklog(item);
+        const createdNoteId = await discoveryHooks.createNoteFromDiscoveryBacklog(item);
         if (createdNoteId) {
-          item.noteId = createdNoteId;
-          await persistDiscovery();
+          await patchBacklogItem(item, { noteId: createdNoteId });
           renderDiscovery();
         }
       }
@@ -1185,12 +1240,17 @@ export function bindDiscoveryEvents() {
   document.getElementById("btn-confirm-delete-discovery")?.addEventListener("click", async () => {
     const id = ui.selectedDiscoveryId;
     if (!id) return;
+    try {
+      await commandClient.deleteItem("discovery.entries", id);
+    } catch (err) {
+      console.warn("Could not delete discovery entry:", err);
+      return;
+    }
     store.discoveryState.entries = (store.discoveryState.entries || []).filter((x) => x.id !== id);
     ui.selectedDiscoveryId = null;
     discoveryHooks.unlinkNoteDiscovery?.(id);
     closeDeleteDiscoveryModal();
     document.getElementById("discovery-detail-modal")?.classList.add("hidden");
-    await persistDiscovery();
     renderDiscovery();
   });
 
@@ -1230,15 +1290,13 @@ export function bindDiscoveryEvents() {
       return;
     }
 
-    const nowIso = new Date().toISOString();
     const entries = store.discoveryState.entries || [];
     let savedId = id;
 
     if (id) {
       const idx = entries.findIndex((x) => x.id === id);
       if (idx >= 0) {
-        entries[idx] = normalizeEntry({
-          ...entries[idx],
+        const ok = await patchDiscoveryEntry(entries[idx], {
           title,
           date,
           persona,
@@ -1250,11 +1308,14 @@ export function bindDiscoveryEvents() {
           rawNotes,
           rawHtml,
           sourceNoteId: sourceNoteId || entries[idx].sourceNoteId || "",
-          updatedAt: nowIso,
         });
+        if (!ok) {
+          if (errEl) errEl.textContent = "Could not save discovery entry.";
+          return;
+        }
       }
     } else {
-      const created = normalizeEntry({
+      const payload = {
         id: `disc-${Date.now()}`,
         title,
         date,
@@ -1268,11 +1329,15 @@ export function bindDiscoveryEvents() {
         rawHtml,
         backlogId,
         sourceNoteId,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      });
-      savedId = created.id;
-      entries.unshift(created);
+      };
+      try {
+        const created = normalizeEntry(await commandClient.createItem("discovery.entries", payload));
+        savedId = created.id;
+        entries.unshift(created);
+      } catch (err) {
+        if (errEl) errEl.textContent = err?.message || "Could not create discovery entry.";
+        return;
+      }
     }
 
     if (sourceNoteId) {
@@ -1282,15 +1347,13 @@ export function bindDiscoveryEvents() {
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
       if (bk) {
-        bk.status = "Completed";
-        bk.discoveryId = savedId;
+        await patchBacklogItem(bk, { status: "Completed", discoveryId: savedId });
         scheduleCompletedBacklogHide(bk.id);
       }
     }
 
     store.discoveryState.entries = entries;
     document.getElementById("discovery-edit-modal")?.classList.add("hidden");
-    await persistDiscovery();
     renderDiscovery();
   });
 
@@ -1322,8 +1385,7 @@ export function bindDiscoveryEvents() {
     if (id) {
       const idx = backlog.findIndex((b) => b.id === id);
       if (idx >= 0) {
-        backlog[idx] = normalizeBacklogItem({
-          ...backlog[idx],
+        const ok = await patchBacklogItem(backlog[idx], {
           title,
           topic,
           persona,
@@ -1334,6 +1396,7 @@ export function bindDiscoveryEvents() {
           linkedProblems,
           notes,
         });
+        if (!ok) return;
         if (status === "Completed") {
           scheduleCompletedBacklogHide(id);
         } else {
@@ -1342,7 +1405,7 @@ export function bindDiscoveryEvents() {
       }
       store.discoveryState.backlog = backlog;
     } else {
-      const item = normalizeBacklogItem({
+      const payload = {
         id: `bk-${Date.now()}`,
         title,
         topic,
@@ -1353,11 +1416,16 @@ export function bindDiscoveryEvents() {
         scheduledDate,
         linkedProblems,
         notes,
-      });
-      store.discoveryState.backlog = [item, ...backlog];
+      };
+      try {
+        const item = normalizeBacklogItem(await commandClient.createItem("discovery.backlog", payload));
+        store.discoveryState.backlog = [item, ...backlog];
+      } catch (err) {
+        console.warn("Could not create backlog item:", err);
+        return;
+      }
     }
     document.getElementById("discovery-backlog-modal")?.classList.add("hidden");
-    await persistDiscovery();
     renderDiscovery();
   });
 }

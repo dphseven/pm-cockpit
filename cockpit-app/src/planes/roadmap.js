@@ -835,7 +835,7 @@ export function bindRoadmapEvents() {
       addPopoverForm.requestSubmit();
     }
   });
-  addPopoverForm?.addEventListener("submit", (e) => {
+  addPopoverForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const titleEl = document.getElementById("rm-add-title");
     const startEl = document.getElementById("rm-add-start");
@@ -857,12 +857,11 @@ export function bindRoadmapEvents() {
       waitingOn: "",
       docs: [],
       epics: [],
-      updatedAt: new Date().toISOString(),
     };
-    store.state.intents.unshift(newItem);
+    const created = await persistIntentStateFn?.(newItem);
+    if (!created) return;
     ui.roadmapAddOpen = false;
     syncRoadmapControls();
-    persistIntentStateFn?.();
     render();
   });
   document.getElementById("btn-rm-tl-prev")?.addEventListener("click", () => {

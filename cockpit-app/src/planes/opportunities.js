@@ -9,8 +9,8 @@
  * - Hydrates from `GET /data/problems-opportunities.json` when the local data server is active.
  */
 
-import { fetchCollection, saveCollection } from "../core/env.js";
-import { store, ui, PROBLEMS_STORAGE_KEY } from "../core/state.js";
+import { commandClient } from "../core/commandClient.js";
+import { store, ui } from "../core/state.js";
 import { escapeHtml } from "../core/utils.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
@@ -51,7 +51,7 @@ function normalizeProblemItem(item) {
       ? safe.tags.map((t) => String(t || "").trim()).filter(Boolean)
       : [],
     createdAt: safe.createdAt || new Date().toISOString(),
-    updatedAt: safe.updatedAt || new Date().toISOString(),
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
 
@@ -67,8 +67,8 @@ export function normalizeProblemsState(raw) {
 
 export async function loadProblems() {
   try {
-    const parsed = await fetchCollection("problems", PROBLEMS_STORAGE_KEY);
-    if (parsed && (Array.isArray(parsed) || typeof parsed === "object")) {
+    const parsed = await commandClient.getCollection("problems");
+    if (Array.isArray(parsed)) {
       return normalizeProblemsState(parsed);
     }
   } catch (err) {
@@ -77,14 +77,10 @@ export async function loadProblems() {
   return { problems: [] };
 }
 
-export async function persistProblems() {
-  await saveCollection("problems", store.problemsState.problems, PROBLEMS_STORAGE_KEY);
-}
-
 export async function hydrateProblemsFromServer() {
   try {
-    const parsed = await fetchCollection("problems", PROBLEMS_STORAGE_KEY);
-    if (!parsed || (!Array.isArray(parsed) && typeof parsed !== "object")) return false;
+    const parsed = await commandClient.getCollection("problems");
+    if (!Array.isArray(parsed)) return false;
     store.problemsState = normalizeProblemsState(parsed);
     renderOpportunities();
     return true;
@@ -516,27 +512,28 @@ export function bindOpportunitiesEvents() {
       return;
     }
 
-    const nowIso = new Date().toISOString();
     const problems = Array.isArray(store.problemsState?.problems) ? [...store.problemsState.problems] : [];
 
     if (id) {
       const idx = problems.findIndex((p) => p.id === id);
       if (idx >= 0) {
-        problems[idx] = normalizeProblemItem({
-          ...problems[idx],
-          title,
-          type,
-          status,
-          origin,
-          source,
-          summary,
-          tags,
-          updatedAt: nowIso,
-        });
-        ui.selectedProblemId = problems[idx].id;
+        const existing = problems[idx];
+        const expectedUpdatedAt = typeof existing.updatedAt === "string" ? existing.updatedAt : "";
+        const patchFields = { title, type, status, origin, source, summary, tags };
+        try {
+          const updated = await commandClient.patchItem("problems", id, {
+            ...patchFields,
+            expectedUpdatedAt,
+          });
+          problems[idx] = normalizeProblemItem(updated);
+          ui.selectedProblemId = problems[idx].id;
+        } catch (err) {
+          if (errEl) errEl.textContent = err?.message || "Could not update item.";
+          return;
+        }
       }
     } else {
-      const created = normalizeProblemItem({
+      const payload = {
         id: `prob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
         title,
         type,
@@ -546,19 +543,22 @@ export function bindOpportunitiesEvents() {
         summary,
         tags,
         linkedDiscovery: [],
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      });
-      problems.unshift(created);
-      ui.selectedProblemId = created.id;
-      if (ui.problemsTypeFilter !== "all" && ui.problemsTypeFilter !== created.type) ui.problemsTypeFilter = "all";
-      if (ui.problemsStatusFilter !== "all" && ui.problemsStatusFilter !== created.status) ui.problemsStatusFilter = "all";
-      if (ui.problemsOriginFilter !== "all" && ui.problemsOriginFilter !== created.origin) ui.problemsOriginFilter = "all";
+      };
+      try {
+        const created = normalizeProblemItem(await commandClient.createItem("problems", payload));
+        problems.unshift(created);
+        ui.selectedProblemId = created.id;
+        if (ui.problemsTypeFilter !== "all" && ui.problemsTypeFilter !== created.type) ui.problemsTypeFilter = "all";
+        if (ui.problemsStatusFilter !== "all" && ui.problemsStatusFilter !== created.status) ui.problemsStatusFilter = "all";
+        if (ui.problemsOriginFilter !== "all" && ui.problemsOriginFilter !== created.origin) ui.problemsOriginFilter = "all";
+      } catch (err) {
+        if (errEl) errEl.textContent = err?.message || "Could not create item.";
+        return;
+      }
     }
 
     store.problemsState = { problems };
     closeProblemModal();
-    await persistProblems();
     renderOpportunities();
   });
   document.getElementById("opp-type-filter")?.addEventListener("change", (e) => {
@@ -626,10 +626,14 @@ export function bindOpportunitiesEvents() {
         title: `Delete ${problem.type || "Problem"}`,
         message: `Delete "${problem.title || "this item"}"? This cannot be undone.`,
         onConfirm: async () => {
-          store.problemsState.problems = (store.problemsState?.problems || []).filter((p) => p.id !== probId);
-          if (ui.selectedProblemId === probId) ui.selectedProblemId = null;
-          await persistProblems();
-          renderOpportunities();
+          try {
+            await commandClient.deleteItem("problems", probId);
+            store.problemsState.problems = (store.problemsState?.problems || []).filter((p) => p.id !== probId);
+            if (ui.selectedProblemId === probId) ui.selectedProblemId = null;
+            renderOpportunities();
+          } catch (err) {
+            console.warn("Could not delete problem:", err);
+          }
         },
       });
       return;

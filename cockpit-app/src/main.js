@@ -11,10 +11,10 @@
  *   renderer in `registerNavigationHooks(...)`.
  */
 
-import { ENV, loadEnvFromServer, resolveAssetUrl, fetchCollection, saveCollection, applyEnvironmentUi, isApiAvailable, getLastReadError, clearLastReadError } from "./core/env.js";
+import { ENV, loadEnvFromServer, resolveAssetUrl, applyEnvironmentUi, isApiAvailable } from "./core/env.js";
 await loadEnvFromServer();
 import { loadJiraAdapter } from "./core/adapterLoader.js";
-import { store, ui, els, THEME_KEY, VIEW_KEY, PROFILE_STORAGE_KEY, loadViewPrefs, saveViewPrefs, setBootState } from "./core/state.js";
+import { store, ui, els, THEME_KEY, VIEW_KEY, loadViewPrefs, saveViewPrefs, registerPrefsHooks, getBootState, setBootState } from "./core/state.js";
 import { commandClient } from "./core/commandClient.js";
 import { getLocalDateStr, downloadJson } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
@@ -35,7 +35,8 @@ import {
 import { registerCommandActions, openCmdPalette, renderCmdList } from "./ui/commandPalette.js";
 import {
   loadState,
-  persistState,
+  createIntentItem,
+  patchOperatingFocus,
   exportJsonFile,
   normalizeImportedJson,
   openRawJsonModal,
@@ -65,10 +66,9 @@ import {
   renderRoadmap,
   bindRoadmapEvents,
 } from "./planes/roadmap.js";
-import { registerTodosNoteOpener, loadTodos, persistTodos, addTodo, renderTodos, bindTodoEvents } from "./planes/todos.js";
+import { registerTodosNoteOpener, loadTodos, addTodo, renderTodos, bindTodoEvents } from "./planes/todos.js";
 import {
   loadNotes,
-  persistNotes,
   addMeetingNote,
   renderNotesList,
   renderNoteEditor,
@@ -88,7 +88,6 @@ import {
 import {
   registerJiraHooks,
   loadJira,
-  persistJira,
   syncJiraNow,
   openJiraCreateModal,
   openJiraStatusModal,
@@ -98,8 +97,6 @@ import {
 import {
   loadDiscovery,
   hydrateDiscoveryFromServer,
-  persistDiscovery,
-  normalizeDiscoveryState,
   registerDiscoveryHooks,
   openDiscoveryModal,
   openDiscoveryFromNote,
@@ -128,22 +125,35 @@ import {
 
 async function loadProfile() {
   try {
-    const parsed = await fetchCollection("profile", PROFILE_STORAGE_KEY);
+    const parsed = await commandClient.getCollection("profile");
     if (parsed && typeof parsed === "object") {
       return {
         name: typeof parsed.name === "string" ? parsed.name : "",
         sprintEndDate: typeof parsed.sprintEndDate === "string" ? parsed.sprintEndDate : "",
         team: typeof parsed.team === "string" ? parsed.team : "",
+        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
       };
     }
   } catch (err) {
     console.warn("Could not load profile settings:", err);
   }
-  return { name: "", sprintEndDate: "", team: "" };
+  return { name: "", sprintEndDate: "", team: "", updatedAt: "" };
 }
 
-function saveProfile() {
-  saveCollection("profile", store.profileState, PROFILE_STORAGE_KEY);
+async function saveProfile() {
+  try {
+    const updated = await commandClient.patchSingleton("profile", {
+      name: store.profileState.name || "",
+      sprintEndDate: store.profileState.sprintEndDate || "",
+      team: store.profileState.team || "",
+      expectedUpdatedAt: typeof store.profileState.updatedAt === "string" ? store.profileState.updatedAt : "",
+    });
+    if (updated && typeof updated.updatedAt === "string") {
+      store.profileState.updatedAt = updated.updatedAt;
+    }
+  } catch (err) {
+    console.warn("Could not save profile settings:", err);
+  }
 }
 
 function renderDate() {
@@ -215,7 +225,7 @@ function wireModuleHooks() {
     openJiraCreateModal,
   });
 
-  registerRoadmapIntentSaver(persistState);
+  registerRoadmapIntentSaver(createIntentItem);
   registerTodosNoteOpener(openNoteById);
   registerNotesDiscoveryOpener(openDiscoveryFromNote);
   registerNotesDiscoveryViewer(openDiscoveryById);
@@ -250,10 +260,9 @@ function wireModuleHooks() {
   });
 
   registerIdeasHooks({
-    createIntentFromIdea: (idea) => {
-      const id = `int-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
-      store.state.intents.unshift({
-        id,
+    createIntentFromIdea: async (idea) => {
+      const created = await createIntentItem({
+        id: `int-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
         title: idea.title || "Untitled Intent",
         start: "",
         end: "",
@@ -267,11 +276,9 @@ function wireModuleHooks() {
         waitingOn: "",
         docs: [],
         epics: [],
-        updatedAt: new Date().toISOString(),
       });
-      persistState();
       renderIntentList();
-      return id;
+      return created ? created.id : null;
     },
   });
 
@@ -286,9 +293,14 @@ function bindGlobalEvents() {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
 
+  let focusTimer = null;
   els.focusInput.addEventListener("input", () => {
     store.state.operatingFocus = els.focusInput.value;
-    persistState();
+    if (focusTimer) clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => {
+      focusTimer = null;
+      patchOperatingFocus(els.focusInput.value);
+    }, 450);
   });
 
   els.searchInput.addEventListener("input", () => {
@@ -515,9 +527,26 @@ async function init() {
   applyEnvironmentUi();
   renderDate();
   renderQuarterFilters();
-  clearLastReadError();
+  registerPrefsHooks({
+    load: async () => {
+      try {
+        return await commandClient.getCollection("prefs");
+      } catch (err) {
+        console.warn("Could not load prefs:", err);
+        return null;
+      }
+    },
+    save: async (payload) => {
+      try {
+        return await commandClient.patchSingleton("prefs", payload);
+      } catch (err) {
+        console.warn("Could not save prefs:", err);
+        return null;
+      }
+    },
+  });
   await hydrateAllStores();
-  if (isApiAvailable() && !getLastReadError()) {
+  if (isApiAvailable() && getBootState() !== "OFFLINE_READONLY") {
     setBootState("READY");
     updateSyncBadge("saved");
   } else {

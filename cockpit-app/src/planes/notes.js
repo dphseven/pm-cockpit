@@ -11,22 +11,17 @@
  * - Media images are hydrated asynchronously via `hydrateEditorMedia()` after rendering HTML.
  */
 
-import {
-  isApiAvailable,
-  fetchCollection,
-  saveCollection,
-  fetchNotesIndex,
-  fetchNote,
-  saveNote,
-  deleteNote,
-} from "../core/env.js";
-import { store, ui, els, NOTES_STORAGE_KEY } from "../core/state.js";
+import { commandClient } from "../core/commandClient.js";
+import { store, ui, els } from "../core/state.js";
 import { getLocalDateStr, escapeHtml } from "../core/utils.js";
 import { hydrateEditorMedia, attachNoteImageResizeOverlay, closeMediaLightbox } from "../core/media.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { switchView } from "../ui/navigation.js";
-import { persistTodos } from "./todos.js";
+import { createTodoItem } from "./todos.js";
+
+/** @type {Set<string>} */
+const dirtyNoteIds = new Set();
 
 function noteToSlug(note) {
   const raw = String(note?.slug || note?.id || "").trim();
@@ -40,6 +35,8 @@ function serializeNoteMarkdown(note) {
   const meta = {
     id: note.id || noteToSlug(note),
     date: note.date || getLocalDateStr(0),
+    ...(note.starred ? { starred: true } : {}),
+    ...(note.discoveryId ? { discoveryId: note.discoveryId } : {}),
     ...(Array.isArray(note.discoveryIds) && note.discoveryIds.length ? { discoveryIds: note.discoveryIds } : {}),
   };
   return `# ${title}\n\n${body}\n\n<!-- cockpit-meta: ${JSON.stringify(meta)} -->\n`;
@@ -69,53 +66,63 @@ function parseNoteMarkdown(item) {
     date: String(meta.date || (item?.updatedAt ? String(item.updatedAt).slice(0, 10) : getLocalDateStr(0))),
     title,
     html: content,
+    starred: Boolean(meta.starred),
+    discoveryId: typeof meta.discoveryId === "string" ? meta.discoveryId : undefined,
     discoveryIds: Array.isArray(meta.discoveryIds) ? meta.discoveryIds : undefined,
     updatedAt: item?.updatedAt || new Date().toISOString(),
   };
 }
 
 export async function loadNotes() {
-  if (isApiAvailable()) {
-    try {
-      const index = await fetchNotesIndex();
-      if (Array.isArray(index)) {
-        const fetched = await Promise.all(index.map((entry) => fetchNote(entry.slug)));
-        const notes = fetched.filter(Boolean).map(parseNoteMarkdown);
-        return { notes };
-      }
-    } catch (err) {
-      console.warn("Could not load notes from /api/notes, starting empty.", err);
-    }
-  }
   try {
-    const parsed = await fetchCollection("notes", NOTES_STORAGE_KEY);
-    if (parsed && Array.isArray(parsed.notes)) {
-      return { notes: parsed.notes };
-    }
+    const index = await commandClient.getNotesIndex();
+    const fetched = await Promise.all(index.map((entry) => commandClient.getNote(entry.slug)));
+    return { notes: fetched.filter(Boolean).map(parseNoteMarkdown) };
   } catch (err) {
-    console.warn("Could not parse notes localStorage, starting empty.", err);
+    console.warn("Could not load notes from /api/notes, starting empty.", err);
+    return { notes: [] };
   }
-  return { notes: [] };
 }
 
-export async function persistNotes() {
-  if (isApiAvailable()) {
-    await Promise.all(
-      (store.notesState.notes || []).map((note) => {
-        const slug = noteToSlug(note);
-        note.slug = slug;
-        return saveNote(slug, {
-          title: (note.title || "").trim() || slug,
-          content: serializeNoteMarkdown(note),
-        });
-      })
-    );
-    return;
-  }
-  await saveCollection("notes", store.notesState, NOTES_STORAGE_KEY);
+async function createNoteOnServer(note) {
+  const slug = noteToSlug(note);
+  note.slug = slug;
+  const created = await commandClient.createNote({
+    slug,
+    title: (note.title || "").trim() || slug,
+    content: serializeNoteMarkdown(note),
+  });
+  note.updatedAt = created.updatedAt;
+  return note;
 }
 
-export function importSemicolonMeetings() {
+async function patchNoteWithRollback(note, snapshot, onDone) {
+  const slug = noteToSlug(note);
+  note.slug = slug;
+  const expectedUpdatedAt = typeof snapshot.updatedAt === "string" ? snapshot.updatedAt : "";
+  try {
+    const saved = await commandClient.patchNote(slug, {
+      expectedUpdatedAt,
+      title: (note.title || "").trim() || slug,
+      content: serializeNoteMarkdown(note),
+    });
+    if (saved && typeof saved.updatedAt === "string") {
+      note.updatedAt = saved.updatedAt;
+    }
+    onDone?.(true);
+    return true;
+  } catch {
+    Object.assign(note, snapshot);
+    renderNotesList();
+    if (ui.selectedNoteId === note.id) {
+      renderNoteEditor();
+    }
+    onDone?.(false);
+    return false;
+  }
+}
+
+export async function importSemicolonMeetings() {
   if (!els.notesImportInput) return;
   const raw = els.notesImportInput.value.trim();
   if (!raw) return;
@@ -129,41 +136,56 @@ export function importSemicolonMeetings() {
   if (!titles.length) return;
 
   const createdIds = [];
-  titles.forEach((title, idx) => {
+  for (let idx = 0; idx < titles.length; idx++) {
+    const title = titles[idx];
     const id = "note-" + Date.now().toString(36) + "-" + idx + Math.random().toString(36).slice(2, 4);
-    store.notesState.notes.push({
+    const note = {
       id,
+      slug: id,
       date: targetDate,
       title,
       html: "",
-      updatedAt: new Date().toISOString(),
-    });
-    createdIds.push(id);
-  });
+      updatedAt: "",
+    };
+    try {
+      await createNoteOnServer(note);
+      store.notesState.notes.push(note);
+      createdIds.push(id);
+    } catch (err) {
+      console.warn("Could not import meeting note:", err);
+    }
+  }
+  if (!createdIds.length) return;
 
   els.notesImportInput.value = "";
   els.importMeetingsModal?.classList.add("hidden");
   ui.selectedNoteId = createdIds[0];
   ensureDateOffsetVisible(targetDate);
-  persistNotes();
   renderNotesList();
   renderNoteEditor();
 }
 
-export function addMeetingNote() {
+export async function addMeetingNote() {
   flushPendingNoteSave();
   const targetDate = (els.notesImportDate && els.notesImportDate.value) || getLocalDateStr(0);
+  const id = "note-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const newNote = {
-    id: "note-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    id,
+    slug: id,
     date: targetDate,
     title: "Untitled Meeting",
     html: "",
-    updatedAt: new Date().toISOString(),
+    updatedAt: "",
   };
+  try {
+    await createNoteOnServer(newNote);
+  } catch (err) {
+    console.warn("Could not create meeting note:", err);
+    return;
+  }
   store.notesState.notes.push(newNote);
   ui.selectedNoteId = newNote.id;
   ensureDateOffsetVisible(targetDate);
-  persistNotes();
   renderNotesList();
   renderNoteEditor();
   if (els.noteTitleInput) {
@@ -340,11 +362,11 @@ export function renderNotesList() {
         starBtn.title = note.starred ? "Unstar meeting" : "Star meeting";
         starBtn.addEventListener("click", (e) => {
           e.stopPropagation();
+          const snapshot = { ...note };
           note.starred = !note.starred;
           starBtn.classList.toggle("is-starred", note.starred);
           starBtn.textContent = note.starred ? "★" : "☆";
-          note.updatedAt = new Date().toISOString();
-          persistNotes();
+          patchNoteWithRollback(note, snapshot);
         });
         card.appendChild(starBtn);
 
@@ -519,7 +541,10 @@ export function highlightNoteEditorMatches(scrollToFirst = false) {
 
 function scheduleNoteSave(immediate = false) {
   const currentNote = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
-  if (currentNote) updateNoteActionButtonsVisibility(currentNote);
+  if (currentNote) {
+    dirtyNoteIds.add(currentNote.id);
+    updateNoteActionButtonsVisibility(currentNote);
+  }
   if (ui.notesSaveTimer) {
     clearTimeout(ui.notesSaveTimer);
     ui.notesSaveTimer = null;
@@ -544,43 +569,50 @@ export function flushPendingNoteSave() {
   if (ui.notesSaveTimer) {
     clearTimeout(ui.notesSaveTimer);
     ui.notesSaveTimer = null;
+  }
+  if (ui.selectedNoteId && dirtyNoteIds.has(ui.selectedNoteId)) {
     commitNoteSave();
   }
 }
 
 function commitNoteSave() {
   const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
-  if (!note) return;
+  if (!note || !dirtyNoteIds.has(note.id)) return;
 
+  dirtyNoteIds.delete(note.id);
+  const snapshot = { ...note };
   note.title = els.noteTitleInput.value.trim() || "Untitled Meeting";
   note.html = sanitizeTodoHtml(els.noteRichEditor.innerHTML);
-  note.updatedAt = new Date().toISOString();
-  persistNotes();
-  renderNotesList();
 
-  els.notesSaveFeedback.classList.remove("is-saving");
-  els.notesSaveFeedback.textContent = "Saved ✓";
-  if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
-  ui.notesFeedbackTimer = setTimeout(() => {
-    els.notesSaveFeedback.textContent = "";
-  }, 1500);
+  patchNoteWithRollback(note, snapshot, (ok) => {
+    renderNotesList();
+    els.notesSaveFeedback.classList.remove("is-saving");
+    els.notesSaveFeedback.textContent = ok ? "Saved ✓" : "Save failed";
+    if (ui.notesFeedbackTimer) clearTimeout(ui.notesFeedbackTimer);
+    ui.notesFeedbackTimer = setTimeout(() => {
+      els.notesSaveFeedback.textContent = "";
+    }, ok ? 1500 : 3000);
+  });
 }
 
-function deleteSelectedNote() {
+async function deleteSelectedNote() {
   if (!ui.selectedNoteId) return;
   if (ui.notesSaveTimer) {
     clearTimeout(ui.notesSaveTimer);
     ui.notesSaveTimer = null;
   }
   const doomed = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
-  const doomedSlug = doomed ? noteToSlug(doomed) : "";
+  if (!doomed) return;
+  const doomedSlug = noteToSlug(doomed);
+  try {
+    await commandClient.deleteNote(doomedSlug);
+  } catch (err) {
+    console.warn("Could not delete note:", err);
+    return;
+  }
+  dirtyNoteIds.delete(doomed.id);
   store.notesState.notes = store.notesState.notes.filter((n) => n.id !== ui.selectedNoteId);
   ui.selectedNoteId = store.notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id || store.notesState.notes[0]?.id || null;
-  if (isApiAvailable() && doomedSlug) {
-    deleteNote(doomedSlug);
-  } else {
-    persistNotes();
-  }
   renderNotesList();
   renderNoteEditor();
 }
@@ -590,13 +622,14 @@ function reorderNoteBefore(sourceId, targetId) {
   const tgtIdx = store.notesState.notes.findIndex((n) => n.id === targetId);
   if (srcIdx === -1 || tgtIdx === -1) return;
 
+  const movedRef = store.notesState.notes[srcIdx];
+  const snapshot = { ...movedRef };
   const [moved] = store.notesState.notes.splice(srcIdx, 1);
   const newTgtIdx = store.notesState.notes.findIndex((n) => n.id === targetId);
   moved.date = store.notesState.notes[newTgtIdx].date;
-  moved.updatedAt = new Date().toISOString();
   store.notesState.notes.splice(newTgtIdx, 0, moved);
 
-  persistNotes();
+  patchNoteWithRollback(moved, snapshot);
   renderNotesList();
   if (ui.selectedNoteId === moved.id) {
     renderNoteEditor();
@@ -607,10 +640,10 @@ function rescheduleSelectedNote(newDate) {
   const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
   if (!note || !newDate) return;
   flushPendingNoteSave();
+  const snapshot = { ...note };
   note.date = newDate;
-  note.updatedAt = new Date().toISOString();
   ensureDateOffsetVisible(newDate);
-  persistNotes();
+  patchNoteWithRollback(note, snapshot);
   renderNotesList();
   renderNoteEditor();
 }
@@ -630,8 +663,9 @@ export function linkNoteToDiscovery(noteId, discoveryId) {
   if (!noteId || !discoveryId) return;
   const note = store.notesState.notes.find((n) => n.id === noteId);
   if (!note) return;
+  const snapshot = { ...note };
   note.discoveryId = discoveryId;
-  persistNotes();
+  patchNoteWithRollback(note, snapshot);
   if (ui.selectedNoteId === note.id) {
     renderNoteEditor();
   }
@@ -639,16 +673,13 @@ export function linkNoteToDiscovery(noteId, discoveryId) {
 
 export function unlinkNoteDiscovery(discoveryId) {
   if (!discoveryId) return;
-  let changed = false;
   for (const n of store.notesState.notes) {
     if (n.discoveryId === discoveryId) {
+      const snapshot = { ...n };
       delete n.discoveryId;
-      changed = true;
+      patchNoteWithRollback(n, snapshot);
+      renderNoteEditor();
     }
-  }
-  if (changed) {
-    persistNotes();
-    renderNoteEditor();
   }
 }
 
@@ -691,7 +722,7 @@ export function getNotePlainTextById(noteId) {
   return getNoteContentById(noteId).text;
 }
 
-export function createNoteFromDiscoveryBacklog(backlogItem) {
+export async function createNoteFromDiscoveryBacklog(backlogItem) {
   flushPendingNoteSave();
   const targetDate = backlogItem?.scheduledDate || getLocalDateStr(0);
   const title = `Interview: ${backlogItem?.title || "Participant"}${backlogItem?.topic ? ` — ${backlogItem.topic}` : ""}`;
@@ -716,18 +747,25 @@ export function createNoteFromDiscoveryBacklog(backlogItem) {
     `<p><strong>Session Notes:</strong></p><p><br></p>`
   );
 
+  const id = `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const note = {
-    id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id,
+    slug: id,
     date: targetDate,
     title,
     html,
     isDiscovery: true,
     backlogId: backlogItem?.id || "",
-    updatedAt: new Date().toISOString(),
+    updatedAt: "",
   };
 
+  try {
+    await createNoteOnServer(note);
+  } catch (err) {
+    console.warn("Could not create discovery note:", err);
+    return null;
+  }
   store.notesState.notes.unshift(note);
-  persistNotes();
   openNoteById(note.id);
   return note.id;
 }
@@ -762,12 +800,12 @@ function replaceTagWithCheck(root, regex) {
   }
 }
 
-function processNoteTodoTags() {
+async function processNoteTodoTags() {
   if (!els.noteRichEditor || !ui.selectedNoteId) return;
   const sourceNote = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
   const editor = els.noteRichEditor;
   const tagRegex = /@todo\b[:\s-]*/i;
-  let addedCount = 0;
+  const pendingTodos = [];
 
   const candidates = Array.from(editor.querySelectorAll("li, p, div")).filter((el) => {
     const hasChildBlocks = Array.from(el.querySelectorAll("li, p, div")).some((c) => tagRegex.test(c.textContent || ""));
@@ -787,9 +825,11 @@ function processNoteTodoTags() {
       const cleanedHtml = sanitizeTodoHtml(clone.innerHTML).trim();
       const cleanedText = stripHtml(cleanedHtml).trim();
       if (cleanedText) {
-        store.todosState.todos.unshift({
-          id: "todo-" + Date.now().toString(36) + "-" + addedCount + Math.random().toString(36).slice(2, 5),
+        pendingTodos.push({
+          id: "todo-" + Date.now().toString(36) + "-" + pendingTodos.length + Math.random().toString(36).slice(2, 5),
+          text: cleanedText,
           status: "todo",
+          done: false,
           priority: "none",
           starred: false,
           html: cleanedHtml,
@@ -797,10 +837,8 @@ function processNoteTodoTags() {
           blocked: false,
           requestor: "",
           ...sourceMeta,
-          updatedAt: new Date().toISOString(),
         });
         replaceTagWithCheck(el, /@todo\b/i);
-        addedCount++;
       }
     });
   } else if (tagRegex.test(editor.textContent || "")) {
@@ -808,9 +846,11 @@ function processNoteTodoTags() {
       if (node.nodeType === Node.TEXT_NODE && tagRegex.test(node.textContent || "")) {
         const text = node.textContent.replace(tagRegex, "").trim();
         if (text) {
-          store.todosState.todos.unshift({
-            id: "todo-" + Date.now().toString(36) + "-" + addedCount + Math.random().toString(36).slice(2, 5),
+          pendingTodos.push({
+            id: "todo-" + Date.now().toString(36) + "-" + pendingTodos.length + Math.random().toString(36).slice(2, 5),
+            text,
             status: "todo",
+            done: false,
             priority: "none",
             starred: false,
             html: escapeHtml(text),
@@ -818,17 +858,21 @@ function processNoteTodoTags() {
             blocked: false,
             requestor: "",
             ...sourceMeta,
-            updatedAt: new Date().toISOString(),
           });
           node.textContent = node.textContent.replace(/@todo\b/i, "☑");
-          addedCount++;
         }
       }
     });
   }
 
+  let addedCount = 0;
+  for (const todoPayload of pendingTodos) {
+    const created = await createTodoItem(todoPayload);
+    if (created) addedCount++;
+  }
+
   if (addedCount > 0) {
-    persistTodos();
+    if (sourceNote) dirtyNoteIds.add(sourceNote.id);
     commitNoteSave();
     els.notesSaveFeedback.classList.remove("is-saving");
     els.notesSaveFeedback.textContent = `Added ${addedCount} to-do${addedCount > 1 ? "s" : ""} ✓`;

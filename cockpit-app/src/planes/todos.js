@@ -8,16 +8,23 @@
  * - Cross-plane navigation to a source meeting note uses `registerTodosNoteOpener()`
  *   (wired to `openNoteById` in `main.js`).
  * - Always pass `todo.html` through `sanitizeTodoHtml()` before rendering or saving.
+ * - All mutations go through `commandClient` with `expectedUpdatedAt` + rollback on `PATCH`
+ *   failure and server-confirmed `POST`/`DELETE`.
  */
 
-import { fetchCollection, saveCollection } from "../core/env.js";
-import { store, ui, els, TODOS_STORAGE_KEY, saveViewPrefs } from "../core/state.js";
+import { commandClient } from "../core/commandClient.js";
+import { store, ui, els, saveViewPrefs } from "../core/state.js";
 import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { getLocalDateStr } from "../core/utils.js";
 
 let openNoteByIdHandler = null;
 let pinnedNewTodoId = null;
+
+/** @type {Set<string>} */
+const dirtyTodoIds = new Set();
+/** @type {Map<string, ReturnType<typeof setTimeout>>} */
+const todoPatchTimers = new Map();
 
 export function registerTodosNoteOpener(fn) {
   openNoteByIdHandler = fn;
@@ -38,15 +45,15 @@ function normalizeTodoItem(item) {
     sourceNoteId: safe.sourceNoteId ? String(safe.sourceNoteId) : "",
     sourceNoteTitle: safe.sourceNoteTitle ? String(safe.sourceNoteTitle) : "",
     createdAt: safe.createdAt || new Date().toISOString(),
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
 
 export async function loadTodos() {
   try {
-    const parsed = await fetchCollection("todos", TODOS_STORAGE_KEY);
-    const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.todos) ? parsed.todos : null);
-    if (list) {
-      return { todos: list.map(normalizeTodoItem) };
+    const parsed = await commandClient.getCollection("todos");
+    if (Array.isArray(parsed)) {
+      return { todos: parsed.map(normalizeTodoItem) };
     }
   } catch (err) {
     console.warn("Could not load todos collection, starting empty.", err);
@@ -54,8 +61,76 @@ export async function loadTodos() {
   return { todos: [] };
 }
 
-export async function persistTodos() {
-  await saveCollection("todos", store.todosState.todos, TODOS_STORAGE_KEY);
+/**
+ * Creates a new to-do via `POST /api/collection/todos/items` and updates local state
+ * only after server confirmation.
+ * @param {Record<string, any>} payload
+ */
+export async function createTodoItem(payload) {
+  try {
+    const created = await commandClient.createItem("todos", payload);
+    const normalized = normalizeTodoItem(created);
+    store.todosState.todos.unshift(normalized);
+    return normalized;
+  } catch (err) {
+    console.warn("Could not create to-do:", err);
+    return null;
+  }
+}
+
+/**
+ * Optimistically applies `patchFields` to `todo` and persists via `PATCH`.
+ * Rolls back `todo` to its pre-edit snapshot if the server rejects (`409`/`422`/`5xx`)
+ * or if the client is offline.
+ * @param {Record<string, any>} todo
+ * @param {Record<string, any>} patchFields
+ * @param {(() => void)} [onRollback]
+ */
+async function patchTodoWithRollback(todo, patchFields, onRollback) {
+  const snapshot = { ...todo };
+  const expectedUpdatedAt = typeof todo.updatedAt === "string" ? todo.updatedAt : "";
+  Object.assign(todo, patchFields);
+  try {
+    const updated = await commandClient.patchItem("todos", todo.id, {
+      ...patchFields,
+      expectedUpdatedAt,
+    });
+    if (updated && typeof updated.updatedAt === "string") {
+      todo.updatedAt = updated.updatedAt;
+    }
+    return true;
+  } catch {
+    Object.assign(todo, snapshot);
+    onRollback?.();
+    renderTodos();
+    return false;
+  }
+}
+
+function scheduleTodoTextPatch(todo, getPatchFields) {
+  dirtyTodoIds.add(todo.id);
+  const existing = todoPatchTimers.get(todo.id);
+  if (existing) clearTimeout(existing);
+  todoPatchTimers.set(
+    todo.id,
+    setTimeout(() => {
+      todoPatchTimers.delete(todo.id);
+      if (!dirtyTodoIds.has(todo.id)) return;
+      dirtyTodoIds.delete(todo.id);
+      patchTodoWithRollback(todo, getPatchFields());
+    }, 250)
+  );
+}
+
+function flushTodoTextPatchIfDirty(todo, getPatchFields) {
+  if (!dirtyTodoIds.has(todo.id)) return;
+  const existing = todoPatchTimers.get(todo.id);
+  if (existing) {
+    clearTimeout(existing);
+    todoPatchTimers.delete(todo.id);
+  }
+  dirtyTodoIds.delete(todo.id);
+  patchTodoWithRollback(todo, getPatchFields());
 }
 
 const PRIORITY_RANK = { P0: 4, P1: 3, P2: 2, someday: 1, none: 0 };
@@ -120,23 +195,24 @@ function scheduleTodoResort(delayMs = 900) {
   }, delayMs);
 }
 
-export function addTodo() {
+export async function addTodo() {
   clearPendingTodoResort();
-  const newTodo = {
+  const payload = {
     id: "todo-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    text: "New to-do",
     status: "todo",
+    done: false,
     priority: "none",
     starred: false,
     html: "",
     targetDate: "",
     blocked: false,
     requestor: "",
-    updatedAt: new Date().toISOString(),
   };
-  pinnedNewTodoId = newTodo.id;
-  store.todosState.todos.unshift(newTodo);
-  persistTodos();
-  renderTodos(newTodo.id);
+  const created = await createTodoItem(payload);
+  if (!created) return;
+  pinnedNewTodoId = created.id;
+  renderTodos(created.id);
 }
 
 function applyTodoDateTheme(dateInput, dateVal) {
@@ -188,19 +264,18 @@ export function renderTodos(focusTodoId = null) {
     statusBtn.addEventListener("click", () => {
       const current = statusOrder.includes(todo.status) ? todo.status : "todo";
       const next = statusOrder[(statusOrder.indexOf(current) + 1) % statusOrder.length];
-      todo.status = next;
-      todo.updatedAt = new Date().toISOString();
+      const nextDone = next === "done";
 
       statusBtn.dataset.status = next;
       statusBtn.textContent = statusLabels[next];
-      tr.classList.toggle("todo-row-done", next === "done");
+      tr.classList.toggle("todo-row-done", nextDone);
 
       if (ui.pendingDoneTimers[todo.id]) {
         clearTimeout(ui.pendingDoneTimers[todo.id]);
         delete ui.pendingDoneTimers[todo.id];
       }
 
-      if (next === "done" && ui.todoStatusFilter !== "done") {
+      if (nextDone && ui.todoStatusFilter !== "done") {
         ui.pendingDoneIds.add(todo.id);
         ui.pendingDoneTimers[todo.id] = setTimeout(() => {
           ui.pendingDoneIds.delete(todo.id);
@@ -211,7 +286,13 @@ export function renderTodos(focusTodoId = null) {
         ui.pendingDoneIds.delete(todo.id);
       }
 
-      persistTodos();
+      patchTodoWithRollback(todo, { status: next, done: nextDone }, () => {
+        if (ui.pendingDoneTimers[todo.id]) {
+          clearTimeout(ui.pendingDoneTimers[todo.id]);
+          delete ui.pendingDoneTimers[todo.id];
+        }
+        ui.pendingDoneIds.delete(todo.id);
+      });
       scheduleTodoResort();
     });
     tdStatus.appendChild(statusBtn);
@@ -230,11 +311,9 @@ export function renderTodos(focusTodoId = null) {
     prioBtn.addEventListener("click", () => {
       const current = prioOrder.includes(todo.priority) ? todo.priority : "none";
       const next = prioOrder[(prioOrder.indexOf(current) + 1) % prioOrder.length];
-      todo.priority = next;
-      todo.updatedAt = new Date().toISOString();
       prioBtn.dataset.priority = next;
       prioBtn.textContent = prioLabels[next];
-      persistTodos();
+      patchTodoWithRollback(todo, { priority: next });
       scheduleTodoResort();
     });
     tdPriority.appendChild(prioBtn);
@@ -248,12 +327,11 @@ export function renderTodos(focusTodoId = null) {
     starBtn.textContent = todo.starred ? "★" : "☆";
     starBtn.title = todo.starred ? "Remove emphasis" : "Emphasize";
     starBtn.addEventListener("click", () => {
-      todo.starred = !todo.starred;
-      todo.updatedAt = new Date().toISOString();
-      starBtn.classList.toggle("is-starred", todo.starred);
-      starBtn.textContent = todo.starred ? "★" : "☆";
-      starBtn.title = todo.starred ? "Remove emphasis" : "Emphasize";
-      persistTodos();
+      const nextStarred = !todo.starred;
+      starBtn.classList.toggle("is-starred", nextStarred);
+      starBtn.textContent = nextStarred ? "★" : "☆";
+      starBtn.title = nextStarred ? "Remove emphasis" : "Emphasize";
+      patchTodoWithRollback(todo, { starred: nextStarred });
       scheduleTodoResort();
     });
     tdStar.appendChild(starBtn);
@@ -269,10 +347,20 @@ export function renderTodos(focusTodoId = null) {
     editor.dataset.placeholder = "Describe the to-do...";
     editor.innerHTML = sanitizeTodoHtml(todo.html || "");
 
+    const getEditorPatch = () => {
+      const cleanHtml = sanitizeTodoHtml(editor.innerHTML);
+      const plain = stripHtml(cleanHtml).trim() || "New to-do";
+      return { html: cleanHtml, text: plain };
+    };
+
     attachRichTextBehaviors(editor, () => {
-      todo.html = sanitizeTodoHtml(editor.innerHTML);
-      todo.updatedAt = new Date().toISOString();
-      persistTodos();
+      const patch = getEditorPatch();
+      todo.html = patch.html;
+      todo.text = patch.text;
+      scheduleTodoTextPatch(todo, getEditorPatch);
+    });
+    editor.addEventListener("blur", () => {
+      flushTodoTextPatchIfDirty(todo, getEditorPatch);
     });
 
     wrap.appendChild(editor);
@@ -299,10 +387,8 @@ export function renderTodos(focusTodoId = null) {
     dateInput.value = todo.targetDate || "";
     applyTodoDateTheme(dateInput, dateInput.value);
     dateInput.addEventListener("change", () => {
-      todo.targetDate = dateInput.value;
       applyTodoDateTheme(dateInput, dateInput.value);
-      todo.updatedAt = new Date().toISOString();
-      persistTodos();
+      patchTodoWithRollback(todo, { targetDate: dateInput.value });
       scheduleTodoResort();
     });
     tdDate.appendChild(dateInput);
@@ -314,11 +400,10 @@ export function renderTodos(focusTodoId = null) {
     blkBtn.className = "blocked-toggle" + (todo.blocked ? " is-blocked" : "");
     blkBtn.textContent = todo.blocked ? "Yes" : "No";
     blkBtn.addEventListener("click", () => {
-      todo.blocked = !todo.blocked;
-      blkBtn.classList.toggle("is-blocked", todo.blocked);
-      blkBtn.textContent = todo.blocked ? "Yes" : "No";
-      todo.updatedAt = new Date().toISOString();
-      persistTodos();
+      const nextBlocked = !todo.blocked;
+      blkBtn.classList.toggle("is-blocked", nextBlocked);
+      blkBtn.textContent = nextBlocked ? "Yes" : "No";
+      patchTodoWithRollback(todo, { blocked: nextBlocked });
     });
     tdBlocked.appendChild(blkBtn);
 
@@ -331,8 +416,10 @@ export function renderTodos(focusTodoId = null) {
     reqInput.value = todo.requestor || "";
     reqInput.addEventListener("input", () => {
       todo.requestor = reqInput.value;
-      todo.updatedAt = new Date().toISOString();
-      persistTodos();
+      scheduleTodoTextPatch(todo, () => ({ requestor: reqInput.value }));
+    });
+    reqInput.addEventListener("blur", () => {
+      flushTodoTextPatchIfDirty(todo, () => ({ requestor: reqInput.value }));
     });
     tdReq.appendChild(reqInput);
 
@@ -349,11 +436,15 @@ export function renderTodos(focusTodoId = null) {
       openConfirmDeleteModal({
         title: "Delete To-Do",
         message: `Delete "${label}"? This cannot be undone.`,
-        onConfirm: () => {
+        onConfirm: async () => {
           clearPendingTodoResort();
-          store.todosState.todos = store.todosState.todos.filter((t) => t.id !== todo.id);
-          persistTodos();
-          renderTodos();
+          try {
+            await commandClient.deleteItem("todos", todo.id);
+            store.todosState.todos = store.todosState.todos.filter((t) => t.id !== todo.id);
+            renderTodos();
+          } catch (err) {
+            console.warn("Could not delete to-do:", err);
+          }
         },
       });
     });

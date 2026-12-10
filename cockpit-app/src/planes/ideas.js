@@ -7,8 +7,8 @@
  * - Always escape dynamic text with `escapeHtml()` when building HTML strings.
  */
 
-import { fetchCollection, saveCollection } from "../core/env.js";
-import { store, ui, IDEAS_STORAGE_KEY } from "../core/state.js";
+import { commandClient } from "../core/commandClient.js";
+import { store, ui } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
@@ -51,15 +51,17 @@ export function flushPendingIdeaSave() {
   if (!idea) return;
   const titleEl = document.getElementById("idea-detail-title");
   const descEl = document.getElementById("idea-detail-desc");
+  const patchFields = {};
   if (titleEl) {
     const nextTitle = titleEl.value.trim();
-    if (nextTitle) idea.title = nextTitle;
+    if (nextTitle) patchFields.title = nextTitle;
   }
   if (descEl) {
-    idea.description = descEl.value.trim();
+    patchFields.description = descEl.value.trim();
   }
-  idea.updatedAt = new Date().toISOString();
-  persistIdeas();
+  if (Object.keys(patchFields).length > 0) {
+    patchIdeaWithRollback(idea, patchFields);
+  }
 }
 
 export function normalizeIdeaItem(item) {
@@ -77,7 +79,7 @@ export function normalizeIdeaItem(item) {
       : [],
     promotedIntentId: safe.promotedIntentId ? String(safe.promotedIntentId) : "",
     createdAt: safe.createdAt || new Date().toISOString(),
-    updatedAt: safe.updatedAt || new Date().toISOString(),
+    updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
 
@@ -93,8 +95,8 @@ export function normalizeIdeasState(raw) {
 
 export async function loadIdeas() {
   try {
-    const parsed = await fetchCollection("ideas", IDEAS_STORAGE_KEY);
-    if (parsed && (Array.isArray(parsed) || typeof parsed === "object")) {
+    const parsed = await commandClient.getCollection("ideas");
+    if (Array.isArray(parsed)) {
       return normalizeIdeasState(parsed);
     }
   } catch (err) {
@@ -103,15 +105,31 @@ export async function loadIdeas() {
   return { ideas: [] };
 }
 
-export async function persistIdeas() {
-  await saveCollection("ideas", store.ideasState.ideas, IDEAS_STORAGE_KEY);
+async function patchIdeaWithRollback(idea, patchFields, onRollback) {
+  const snapshot = { ...idea };
+  const expectedUpdatedAt = typeof idea.updatedAt === "string" ? idea.updatedAt : "";
+  Object.assign(idea, patchFields);
+  try {
+    const updated = await commandClient.patchItem("ideas", idea.id, {
+      ...patchFields,
+      expectedUpdatedAt,
+    });
+    if (updated && typeof updated.updatedAt === "string") {
+      idea.updatedAt = updated.updatedAt;
+    }
+    return true;
+  } catch {
+    Object.assign(idea, snapshot);
+    onRollback?.();
+    renderIdeas();
+    return false;
+  }
 }
 
-export function addIdea(title, description = "", problemId = "") {
+export async function addIdea(title, description = "", problemId = "") {
   const cleanTitle = String(title || "").trim();
   if (!cleanTitle) return null;
-  const now = new Date().toISOString();
-  const idea = normalizeIdeaItem({
+  const payload = {
     id: `idea-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     title: cleanTitle,
     description: String(description || "").trim(),
@@ -119,14 +137,17 @@ export function addIdea(title, description = "", problemId = "") {
     problemIds: problemId ? [String(problemId)] : [],
     tags: [],
     promotedIntentId: "",
-    createdAt: now,
-    updatedAt: now,
-  });
-  store.ideasState.ideas.unshift(idea);
-  ui.selectedIdeaId = idea.id;
-  persistIdeas();
-  renderIdeas();
-  return idea;
+  };
+  try {
+    const created = normalizeIdeaItem(await commandClient.createItem("ideas", payload));
+    store.ideasState.ideas.unshift(created);
+    ui.selectedIdeaId = created.id;
+    renderIdeas();
+    return created;
+  } catch (err) {
+    console.warn("Could not create idea:", err);
+    return null;
+  }
 }
 
 function resetIdeasStatusFilter() {
@@ -136,12 +157,12 @@ function resetIdeasStatusFilter() {
   });
 }
 
-export function startIdeaFromProblem(problem) {
+export async function startIdeaFromProblem(problem) {
   if (!problem || !problem.id) return null;
   flushPendingIdeaSave();
   resetIdeasStatusFilter();
   const seedTitle = problem.title ? `Idea: ${problem.title}` : "Untitled Idea";
-  const idea = addIdea(seedTitle, "", problem.id);
+  const idea = await addIdea(seedTitle, "", problem.id);
   const titleEl = document.getElementById("idea-detail-title");
   if (titleEl) {
     titleEl.focus();
@@ -158,15 +179,12 @@ export function openIdeaById(ideaId) {
   renderIdeas();
 }
 
-export function promoteIdeaToIntent(ideaId) {
+export async function promoteIdeaToIntent(ideaId) {
   const idea = (store.ideasState.ideas || []).find((i) => i.id === ideaId);
   if (!idea) return;
-  const newIntentId = ideasHooks.createIntentFromIdea?.(idea);
+  const newIntentId = await ideasHooks.createIntentFromIdea?.(idea);
   if (newIntentId) {
-    idea.status = "Promoted";
-    idea.promotedIntentId = newIntentId;
-    idea.updatedAt = new Date().toISOString();
-    persistIdeas();
+    await patchIdeaWithRollback(idea, { status: "Promoted", promotedIntentId: newIntentId });
     renderIdeas();
   }
 }
@@ -474,10 +492,8 @@ export function bindIdeasEvents() {
     if (!sel) return;
     const idea = (store.ideasState.ideas || []).find((i) => i.id === sel.dataset.ideaStatus);
     if (!idea) return;
-    idea.status = IDEA_STATUSES.includes(sel.value) ? sel.value : "New";
-    idea.updatedAt = new Date().toISOString();
-    persistIdeas();
-    renderIdeas();
+    const nextStatus = IDEA_STATUSES.includes(sel.value) ? sel.value : "New";
+    patchIdeaWithRollback(idea, { status: nextStatus }).then(() => renderIdeas());
   });
 
   listEl?.addEventListener("click", (e) => {
@@ -495,16 +511,20 @@ export function bindIdeasEvents() {
       openConfirmDeleteModal({
         title: "Delete Idea",
         message: `Delete "${label}"? This cannot be undone.`,
-        onConfirm: () => {
+        onConfirm: async () => {
           if (pendingIdeaSaveId === id && ideaSaveTimer) {
             clearTimeout(ideaSaveTimer);
             ideaSaveTimer = null;
             pendingIdeaSaveId = null;
           }
-          store.ideasState.ideas = (store.ideasState.ideas || []).filter((i) => i.id !== id);
-          if (ui.selectedIdeaId === id) ui.selectedIdeaId = null;
-          persistIdeas();
-          renderIdeas();
+          try {
+            await commandClient.deleteItem("ideas", id);
+            store.ideasState.ideas = (store.ideasState.ideas || []).filter((i) => i.id !== id);
+            if (ui.selectedIdeaId === id) ui.selectedIdeaId = null;
+            renderIdeas();
+          } catch (err) {
+            console.warn("Could not delete idea:", err);
+          }
         },
       });
       return;
@@ -566,12 +586,16 @@ export function bindIdeasEvents() {
 
     if (saveStateEl) saveStateEl.textContent = "Saving...";
     if (ideaSaveTimer) clearTimeout(ideaSaveTimer);
-    ideaSaveTimer = setTimeout(() => {
+    ideaSaveTimer = setTimeout(async () => {
       ideaSaveTimer = null;
       pendingIdeaSaveId = null;
-      idea.updatedAt = new Date().toISOString();
-      persistIdeas();
-      showSavedFeedback();
+      const patchFields = {
+        ...(nextTitle ? { title: nextTitle } : {}),
+        ...(detailDesc ? { description: detailDesc.value.trim() } : {}),
+      };
+      const ok = await patchIdeaWithRollback(idea, patchFields);
+      if (ok) showSavedFeedback();
+      else if (saveStateEl) saveStateEl.textContent = "Save failed";
     }, 400);
   };
 
@@ -589,10 +613,8 @@ export function bindIdeasEvents() {
   detailStatus?.addEventListener("change", () => {
     const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
     if (!idea) return;
-    idea.status = IDEA_STATUSES.includes(detailStatus.value) ? detailStatus.value : "New";
-    idea.updatedAt = new Date().toISOString();
-    persistIdeas();
-    renderIdeas();
+    const nextStatus = IDEA_STATUSES.includes(detailStatus.value) ? detailStatus.value : "New";
+    patchIdeaWithRollback(idea, { status: nextStatus }).then(() => renderIdeas());
   });
 
   const openProblemSuggestions = () => {
@@ -638,10 +660,8 @@ export function bindIdeasEvents() {
     if (linkBtn) {
       const pid = linkBtn.dataset.linkProblem;
       if (pid && !(idea.problemIds || []).includes(pid)) {
-        idea.problemIds = [...(idea.problemIds || []), pid];
-        idea.updatedAt = new Date().toISOString();
-        persistIdeas();
-        renderIdeas();
+        const nextProblemIds = [...(idea.problemIds || []), pid];
+        patchIdeaWithRollback(idea, { problemIds: nextProblemIds }).then(() => renderIdeas());
       }
       if (problemSearchEl) problemSearchEl.value = "";
       problemSuggestionsEl?.classList.add("hidden");
@@ -651,20 +671,16 @@ export function bindIdeasEvents() {
     const removeProblemBtn = e.target.closest("[data-remove-problem]");
     if (removeProblemBtn) {
       const pid = removeProblemBtn.dataset.removeProblem;
-      idea.problemIds = (idea.problemIds || []).filter((id) => id !== pid);
-      idea.updatedAt = new Date().toISOString();
-      persistIdeas();
-      renderIdeas();
+      const nextProblemIds = (idea.problemIds || []).filter((id) => id !== pid);
+      patchIdeaWithRollback(idea, { problemIds: nextProblemIds }).then(() => renderIdeas());
       return;
     }
 
     const removeTagBtn = e.target.closest("[data-remove-tag]");
     if (removeTagBtn) {
       const tag = removeTagBtn.dataset.removeTag;
-      idea.tags = (idea.tags || []).filter((t) => t !== tag);
-      idea.updatedAt = new Date().toISOString();
-      persistIdeas();
-      renderIdeas();
+      const nextTags = (idea.tags || []).filter((t) => t !== tag);
+      patchIdeaWithRollback(idea, { tags: nextTags }).then(() => renderIdeas());
     }
   });
 
@@ -686,10 +702,8 @@ export function bindIdeasEvents() {
       }
     }
     if (added.length) {
-      idea.tags = [...(idea.tags || []), ...added];
-      idea.updatedAt = new Date().toISOString();
-      persistIdeas();
-      renderIdeas();
+      const nextTags = [...(idea.tags || []), ...added];
+      patchIdeaWithRollback(idea, { tags: nextTags }).then(() => renderIdeas());
     }
     tagInput.value = "";
   });

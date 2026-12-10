@@ -218,6 +218,12 @@ describe("core/commandClient", () => {
     );
     assert.equal(errors.length, 3);
     assert.equal(boot, "READY");
+
+    // GET 500 during BOOTING transitions to OFFLINE_READONLY
+    boot = "BOOTING";
+    mode = "bare-500";
+    await assert.rejects(() => client.getCollection("todos"), CommandError);
+    assert.equal(boot, "OFFLINE_READONLY");
   });
 
   it("transitions to OFFLINE_READONLY on network failure, timeout, or missing fetch", async () => {
