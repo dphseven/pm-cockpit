@@ -13,7 +13,7 @@
     "test": "npm run typecheck && npm run test:unit && npm run test:e2e"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "c8": "^12.0.0",
     "typescript": "^7.0.2"
   }
