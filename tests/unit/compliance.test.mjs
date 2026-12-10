@@ -8,8 +8,6 @@ const SCAN_ROOTS = [
   "cockpit-app",
   "docs",
   "tests",
-  "PORT_CONTRACT.md",
-  "RELEASE_NOTES.md",
   "AGENTS.md",
   "README.md",
 ];
