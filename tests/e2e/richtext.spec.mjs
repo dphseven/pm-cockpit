@@ -42,8 +42,11 @@ test.describe("Rich Text & HTML Sanitization", () => {
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
+    const rows = page.locator("#todos-tbody tr:has(.status-cycle)");
+    const beforeCount = await rows.count();
     await page.click("#btn-new-intent");
-    const editable = page.locator("#todos-tbody tr:has(.status-cycle)").first().locator('[contenteditable="true"]').first();
+    await expect(rows).toHaveCount(beforeCount + 1);
+    const editable = rows.first().locator('[contenteditable="true"]').first();
     await editable.click();
     await editable.type("- ");
     await editable.type("Bullet item");
@@ -63,8 +66,11 @@ test.describe("Rich Text & HTML Sanitization", () => {
     await page.goto("/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
+    const rows = page.locator("#todos-tbody tr:has(.status-cycle)");
+    const beforeCount = await rows.count();
     await page.click("#btn-new-intent");
-    const editable = page.locator("#todos-tbody tr:has(.status-cycle)").first().locator('[contenteditable="true"]').first();
+    await expect(rows).toHaveCount(beforeCount + 1);
+    const editable = rows.first().locator('[contenteditable="true"]').first();
     await editable.click();
     await editable.type("1. ");
     await editable.type("Step one");
