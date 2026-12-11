@@ -280,7 +280,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     // Reload and verify the note still shows Log Discovery
     await page.reload();
     await page.click('.nav-item[data-view="notes"]');
-    await page.locator(".note-list-item", { hasText: "Olivia Statman" }).first().click();
+    await page.locator(".note-card", { hasText: "Olivia Statman" }).first().click();
     await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
   });
 });
