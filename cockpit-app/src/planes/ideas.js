@@ -3,14 +3,16 @@
  * candidate solutions, linked to Problems & Opportunities and promotable to Intents.
  *
  * Guidelines & Agent Considerations:
- * - Keep imports restricted to `../core/*` (never import from `ui/`, `integrations/`, or other `planes/`).
+ * - Never import from other `planes/` or `integrations/`. May import from `../core/*` and shared `../ui/lineageTimeline.js`.
  * - Always escape dynamic text with `escapeHtml()` when building HTML strings.
  */
 
 import { commandClient } from "../core/commandClient.js";
-import { store, ui } from "../core/state.js";
+import { resolveUpstreamLineage } from "../core/lineage.js";
+import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
+import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
 
 export const IDEA_STATUSES = ["New", "Exploring", "Ready", "Promoted", "Archived"];
 
@@ -72,12 +74,13 @@ export function normalizeIdeaItem(item) {
     description: String(safe.description || "").trim(),
     status: IDEA_STATUSES.includes(safe.status) ? safe.status : "New",
     problemIds: Array.isArray(safe.problemIds)
-      ? safe.problemIds.map((id) => String(id || "").trim()).filter(Boolean)
+      ? Array.from(new Set(safe.problemIds.map((id) => String(id || "").trim()).filter(Boolean)))
       : [],
     tags: Array.isArray(safe.tags)
       ? safe.tags.map((t) => String(t || "").trim()).filter(Boolean)
       : [],
     promotedIntentId: safe.promotedIntentId ? String(safe.promotedIntentId) : "",
+    promotedAt: typeof safe.promotedAt === "string" ? safe.promotedAt : "",
     createdAt: safe.createdAt || new Date().toISOString(),
     updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
@@ -150,16 +153,40 @@ export async function addIdea(title, description = "", problemId = "") {
   }
 }
 
+function syncIdeasStatusFilterButtons() {
+  const current = ui.ideasStatusFilter || "all";
+  document.querySelectorAll("#ideas-status-filters .seg-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset?.ideaStatusFilter === current);
+  });
+}
+
+function clearActiveSearch() {
+  ui.searchQuery = "";
+  const searchEl = els.searchInput || document.getElementById("intent-search");
+  if (searchEl) searchEl.value = "";
+}
+
 function resetIdeasStatusFilter() {
   ui.ideasStatusFilter = "all";
-  document.querySelectorAll("#ideas-status-filters .seg-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.ideaStatusFilter === "all");
-  });
+  syncIdeasStatusFilterButtons();
+}
+
+export function syncIdeasHistoryToggle() {
+  const btn = document.getElementById("btn-toggle-show-promoted");
+  if (!btn) return;
+  const promotedCount = (store.ideasState?.ideas || []).filter(
+    (idea) => idea && idea.status === "Promoted"
+  ).length;
+  const active = Boolean(ui.ideasShowPromoted);
+  btn.textContent = `Show Promoted (${promotedCount})`;
+  btn.classList.toggle("active", active);
+  btn.setAttribute("aria-pressed", active ? "true" : "false");
 }
 
 export async function startIdeaFromProblem(problem) {
   if (!problem || !problem.id) return null;
   flushPendingIdeaSave();
+  clearActiveSearch();
   resetIdeasStatusFilter();
   const seedTitle = problem.title ? `Idea: ${problem.title}` : "Untitled Idea";
   const idea = await addIdea(seedTitle, "", problem.id);
@@ -174,30 +201,125 @@ export async function startIdeaFromProblem(problem) {
 export function openIdeaById(ideaId) {
   if (!ideaId) return;
   flushPendingIdeaSave();
-  resetIdeasStatusFilter();
+  clearActiveSearch();
+  const target = (store.ideasState?.ideas || []).find((i) => i && i.id === ideaId);
+  if (target?.status === "Promoted") {
+    ui.ideasStatusFilter = "all";
+    ui.ideasShowPromoted = true;
+  } else if (target?.status === "Archived") {
+    ui.ideasStatusFilter = "Archived";
+  } else {
+    ui.ideasStatusFilter = "all";
+  }
+  syncIdeasStatusFilterButtons();
   ui.selectedIdeaId = ideaId;
   renderIdeas();
 }
 
 export async function promoteIdeaToIntent(ideaId) {
-  const idea = (store.ideasState.ideas || []).find((i) => i.id === ideaId);
-  if (!idea) return;
-  const newIntentId = await ideasHooks.createIntentFromIdea?.(idea);
-  if (newIntentId) {
-    await patchIdeaWithRollback(idea, { status: "Promoted", promotedIntentId: newIntentId });
+  const ideas = store.ideasState?.ideas || [];
+  const ideaIdx = ideas.findIndex((i) => i && i.id === ideaId);
+  if (ideaIdx < 0) return null;
+  const idea = ideas[ideaIdx];
+
+  let resolvedTitle = String(idea.title || "").trim() || "Untitled Intent";
+  let resolvedDesc = String(idea.description || "").trim();
+
+  if (pendingIdeaSaveId && pendingIdeaSaveId !== ideaId) {
+    flushPendingIdeaSave();
+  } else if (pendingIdeaSaveId === ideaId) {
+    if (ideaSaveTimer) {
+      clearTimeout(ideaSaveTimer);
+      ideaSaveTimer = null;
+    }
+    pendingIdeaSaveId = null;
+    const titleEl = document.getElementById("idea-detail-title");
+    const descEl = document.getElementById("idea-detail-desc");
+    const editedTitle = titleEl?.value?.trim();
+    if (editedTitle) resolvedTitle = editedTitle;
+    if (descEl) resolvedDesc = descEl.value.trim();
+  }
+
+  const expectedProblemUpdatedAt = {};
+  const problems = store.problemsState?.problems || [];
+  for (const pid of idea.problemIds || []) {
+    const prob = problems.find((p) => p && p.id === pid);
+    if (prob) {
+      expectedProblemUpdatedAt[pid] = typeof prob.updatedAt === "string" ? prob.updatedAt : "";
+    }
+  }
+
+  const saveStateEl = document.getElementById("idea-detail-save-state");
+  try {
+    const result = await commandClient.promoteIdea({
+      ideaId: idea.id,
+      expectedIdeaUpdatedAt: typeof idea.updatedAt === "string" ? idea.updatedAt : "",
+      expectedProblemUpdatedAt,
+      intent: {
+        title: resolvedTitle,
+        why: resolvedDesc,
+        team: store.profileState?.team || "",
+        status: "not-started",
+      },
+    });
+    if (!result || typeof result !== "object") return null;
+
+    if (result.idea && typeof result.idea === "object") {
+      ideas[ideaIdx] = normalizeIdeaItem(result.idea);
+    }
+    if (result.intent && typeof result.intent === "object") {
+      if (!store.state) store.state = { operatingFocus: "", intents: [] };
+      if (!Array.isArray(store.state.intents)) store.state.intents = [];
+      if (!store.state.intents.some((it) => it && it.id === result.intent.id)) {
+        store.state.intents.unshift(result.intent);
+      }
+    }
+    if (Array.isArray(result.updatedProblems) && Array.isArray(store.problemsState?.problems)) {
+      for (const updatedProb of result.updatedProblems) {
+        if (!updatedProb || !updatedProb.id) continue;
+        const pIdx = store.problemsState.problems.findIndex((p) => p && p.id === updatedProb.id);
+        if (pIdx >= 0) {
+          store.problemsState.problems[pIdx] = {
+            ...store.problemsState.problems[pIdx],
+            ...updatedProb,
+          };
+        }
+      }
+    }
+
+    if (saveStateEl) saveStateEl.textContent = "";
+    ideasHooks.onIdeaPromoted?.(result);
     renderIdeas();
+    return result;
+  } catch (err) {
+    if (saveStateEl) {
+      saveStateEl.textContent =
+        err?.code === "ALREADY_PROMOTED"
+          ? "Already promoted"
+          : err?.status === 409
+            ? "Conflict — refresh and retry"
+            : "Promote failed";
+    }
+    console.warn("Could not promote idea:", err);
+    return null;
   }
 }
 
 export function getFilteredIdeas() {
   const statusFilter = ui.ideasStatusFilter || "all";
-  const query = (ui.searchQuery || "").toLowerCase();
+  const query = (ui.searchQuery || "").trim().toLowerCase();
+  const showPromoted = Boolean(ui.ideasShowPromoted);
   const problemTitleMap = new Map(
     (store.problemsState?.problems || []).map((p) => [p.id, p.title || p.id])
   );
 
   return (store.ideasState?.ideas || []).filter((idea) => {
-    if (statusFilter !== "all" && idea.status !== statusFilter) return false;
+    if (statusFilter !== "all") {
+      if (idea.status !== statusFilter) return false;
+    } else if (!query) {
+      if (idea.status === "Archived" || idea.status === "Killed") return false;
+      if (idea.status === "Promoted" && !showPromoted) return false;
+    }
     if (query) {
       const problemTitles = (idea.problemIds || []).map((pid) => problemTitleMap.get(pid) || pid);
       const hay = [idea.title, idea.description, ...(idea.tags || []), ...problemTitles]
@@ -291,6 +413,8 @@ export function buildGeminiIdeasPrompt(ideas, context = {}) {
 }
 
 export function renderIdeas() {
+  syncIdeasStatusFilterButtons();
+  syncIdeasHistoryToggle();
   const listEl = document.getElementById("ideas-list");
   if (!listEl) return;
 
@@ -328,7 +452,7 @@ export function renderIdeas() {
         (st) => `<option value="${st}"${idea.status === st ? " selected" : ""}>${st}</option>`
       ).join("");
       const promoteBtn = idea.promotedIntentId
-        ? `<span class="idea-promoted-badge">Promoted (${escapeHtml(idea.promotedIntentId)})</span>`
+        ? `<button type="button" class="idea-promoted-badge" data-open-intent-id="${escapeHtml(idea.promotedIntentId)}" title="Open promoted Intent">→ Promoted to Intent</button>`
         : `<button type="button" class="btn btn-xs btn-secondary" data-idea-promote="${escapeHtml(idea.id)}">Promote to Intent</button>`;
 
       return `
@@ -386,9 +510,11 @@ export function renderIdeaDetail() {
   if (!emptyEl || !contentEl) return;
 
   const idea = (store.ideasState?.ideas || []).find((i) => i.id === ui.selectedIdeaId) || null;
+  const lineageEl = document.getElementById("idea-detail-lineage");
   if (!idea) {
     emptyEl.classList.remove("hidden");
     contentEl.classList.add("hidden");
+    if (lineageEl) lineageEl.innerHTML = "";
     return;
   }
 
@@ -401,17 +527,24 @@ export function renderIdeaDetail() {
   const promoteWrap = document.getElementById("idea-detail-promote-wrap");
   if (promoteWrap) {
     promoteWrap.innerHTML = idea.promotedIntentId
-      ? `<span class="idea-promoted-badge">Promoted (${escapeHtml(idea.promotedIntentId)})</span>`
+      ? `<button type="button" class="idea-promoted-badge" data-open-intent-id="${escapeHtml(idea.promotedIntentId)}" title="Open promoted Intent">→ Promoted to Intent</button>`
       : `<button type="button" class="btn btn-xs btn-secondary" data-idea-promote="${escapeHtml(idea.id)}">Promote to Intent</button>`;
   }
 
+  const isPromotedReadOnly = idea.status === "Promoted";
   const titleEl = document.getElementById("idea-detail-title");
-  if (titleEl && document.activeElement !== titleEl) {
-    titleEl.value = idea.title || "";
+  if (titleEl) {
+    titleEl.readOnly = isPromotedReadOnly;
+    if (document.activeElement !== titleEl) {
+      titleEl.value = idea.title || "";
+    }
   }
   const descEl = document.getElementById("idea-detail-desc");
-  if (descEl && document.activeElement !== descEl) {
-    descEl.value = idea.description || "";
+  if (descEl) {
+    descEl.readOnly = isPromotedReadOnly;
+    if (document.activeElement !== descEl) {
+      descEl.value = idea.description || "";
+    }
   }
 
   const problemTitleMap = new Map(
@@ -448,6 +581,16 @@ export function renderIdeaDetail() {
           .join("")
       : `<span class="muted" style="font-size: 12px;">No tags yet.</span>`;
   }
+
+  if (lineageEl) {
+    const lineage = resolveUpstreamLineage("idea", idea.id, {
+      discoveryEntries: store.discoveryState?.entries || [],
+      problems: store.problemsState?.problems || [],
+      ideas: store.ideasState?.ideas || [],
+      intents: store.state?.intents || [],
+    });
+    lineageEl.innerHTML = renderLineageTimelineHtml(lineage, { embedded: true });
+  }
 }
 
 export function bindIdeasEvents() {
@@ -475,6 +618,11 @@ export function bindIdeasEvents() {
     });
   });
 
+  document.getElementById("btn-toggle-show-promoted")?.addEventListener("click", () => {
+    ui.ideasShowPromoted = !ui.ideasShowPromoted;
+    renderIdeas();
+  });
+
   document.getElementById("btn-copy-gemini-ideas")?.addEventListener("click", (e) => {
     flushPendingIdeaSave();
     const visibleIdeas = getFilteredIdeas();
@@ -497,6 +645,11 @@ export function bindIdeasEvents() {
   });
 
   listEl?.addEventListener("click", (e) => {
+    const openIntentBtn = e.target.closest("[data-open-intent-id]");
+    if (openIntentBtn) {
+      ideasHooks.openIntentById?.(openIntentBtn.dataset.openIntentId);
+      return;
+    }
     const promoteBtn = e.target.closest("[data-idea-promote]");
     if (promoteBtn) {
       promoteIdeaToIntent(promoteBtn.dataset.ideaPromote);
@@ -649,6 +802,24 @@ export function bindIdeasEvents() {
   detailPanel?.addEventListener("click", (e) => {
     const idea = (store.ideasState.ideas || []).find((i) => i.id === ui.selectedIdeaId);
     if (!idea) return;
+
+    if (
+      e.target.closest("#idea-detail-lineage") &&
+      handleLineageTimelineClick(e, {
+        openDiscoveryById: ideasHooks.openDiscoveryById,
+        openProblemById: ideasHooks.openProblemById,
+        openIdeaById,
+        openIntentById: ideasHooks.openIntentById,
+      })
+    ) {
+      return;
+    }
+
+    const openIntentBtn = e.target.closest("[data-open-intent-id]");
+    if (openIntentBtn) {
+      ideasHooks.openIntentById?.(openIntentBtn.dataset.openIntentId);
+      return;
+    }
 
     const promoteBtn = e.target.closest("[data-idea-promote]");
     if (promoteBtn) {

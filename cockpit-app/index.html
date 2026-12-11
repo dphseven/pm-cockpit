@@ -304,6 +304,8 @@
                 <div class="docs-list" id="field-docs-list"></div>
               </div>
 
+              <div class="form-group" id="field-lineage-timeline"></div>
+
               <div class="form-actions">
                 <span class="save-feedback" id="save-feedback"></span>
               </div>
@@ -580,12 +582,18 @@
 
             <!-- Right (30%): Upcoming -->
             <aside class="discovery-backlog-col">
-              <div class="discovery-col-header">
-                <div class="discovery-stream-title-row">
-                  <h3>Upcoming</h3>
-                  <span class="tag" id="discovery-backlog-count">0</span>
+              <div class="discovery-col-header discovery-backlog-header">
+                <div class="discovery-backlog-top-row">
+                  <div class="discovery-stream-title-row">
+                    <h3>Upcoming</h3>
+                    <span class="tag" id="discovery-backlog-count">0</span>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
                 </div>
                 <div class="discovery-backlog-header-actions">
+                  <select id="discovery-backlog-pm-filter" class="discovery-backlog-status-filter" aria-label="Filter upcoming sessions by PM">
+                    <option value="all">All PMs</option>
+                  </select>
                   <select id="discovery-backlog-status-filter" class="discovery-backlog-status-filter" aria-label="Filter upcoming sessions by status">
                     <option value="active">Open</option>
                     <option value="all">All</option>
@@ -597,7 +605,6 @@
                     <option value="Declined">Declined</option>
                     <option value="Deferred">Deferred</option>
                   </select>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
                 </div>
               </div>
               <div class="discovery-backlog-list" id="discovery-backlog-list"></div>
@@ -672,6 +679,7 @@
                   <span class="tag" id="opp-stream-count">0</span>
                 </div>
                 <div class="discovery-stream-actions">
+                  <button type="button" class="btn btn-secondary btn-sm queue-history-toggle" id="btn-toggle-show-addressed" aria-pressed="false">Show Addressed (0)</button>
                   <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-opp-filters">Clear filters</button>
                   <button type="button" class="btn btn-primary btn-sm" id="btn-add-opp">+ Problem / Opportunity</button>
                 </div>
@@ -708,6 +716,7 @@
                 <button type="button" class="seg-btn" data-idea-status-filter="Promoted">Promoted</button>
                 <button type="button" class="seg-btn" data-idea-status-filter="Archived">Archived</button>
               </div>
+              <button type="button" class="btn btn-secondary btn-sm queue-history-toggle" id="btn-toggle-show-promoted" aria-pressed="false">Show Promoted (0)</button>
               <button
                 type="button"
                 class="btn btn-secondary btn-sm"
@@ -775,6 +784,8 @@
                   <button type="submit" class="btn btn-xs btn-secondary">Add</button>
                 </form>
               </div>
+
+              <div class="idea-detail-section" id="idea-detail-lineage"></div>
             </div>
           </aside>
         </div>
@@ -1015,9 +1026,13 @@
             <article class="settings-card">
               <div class="settings-card-header">
                 <h2 class="settings-card-title">About You</h2>
-                <p class="settings-card-desc">Set your default PM info used across new intents.</p>
+                <p class="settings-card-desc">Set your default PM info used across new intents and discovery sessions.</p>
               </div>
               <div class="settings-form-grid">
+                <div class="form-group">
+                  <label for="settings-about-name">Your Name</label>
+                  <input type="text" id="settings-about-name" placeholder="e.g. Jordan Lee" />
+                </div>
                 <div class="form-group">
                   <label for="settings-about-team">Default Team / Squad</label>
                   <input type="text" id="settings-about-team" placeholder="e.g. Billing Core" />

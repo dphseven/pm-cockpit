@@ -342,3 +342,86 @@ export function validatePatchNotePayload(payload) {
   }
   return p;
 }
+
+/**
+ * Validates the outbound payload for `POST /api/commands/promote-idea`.
+ *
+ * @param {unknown} payload
+ * @returns {Record<string, any>}
+ */
+export function validatePromoteIdeaPayload(payload) {
+  const ctx = "POST /api/commands/promote-idea";
+  if (!isPlainObject(payload)) {
+    throw new ContractError(`${ctx}: payload must be an object`, ctx);
+  }
+  assertNonEmptyString(payload.ideaId, ctx, "ideaId");
+  assertString(payload.expectedIdeaUpdatedAt, ctx, "expectedIdeaUpdatedAt");
+  if (!isPlainObject(payload.expectedProblemUpdatedAt)) {
+    throw new ContractError(`${ctx}: "expectedProblemUpdatedAt" must be an object`, ctx, "expectedProblemUpdatedAt");
+  }
+  for (const [problemId, expectedUpdatedAt] of Object.entries(payload.expectedProblemUpdatedAt)) {
+    assertString(expectedUpdatedAt, ctx, `expectedProblemUpdatedAt.${problemId}`);
+  }
+  if (payload.intent !== undefined) {
+    if (!isPlainObject(payload.intent)) {
+      throw new ContractError(`${ctx}: optional "intent" must be an object`, ctx, "intent");
+    }
+    if (payload.intent.id !== undefined) {
+      assertNonEmptyString(payload.intent.id, ctx, "intent.id");
+    }
+    if (payload.intent.title !== undefined) {
+      assertString(payload.intent.title, ctx, "intent.title");
+    }
+  }
+  return payload;
+}
+
+/**
+ * Validates the `201 Created` response from `POST /api/commands/promote-idea`.
+ *
+ * @param {unknown} data
+ * @returns {{
+ *   intent: Record<string, any>,
+ *   idea: Record<string, any>,
+ *   updatedProblems: Array<Record<string, any>>,
+ *   missingProblemIds: string[],
+ * }}
+ */
+export function validatePromoteIdeaResponse(data) {
+  const ctx = "POST /api/commands/promote-idea response";
+  if (!isPlainObject(data)) {
+    throw new ContractError(`${ctx}: response must be an object`, ctx);
+  }
+  if (!isPlainObject(data.intent)) {
+    throw new ContractError(`${ctx}: "intent" must be an object`, ctx, "intent");
+  }
+  assertNonEmptyString(data.intent.id, `${ctx}.intent`, "id");
+  assertString(data.intent.title, `${ctx}.intent`, "title");
+
+  if (!isPlainObject(data.idea)) {
+    throw new ContractError(`${ctx}: "idea" must be an object`, ctx, "idea");
+  }
+  assertNonEmptyString(data.idea.id, `${ctx}.idea`, "id");
+  assertString(data.idea.title, `${ctx}.idea`, "title");
+  if (data.idea.status !== "Promoted") {
+    throw new ContractError(`${ctx}.idea: "status" must be "Promoted"`, `${ctx}.idea`, "status");
+  }
+  assertNonEmptyString(data.idea.promotedIntentId, `${ctx}.idea`, "promotedIntentId");
+  assertString(data.idea.promotedAt, `${ctx}.idea`, "promotedAt");
+
+  if (!Array.isArray(data.updatedProblems)) {
+    throw new ContractError(`${ctx}: "updatedProblems" must be an array`, ctx, "updatedProblems");
+  }
+  for (let i = 0; i < data.updatedProblems.length; i++) {
+    validateRecordItem(data.updatedProblems[i], `${ctx}.updatedProblems[${i}]`, "title");
+  }
+
+  if (!Array.isArray(data.missingProblemIds)) {
+    throw new ContractError(`${ctx}: "missingProblemIds" must be an array`, ctx, "missingProblemIds");
+  }
+  for (let i = 0; i < data.missingProblemIds.length; i++) {
+    assertString(data.missingProblemIds[i], ctx, `missingProblemIds[${i}]`);
+  }
+
+  return /** @type {any} */ (data);
+}

@@ -75,9 +75,15 @@ export function syncViewFromHash() {
 export function switchView(viewName, options = {}) {
   const targetView = VALID_VIEWS.includes(viewName) ? viewName : DEFAULT_VIEW;
   const { updateHash = true, replace = false, settingsTab = null } = options;
+  const prevView = ui.activeView;
   navHooks.flushPendingIntentSave?.();
   navHooks.flushPendingNoteSave?.();
+  navHooks.flushPendingProfileSave?.();
   ui.activeView = targetView;
+  if (targetView !== prevView && (ui.searchQuery || els.searchInput?.value)) {
+    ui.searchQuery = "";
+    if (els.searchInput) els.searchInput.value = "";
+  }
   localStorage.setItem(VIEW_KEY, targetView);
   els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === targetView));
   els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${targetView}`));
@@ -246,6 +252,10 @@ export function renderSettings() {
   if (els.jiraJql) els.jiraJql.value = cfg.jql || "assignee = currentUser() ORDER BY updated DESC";
   if (els.jiraEmail) els.jiraEmail.value = cfg.email || "";
   if (els.jiraToken) els.jiraToken.value = cfg.token || "";
+  const aboutNameInput = document.getElementById("settings-about-name");
+  if (aboutNameInput && document.activeElement !== aboutNameInput) {
+    aboutNameInput.value = store.profileState.name || "";
+  }
   const aboutTeamInput = document.getElementById("settings-about-team");
   if (aboutTeamInput && document.activeElement !== aboutTeamInput) {
     aboutTeamInput.value = store.profileState.team || "";

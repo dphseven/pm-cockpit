@@ -10,7 +10,12 @@ import {
   computeDiscoveryMetrics,
   buildGeminiStreamPrompt,
   buildGeminiEntryPrompt,
+  openDiscoveryModal,
+  openBacklogModal,
+  openDiscoveryFromNote,
+  registerDiscoveryHooks,
 } from "../../cockpit-app/src/planes/discovery.js";
+import { store } from "../../cockpit-app/src/core/state.js";
 
 describe("planes/discovery", () => {
   it("normalizeDiscoveryState provides clean defaults and normalizes entries and backlog", () => {
@@ -86,6 +91,12 @@ describe("planes/discovery", () => {
 
     const deferred = getFilteredBacklogItems(state.backlog, "Deferred");
     assert.deepEqual(deferred.map((b) => b.id), ["b6"]);
+
+    const byPm = getFilteredBacklogItems(state.backlog, "active", new Set(), "Sarah Chen");
+    assert.deepEqual(byPm.map((b) => b.id), ["b1"]);
+
+    const unassigned = getFilteredBacklogItems(state.backlog, "all", new Set(), "__unassigned__");
+    assert.deepEqual(unassigned.map((b) => b.id), ["b3", "b4", "b5", "b6"]);
   });
 
   it("computeDiscoveryMetrics calculates Mon-Sun weekly cadence and quarterly total", () => {
@@ -171,5 +182,62 @@ describe("planes/discovery", () => {
       res.linkedIdeas.map((i) => i.id),
       ["idea-1", "idea-2"]
     );
+  });
+
+  it("openDiscoveryModal, openBacklogModal, and openDiscoveryFromNote default PM from profileState.name when blank without overwriting historical edits", () => {
+    const prevProfile = store.profileState;
+    const prevDiscovery = store.discoveryState;
+    const origGetById = document.getElementById;
+
+    const createInput = () => ({ value: "", innerHTML: "", textContent: "", focus: () => {}, classList: { add: () => {}, remove: () => {} } });
+    const mockEls = {
+      "discovery-form-pm": createInput(),
+      "backlog-form-pm": createInput(),
+    };
+    document.getElementById = (id) => mockEls[id] || null;
+
+    try {
+      store.profileState = { name: "Alex Morgan", sprintEndDate: "", team: "Core" };
+      store.discoveryState = {
+        entries: [],
+        backlog: [
+          { id: "b-empty", title: "Session A", topic: "Onboarding", persona: "PM", type: "Interview", pm: "", noteId: "note-a", linkedProblems: [] },
+          { id: "b-set", title: "Session B", topic: "Search", persona: "Engineer", type: "Interview", pm: "Sam Lee", noteId: "note-b", linkedProblems: [] },
+        ],
+      };
+      registerDiscoveryHooks({ switchToDiscovery: () => {} });
+
+      // 1. Brand-new Log Discovery modal defaults PM to profileState.name
+      openDiscoveryModal(null);
+      assert.equal(mockEls["discovery-form-pm"].value, "Alex Morgan");
+
+      // 2. Prefill from backlog with blank pm falls back to profileState.name
+      openDiscoveryModal({ title: "From Backlog", pm: "" });
+      assert.equal(mockEls["discovery-form-pm"].value, "Alex Morgan");
+
+      // 3. Prefill with explicit pm preserves it
+      openDiscoveryModal({ title: "From Backlog", pm: "Jordan Lee" });
+      assert.equal(mockEls["discovery-form-pm"].value, "Jordan Lee");
+
+      // 4. Editing existing discovery entry with blank pm leaves it blank
+      openDiscoveryModal({ id: "disc-1", title: "Legacy Entry", pm: "" });
+      assert.equal(mockEls["discovery-form-pm"].value, "");
+
+      // 5. Brand-new Interview Session modal defaults PM to profileState.name; edit leaves blank pm blank
+      openBacklogModal(null);
+      assert.equal(mockEls["backlog-form-pm"].value, "Alex Morgan");
+      openBacklogModal({ id: "b-1", title: "Legacy Session", pm: "" });
+      assert.equal(mockEls["backlog-form-pm"].value, "");
+
+      // 6. Note -> Log Discovery uses linked backlog PM if set, else falls back to profileState.name
+      openDiscoveryFromNote({ note: { id: "note-a", title: "Interview: Session A", date: "2026-12-11" }, text: "Notes" });
+      assert.equal(mockEls["discovery-form-pm"].value, "Alex Morgan");
+      openDiscoveryFromNote({ note: { id: "note-b", title: "Interview: Session B", date: "2026-12-11" }, text: "Notes" });
+      assert.equal(mockEls["discovery-form-pm"].value, "Sam Lee");
+    } finally {
+      document.getElementById = origGetById;
+      store.profileState = prevProfile;
+      store.discoveryState = prevDiscovery;
+    }
   });
 });

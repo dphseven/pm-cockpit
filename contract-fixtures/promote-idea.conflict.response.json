@@ -1,0 +1,7 @@
+{
+  "error": "Stale write on problem/prob-sample-1",
+  "code": "CONFLICT",
+  "entity": "problem",
+  "id": "prob-sample-1",
+  "currentUpdatedAt": "2026-12-10T15:30:00.000Z"
+}

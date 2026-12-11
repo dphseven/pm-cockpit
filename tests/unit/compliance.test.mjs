@@ -6,6 +6,7 @@ import path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 const SCAN_ROOTS = [
   "cockpit-app",
+  "contract-fixtures",
   "docs",
   "tests",
   "AGENTS.md",

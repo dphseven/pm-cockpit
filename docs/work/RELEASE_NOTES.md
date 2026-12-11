@@ -1,3 +1,26 @@
+# PM Cockpit — Release Notes
+
+## `v2.1.0` — Discovery to Intent Lineage & Atomic Promotion
+
+**Contract Impact:** `ADDITIVE` (New `POST /api/commands/promote-idea` endpoint; additive `promotedAt`, `linkedIntentIds`, `sourceIdeaId`, and `problemIds` fields)
+
+### Summary of Changes
+1. **Atomic Promotion Command (`POST /api/commands/promote-idea`):**
+   - Replaces disconnected client-side writes when promoting an Idea to an Intent.
+   - Atomically creates the `Intent` (`sourceIdeaId`, `problemIds`), transitions the `Idea` (`status: "Promoted"`, `promotedIntentId`, `promotedAt`), and transitions all resolved linked `Problem` records (`status: "Addressed"`, `linkedIntentIds`) while preserving 100% of unknown fields in shared `teamBrainDir` files.
+2. **Upstream Lineage Timeline & Active-Queue Filtering (`cockpit-app/`):**
+   - Added chronological **Upstream Lineage** (`Discovery → Problem/Opportunity → Idea → Intent`) in Problem, Idea, and Intent detail drawers with clickable zero-write navigation.
+   - Default queues hide `Promoted` Ideas and `Addressed` Problems with `Show Promoted (N)` / `Show Addressed (N)` toggles and a `Re-open Problem` action (`Addressed → Validated`).
+
+### Adapter Action Required (`pm-cockpit-work/server.py`)
+1. Implement `POST /api/commands/promote-idea` per `docs/work/PORT_CONTRACT.md` §4E and `contract-fixtures/promote-idea.*.json`:
+   - Validate `ideaId`, `expectedIdeaUpdatedAt`, `expectedProblemUpdatedAt`, and optional `intent` overrides before writing any file.
+   - Enforce optimistic concurrency (`409 CONFLICT` with `entity`, `id`, `currentUpdatedAt`) on both the Idea and every existing linked Problem, and `409 ALREADY_PROMOTED` if the Idea is already promoted.
+   - Tolerate dangling `problemIds` (report in `missingProblemIds`) and preserve 100% of unknown fields on `problems` and `ideas` files (with rolling `.bak/` snapshots + atomic replace).
+2. Preserve additive fields (`promotedAt`, `linkedIntentIds`, `sourceIdeaId`, `problemIds`) across `GET` and `PATCH` routes.
+
+---
+
 # PM Cockpit — Release Notes (`v2.0.0`)
 
 **Contract Impact:** `BREAKING` (HTTP Command Port v2.0 — Granular `POST`/`PATCH`/`DELETE`, Optimistic Concurrency, Soft-Delete `.trash/`, & Retired `PUT` / `folderSync`)

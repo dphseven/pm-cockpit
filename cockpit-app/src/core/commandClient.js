@@ -21,6 +21,8 @@ import {
   validatePatchPayload,
   validateCreateNotePayload,
   validatePatchNotePayload,
+  validatePromoteIdeaPayload,
+  validatePromoteIdeaResponse,
 } from "./contracts.js";
 import { resolveAssetUrl } from "./env.js";
 import { getBootState, setBootState } from "./state.js";
@@ -43,14 +45,34 @@ const SINGLETON_COLLECTIONS = new Set(["discovery", "intent", "profile", "prefs"
 export class CommandError extends Error {
   /**
    * @param {string} message
-   * @param {{ status?: number, code?: string, currentUpdatedAt?: string }} [opts]
+   * @param {{
+   *   status?: number,
+   *   code?: string,
+   *   currentUpdatedAt?: string,
+   *   entity?: string,
+   *   entityId?: string,
+   *   promotedIntentId?: string,
+   * }} [opts]
    */
-  constructor(message, { status = 0, code = "COMMAND_ERROR", currentUpdatedAt = "" } = {}) {
+  constructor(
+    message,
+    {
+      status = 0,
+      code = "COMMAND_ERROR",
+      currentUpdatedAt = "",
+      entity = "",
+      entityId = "",
+      promotedIntentId = "",
+    } = {}
+  ) {
     super(message);
     this.name = "CommandError";
     this.status = status;
     this.code = code;
     this.currentUpdatedAt = currentUpdatedAt;
+    this.entity = entity;
+    this.entityId = entityId;
+    this.promotedIntentId = promotedIntentId;
   }
 }
 
@@ -214,6 +236,9 @@ export function createCommandClient(options = {}) {
           status: resp.status,
           code: typeof bodyObj.code === "string" && bodyObj.code ? bodyObj.code : `HTTP_${resp.status}`,
           currentUpdatedAt: typeof bodyObj.currentUpdatedAt === "string" ? bodyObj.currentUpdatedAt : "",
+          entity: typeof bodyObj.entity === "string" ? bodyObj.entity : "",
+          entityId: typeof bodyObj.id === "string" ? bodyObj.id : "",
+          promotedIntentId: typeof bodyObj.promotedIntentId === "string" ? bodyObj.promotedIntentId : "",
         }
       );
       if (!isMutation && readBootState() === "BOOTING") {
@@ -382,6 +407,21 @@ export function createCommandClient(options = {}) {
           resourceKey,
         })
       );
+    },
+
+    /** @param {Record<string, any>} payload */
+    async promoteIdea(payload) {
+      const valid = validatePromoteIdeaPayload(payload);
+      const resourceKey = "commands:promote-idea";
+      const data = await enqueueMutation(resourceKey, () =>
+        requestJson("api/commands/promote-idea", {
+          method: "POST",
+          body: valid,
+          isMutation: true,
+          resourceKey,
+        })
+      );
+      return validatePromoteIdeaResponse(data);
     },
   };
 }

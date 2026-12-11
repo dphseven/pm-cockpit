@@ -1,0 +1,54 @@
+{
+  "intent": {
+    "id": "int-fixture-1",
+    "title": "Interactive role-permission preview matrix",
+    "start": "",
+    "end": "",
+    "sdlcStage": "",
+    "status": "not-started",
+    "product": "",
+    "team": "Activation",
+    "engLead": "",
+    "why": "Show a side-by-side capability matrix before confirming an invite.",
+    "scope": "",
+    "waitingOn": "",
+    "docs": [],
+    "epics": [],
+    "sourceIdeaId": "idea-sample-1",
+    "problemIds": [
+      "prob-sample-1"
+    ],
+    "createdAt": "2026-12-11T12:00:00Z",
+    "updatedAt": "2026-12-11T12:00:00Z"
+  },
+  "idea": {
+    "id": "idea-sample-1",
+    "title": "Interactive role-permission preview matrix",
+    "description": "Show a side-by-side capability matrix before confirming an invite.",
+    "status": "Promoted",
+    "problemIds": [
+      "prob-sample-1"
+    ],
+    "tags": [
+      "onboarding",
+      "ux"
+    ],
+    "promotedIntentId": "int-fixture-1",
+    "promotedAt": "2026-12-11T12:00:00Z",
+    "createdAt": "2026-12-04T09:00:00.000Z",
+    "updatedAt": "2026-12-11T12:00:00Z"
+  },
+  "updatedProblems": [
+    {
+      "id": "prob-sample-1",
+      "title": "Unclear role permissions during workspace onboarding",
+      "status": "Addressed",
+      "linkedIntentIds": [
+        "int-fixture-1"
+      ],
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-11T12:00:00Z"
+    }
+  ],
+  "missingProblemIds": []
+}

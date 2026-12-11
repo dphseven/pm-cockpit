@@ -217,6 +217,213 @@ class DevServerV2Tests(unittest.TestCase):
         self.assertFalse(any(n["slug"] == "phase1-note" for n in notes_list))
         self.assertEqual(self.request("DELETE", "/api/notes/phase1-note")[0], 404)
 
+    def test_promote_idea_atomic_preserves_unknown_fields_and_backups(self) -> None:
+        fixture_req = json.loads(
+            (ROOT_DIR / "contract-fixtures" / "promote-idea.request.json").read_text(encoding="utf-8")
+        )
+        fixture_resp = json.loads(
+            (ROOT_DIR / "contract-fixtures" / "promote-idea.response.json").read_text(encoding="utf-8")
+        )
+
+        # Inject unknown external fields on prob-sample-1 and idea-sample-1
+        problems_path = self.data_dir / "problems.json"
+        problems = json.loads(problems_path.read_text(encoding="utf-8"))
+        problems[0]["externalTeamMeta"] = {"owner": "platform-squad", "weight": 42}
+        problems[0]["customFlag"] = True
+        problems_path.write_text(json.dumps(problems, indent=2) + "\n", encoding="utf-8")
+
+        ideas_path = self.data_dir / "ideas.json"
+        ideas = json.loads(ideas_path.read_text(encoding="utf-8"))
+        ideas[0]["externalScore"] = 9.5
+        ideas_path.write_text(json.dumps(ideas, indent=2) + "\n", encoding="utf-8")
+
+        status, body = self.request("POST", "/api/commands/promote-idea", fixture_req)
+        self.assertEqual(status, 201)
+        self.assertEqual(set(body.keys()), set(fixture_resp.keys()))
+        self.assertEqual(body["intent"]["sourceIdeaId"], "idea-sample-1")
+        self.assertEqual(body["intent"]["problemIds"], ["prob-sample-1"])
+        self.assertEqual(body["idea"]["status"], "Promoted")
+        self.assertEqual(body["idea"]["promotedIntentId"], body["intent"]["id"])
+        self.assertTrue(body["idea"]["promotedAt"])
+        self.assertEqual(body["idea"]["externalScore"], 9.5)
+        self.assertEqual(len(body["updatedProblems"]), 1)
+        self.assertEqual(body["updatedProblems"][0]["status"], "Addressed")
+        self.assertEqual(body["updatedProblems"][0]["linkedIntentIds"], [body["intent"]["id"]])
+        self.assertEqual(body["updatedProblems"][0]["externalTeamMeta"], {"owner": "platform-squad", "weight": 42})
+        self.assertTrue(body["updatedProblems"][0]["customFlag"])
+        self.assertEqual(body["missingProblemIds"], [])
+
+        # Verify rolling .bak snapshots exist for intent, ideas, and problems
+        bak_dir = self.data_dir / ".bak"
+        self.assertGreaterEqual(len(list(bak_dir.glob("intent.*.json"))), 1)
+        self.assertGreaterEqual(len(list(bak_dir.glob("ideas.*.json"))), 1)
+        self.assertGreaterEqual(len(list(bak_dir.glob("problems.*.json"))), 1)
+
+        # Already promoted -> 409 ALREADY_PROMOTED
+        dup_status, dup_body = self.request(
+            "POST",
+            "/api/commands/promote-idea",
+            {
+                "ideaId": "idea-sample-1",
+                "expectedIdeaUpdatedAt": body["idea"]["updatedAt"],
+                "expectedProblemUpdatedAt": {"prob-sample-1": body["updatedProblems"][0]["updatedAt"]},
+            },
+        )
+        self.assertEqual(dup_status, 409)
+        self.assertEqual(dup_body["code"], "ALREADY_PROMOTED")
+        self.assertEqual(dup_body["promotedIntentId"], body["intent"]["id"])
+
+    def test_promote_idea_standalone_zero_problems_skips_problems_write(self) -> None:
+        _, created_idea = self.request(
+            "POST",
+            "/api/collection/ideas/items",
+            {"id": "idea-standalone-1", "title": "Keyboard command palette quick-jump", "problemIds": []},
+        )
+        standalone_req = json.loads(
+            (ROOT_DIR / "contract-fixtures" / "promote-idea.standalone.request.json").read_text(encoding="utf-8")
+        )
+        standalone_req["expectedIdeaUpdatedAt"] = created_idea["updatedAt"]
+
+        problems_before = (self.data_dir / "problems.json").read_text(encoding="utf-8")
+        problems_bak_before = len(list((self.data_dir / ".bak").glob("problems.*.json")))
+
+        status, body = self.request("POST", "/api/commands/promote-idea", standalone_req)
+        self.assertEqual(status, 201)
+        self.assertEqual(body["intent"]["problemIds"], [])
+        self.assertEqual(body["updatedProblems"], [])
+        self.assertEqual(body["missingProblemIds"], [])
+        self.assertEqual((self.data_dir / "problems.json").read_text(encoding="utf-8"), problems_before)
+        self.assertEqual(len(list((self.data_dir / ".bak").glob("problems.*.json"))), problems_bak_before)
+
+    def test_promote_idea_reopened_problem_and_dangling_id(self) -> None:
+        # Promote first idea against prob-sample-1
+        req1 = json.loads(
+            (ROOT_DIR / "contract-fixtures" / "promote-idea.request.json").read_text(encoding="utf-8")
+        )
+        s1, res1 = self.request("POST", "/api/commands/promote-idea", req1)
+        self.assertEqual(s1, 201)
+        prob_ts1 = res1["updatedProblems"][0]["updatedAt"]
+
+        # Re-open prob-sample-1 -> Validated (keeps linkedIntentIds)
+        s_reopen, reopened = self.request(
+            "PATCH",
+            "/api/collection/problems/items/prob-sample-1",
+            {"expectedUpdatedAt": prob_ts1, "status": "Validated"},
+        )
+        self.assertEqual(s_reopen, 200)
+        self.assertEqual(reopened["linkedIntentIds"], [res1["intent"]["id"]])
+
+        # Create second idea referencing prob-sample-1 AND a dangling problem ID + duplicate
+        _, idea2 = self.request(
+            "POST",
+            "/api/collection/ideas/items",
+            {
+                "title": "Role templates preset",
+                "problemIds": ["prob-sample-1", "prob-missing-99", "prob-sample-1"],
+            },
+        )
+        s2, res2 = self.request(
+            "POST",
+            "/api/commands/promote-idea",
+            {
+                "ideaId": idea2["id"],
+                "expectedIdeaUpdatedAt": idea2["updatedAt"],
+                "expectedProblemUpdatedAt": {"prob-sample-1": reopened["updatedAt"]},
+            },
+        )
+        self.assertEqual(s2, 201)
+        self.assertEqual(res2["missingProblemIds"], ["prob-missing-99"])
+        self.assertEqual(
+            res2["updatedProblems"][0]["linkedIntentIds"],
+            [res1["intent"]["id"], res2["intent"]["id"]],
+        )
+
+    def test_promote_idea_conflict_atomicity_and_validation_errors(self) -> None:
+        conflict_fixture = json.loads(
+            (ROOT_DIR / "contract-fixtures" / "promote-idea.conflict.response.json").read_text(encoding="utf-8")
+        )
+        intent_before = (self.data_dir / "intent.json").read_text(encoding="utf-8")
+        ideas_before = (self.data_dir / "ideas.json").read_text(encoding="utf-8")
+        problems_before = (self.data_dir / "problems.json").read_text(encoding="utf-8")
+
+        # Stale problem timestamp -> 409, zero partial writes
+        s_prob, b_prob = self.request(
+            "POST",
+            "/api/commands/promote-idea",
+            {
+                "ideaId": "idea-sample-1",
+                "expectedIdeaUpdatedAt": "2026-12-04T09:00:00.000Z",
+                "expectedProblemUpdatedAt": {"prob-sample-1": "1999-01-01T00:00:00.000Z"},
+            },
+        )
+        self.assertEqual(s_prob, 409)
+        self.assertEqual(set(b_prob.keys()), set(conflict_fixture.keys()))
+        self.assertEqual(b_prob["code"], "CONFLICT")
+        self.assertEqual(b_prob["entity"], "problem")
+        self.assertEqual(b_prob["id"], "prob-sample-1")
+        self.assertEqual((self.data_dir / "intent.json").read_text(encoding="utf-8"), intent_before)
+        self.assertEqual((self.data_dir / "ideas.json").read_text(encoding="utf-8"), ideas_before)
+        self.assertEqual((self.data_dir / "problems.json").read_text(encoding="utf-8"), problems_before)
+
+        # Stale idea timestamp -> 409, zero partial writes
+        s_idea, b_idea = self.request(
+            "POST",
+            "/api/commands/promote-idea",
+            {
+                "ideaId": "idea-sample-1",
+                "expectedIdeaUpdatedAt": "stale-ts",
+                "expectedProblemUpdatedAt": {"prob-sample-1": "2026-12-03T15:05:00.000Z"},
+            },
+        )
+        self.assertEqual(s_idea, 409)
+        self.assertEqual(b_idea["entity"], "idea")
+
+        # Duplicate explicit intent.id -> 409
+        s_dup_int, b_dup_int = self.request(
+            "POST",
+            "/api/commands/promote-idea",
+            {
+                "ideaId": "idea-sample-1",
+                "expectedIdeaUpdatedAt": "2026-12-04T09:00:00.000Z",
+                "expectedProblemUpdatedAt": {"prob-sample-1": "2026-12-03T15:05:00.000Z"},
+                "intent": {"id": "int-sample-1"},
+            },
+        )
+        self.assertEqual(s_dup_int, 409)
+        self.assertEqual(b_dup_int["entity"], "intent")
+
+        # Validation 400/404 cases
+        self.assertEqual(self.request("POST", "/api/commands/promote-idea", ["not-obj"])[0], 400)
+        self.assertEqual(self.request("POST", "/api/commands/promote-idea", {"ideaId": ""})[0], 400)
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/api/commands/promote-idea",
+                {"ideaId": "idea-sample-1", "expectedIdeaUpdatedAt": 123, "expectedProblemUpdatedAt": {}},
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/api/commands/promote-idea",
+                {"ideaId": "idea-sample-1", "expectedIdeaUpdatedAt": "", "expectedProblemUpdatedAt": []},
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/api/commands/promote-idea",
+                {
+                    "ideaId": "idea-missing",
+                    "expectedIdeaUpdatedAt": "",
+                    "expectedProblemUpdatedAt": {},
+                },
+            )[0],
+            404,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

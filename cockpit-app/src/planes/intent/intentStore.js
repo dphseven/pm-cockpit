@@ -22,6 +22,11 @@ function normalizeIntentItem(item) {
     ...safe,
     id: String(safe.id || `int-${Date.now().toString(36)}`),
     title: String(safe.title || "Untitled Intent"),
+    sourceIdeaId: typeof safe.sourceIdeaId === "string" ? safe.sourceIdeaId : "",
+    problemIds: Array.isArray(safe.problemIds)
+      ? safe.problemIds.map((id) => String(id || "").trim()).filter(Boolean)
+      : [],
+    createdAt: typeof safe.createdAt === "string" ? safe.createdAt : "",
     updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
@@ -165,6 +170,10 @@ export function normalizeImportedJson(parsed) {
               name: d.name || "",
               url: d.url || "",
             }))
+          : [],
+        sourceIdeaId: typeof item.sourceIdeaId === "string" ? item.sourceIdeaId : "",
+        problemIds: Array.isArray(item.problemIds)
+          ? item.problemIds.map((id) => String(id || "").trim()).filter(Boolean)
           : [],
         updatedAt: item.updatedAt || "",
       })),

@@ -140,6 +140,9 @@ async function loadProfile() {
   return { name: "", sprintEndDate: "", team: "", updatedAt: "" };
 }
 
+let profileSaveTimer = null;
+let profileDirty = false;
+
 async function saveProfile() {
   try {
     const updated = await commandClient.patchSingleton("profile", {
@@ -151,9 +154,41 @@ async function saveProfile() {
     if (updated && typeof updated.updatedAt === "string") {
       store.profileState.updatedAt = updated.updatedAt;
     }
+    return true;
   } catch (err) {
     console.warn("Could not save profile settings:", err);
+    return false;
   }
+}
+
+function showAboutStatus(text) {
+  const statusEl = document.getElementById("settings-about-status");
+  if (!statusEl) return;
+  statusEl.textContent = text;
+  clearTimeout(ui.aboutSaveTimer);
+  ui.aboutSaveTimer = setTimeout(() => {
+    statusEl.textContent = "";
+  }, 1800);
+}
+
+async function flushPendingProfileSave() {
+  if (profileSaveTimer) {
+    clearTimeout(profileSaveTimer);
+    profileSaveTimer = null;
+  }
+  if (!profileDirty) return;
+  profileDirty = false;
+  const ok = await saveProfile();
+  showAboutStatus(ok ? "Saved ✓" : "Save failed");
+}
+
+function scheduleProfileSave() {
+  profileDirty = true;
+  if (profileSaveTimer) clearTimeout(profileSaveTimer);
+  profileSaveTimer = setTimeout(() => {
+    profileSaveTimer = null;
+    flushPendingProfileSave();
+  }, 450);
 }
 
 function renderDate() {
@@ -186,6 +221,25 @@ async function loadPiCalendar() {
   }
 }
 
+export function openIntentById(intentId) {
+  if (!intentId) return;
+  const intent = (store.state?.intents || []).find((i) => i.id === intentId);
+  switchView("intent");
+  ui.searchQuery = "";
+  if (els.searchInput) els.searchInput.value = "";
+  if (ui.horizonFilter !== "all") {
+    ui.horizonFilter = "all";
+    els.horizonBtns?.forEach((b) => b.classList.toggle("active", b.dataset.horizon === "all"));
+  }
+  if (ui.statusFilter !== "all" && intent && intent.status !== ui.statusFilter) {
+    ui.statusFilter = "all";
+    els.statusBtns?.forEach((b) => b.classList.toggle("active", b.dataset.status === "all"));
+  }
+  ui.selectedId = intentId;
+  renderIntentList();
+  renderInspector();
+}
+
 function wireModuleHooks() {
   registerNavigationHooks({
     renderIntentList,
@@ -201,6 +255,7 @@ function wireModuleHooks() {
     syncRoadmapControls,
     flushPendingIntentSave,
     flushPendingNoteSave,
+    flushPendingProfileSave,
     unwrapNoteSearchHighlights,
   });
 
@@ -223,6 +278,16 @@ function wireModuleHooks() {
   registerInspectorCallbacks({
     renderRoadmap,
     openJiraCreateModal,
+    openDiscoveryById,
+    openProblemById: (id) => {
+      switchView("opportunities");
+      openProblemById(id);
+    },
+    openIdeaById: (id) => {
+      switchView("ideas");
+      openIdeaById(id);
+    },
+    openIntentById,
   });
 
   registerRoadmapIntentSaver(createIntentItem);
@@ -257,28 +322,20 @@ function wireModuleHooks() {
       switchView("ideas");
       openIdeaById(ideaId);
     },
+    openIntentById,
   });
 
   registerIdeasHooks({
-    createIntentFromIdea: async (idea) => {
-      const created = await createIntentItem({
-        id: `int-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-        title: idea.title || "Untitled Intent",
-        start: "",
-        end: "",
-        sdlcStage: "",
-        status: "not-started",
-        product: "",
-        team: store.profileState?.team || "",
-        engLead: "",
-        why: idea.description || "",
-        scope: "",
-        waitingOn: "",
-        docs: [],
-        epics: [],
-      });
+    openDiscoveryById,
+    openProblemById: (id) => {
+      switchView("opportunities");
+      openProblemById(id);
+    },
+    openIntentById,
+    onIdeaPromoted: () => {
       renderIntentList();
-      return created ? created.id : null;
+      renderInspector();
+      renderOpportunities();
     },
   });
 
@@ -380,18 +437,21 @@ function bindGlobalEvents() {
   document.getElementById("btn-retry-connection")?.addEventListener("click", () => {
     window.location.reload();
   });
+  const aboutNameInput = document.getElementById("settings-about-name");
+  aboutNameInput?.addEventListener("input", () => {
+    store.profileState.name = aboutNameInput.value.trim();
+    scheduleProfileSave();
+  });
+  aboutNameInput?.addEventListener("blur", () => {
+    flushPendingProfileSave();
+  });
   const aboutTeamInput = document.getElementById("settings-about-team");
   aboutTeamInput?.addEventListener("input", () => {
     store.profileState.team = aboutTeamInput.value.trim();
-    saveProfile();
-    const statusEl = document.getElementById("settings-about-status");
-    if (statusEl) {
-      statusEl.textContent = "Saved ✓";
-      clearTimeout(ui.aboutSaveTimer);
-      ui.aboutSaveTimer = setTimeout(() => {
-        statusEl.textContent = "";
-      }, 1800);
-    }
+    scheduleProfileSave();
+  });
+  aboutTeamInput?.addEventListener("blur", () => {
+    flushPendingProfileSave();
   });
 
   // Global Shortcuts & Modals
