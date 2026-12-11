@@ -360,11 +360,65 @@ export function buildGeminiStreamPrompt(entries, filters = {}) {
   ].join("\n");
 }
 
+export function parseDiscoveryAnalysisPayloads(raw, entry) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) {
+    return { error: "Paste JSON analysis results first.", items: [] };
+  }
+  const cleaned = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    return { error: "Invalid JSON. Please check the pasted output.", items: [] };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { error: "Expected a JSON object with problems/opportunities.", items: [] };
+  }
+  const problems = Array.isArray(parsed.problems) ? parsed.problems : [];
+  const opportunities = Array.isArray(parsed.opportunities) ? parsed.opportunities : [];
+  const validItems = [
+    ...problems.map((p) => (p && typeof p === "object" ? { ...p, type: "Problem" } : null)),
+    ...opportunities.map((o) => (o && typeof o === "object" ? { ...o, type: "Opportunity" } : null)),
+  ].filter((item) => item && String(item.title || "").trim());
+
+  if (!validItems.length) {
+    return { error: "No valid problems or opportunities found in JSON.", items: [] };
+  }
+
+  const items = validItems.map((item) => ({
+    id: `prob-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: String(item.title || "").trim(),
+    summary: String(item.summary || "").trim(),
+    type: item.type,
+    origin: "Customer Discovery",
+    source: entry?.title || "",
+    status: "New",
+    linkedDiscovery: [
+      {
+        discoveryId: entry?.id || "",
+        relation: "supports",
+        note: String(item.evidence || "").trim(),
+      },
+    ],
+    tags: Array.isArray(item.tags)
+      ? item.tags.map((t) => String(t || "").trim()).filter(Boolean)
+      : [],
+  }));
+
+  return { error: null, items };
+}
+
 export function buildGeminiEntryPrompt(entry) {
   const problems = (entry.linkedProblems || []).length ? entry.linkedProblems.join(", ") : "None";
   const tags = (entry.tags || []).length ? entry.tags.join(", ") : "None";
   return [
-    "You are my Product Discovery synthesis partner. Analyze this discovery record:",
+    "You are my Product Discovery synthesis partner. Analyze this discovery record and identify:",
+    "1. Any core underlying problems raised by the interviewee.",
+    "2. Any opportunities raised by the interviewee.",
+    "",
+    "Return the response ENTIRELY as minified JSON inside a single ```json codeblock, with no commentary and no extra text outside the codeblock. Use this exact schema:",
+    '{"problems":[{"title":"string","summary":"string","tags":["string"],"evidence":"string"}],"opportunities":[{"title":"string","summary":"string","tags":["string"],"evidence":"string"}]}',
     "",
     `Title: ${entry.title}`,
     `Date: ${entry.date} | Persona: ${entry.persona} | Type: ${entry.type}`,
@@ -376,11 +430,6 @@ export function buildGeminiEntryPrompt(entry) {
     "",
     "Raw Notes:",
     entry.rawNotes || "(none)",
-    "",
-    "Please extract:",
-    "1. Core underlying customer problem(s) and jobs-to-be-done",
-    "2. Key quotes or evidence to highlight for stakeholders",
-    "3. Suggested follow-up questions or opportunity hypotheses",
   ].join("\n");
 }
 
@@ -1079,6 +1128,35 @@ export function bindDiscoveryEvents() {
     const entry = (store.discoveryState?.entries || []).find((x) => x.id === ui.selectedDiscoveryId);
     if (!entry) return;
     copyTextWithFeedback(buildGeminiEntryPrompt(entry), e.currentTarget);
+    window.open("https://gemini.google.com/app", "_blank", "noopener,noreferrer");
+  });
+
+  document.getElementById("btn-ingest-analysis-data")?.addEventListener("click", async () => {
+    const entry = (store.discoveryState?.entries || []).find((x) => x.id === ui.selectedDiscoveryId);
+    const inputEl = document.getElementById("discovery-analyzed-results");
+    const statusEl = document.getElementById("discovery-ingest-status");
+    if (!entry || !inputEl) return;
+    const { error, items } = parseDiscoveryAnalysisPayloads(inputEl.value, entry);
+    if (error) {
+      if (statusEl) statusEl.textContent = error;
+      return;
+    }
+
+    let createdProblems = 0;
+    let createdOpportunities = 0;
+    for (const payload of items) {
+      const created = await commandClient.createItem("problems", payload);
+      if (store.problemsState?.problems) {
+        store.problemsState.problems.unshift(created);
+      }
+      if (payload.type === "Problem") createdProblems += 1;
+      else createdOpportunities += 1;
+    }
+    inputEl.value = "";
+    if (statusEl) {
+      statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies) ✓`;
+    }
+    discoveryHooks.onProblemsUpdated?.();
   });
 
   document.getElementById("discovery-stream-list")?.addEventListener("click", (e) => {
