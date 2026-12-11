@@ -1707,8 +1707,8 @@ textarea::placeholder {
 }
 
 .discovery-form-raw-editor {
-  min-height: 140px;
-  max-height: 280px;
+  min-height: 100px;
+  max-height: 180px;
   padding: 10px 12px;
   background: var(--bg-input, var(--bg-elevated, rgba(255, 255, 255, 0.04)));
   border: 1px solid var(--border);
