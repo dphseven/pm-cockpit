@@ -36,6 +36,8 @@ function serializeNoteMarkdown(note) {
     id: note.id || noteToSlug(note),
     date: note.date || getLocalDateStr(0),
     ...(note.starred ? { starred: true } : {}),
+    ...(note.isDiscovery ? { isDiscovery: true } : {}),
+    ...(note.backlogId ? { backlogId: note.backlogId } : {}),
     ...(note.discoveryId ? { discoveryId: note.discoveryId } : {}),
     ...(Array.isArray(note.discoveryIds) && note.discoveryIds.length ? { discoveryIds: note.discoveryIds } : {}),
   };
@@ -67,6 +69,8 @@ function parseNoteMarkdown(item) {
     title,
     html: content,
     starred: Boolean(meta.starred),
+    isDiscovery: Boolean(meta.isDiscovery),
+    backlogId: typeof meta.backlogId === "string" ? meta.backlogId : undefined,
     discoveryId: typeof meta.discoveryId === "string" ? meta.discoveryId : undefined,
     discoveryIds: Array.isArray(meta.discoveryIds) ? meta.discoveryIds : undefined,
     updatedAt: item?.updatedAt || new Date().toISOString(),

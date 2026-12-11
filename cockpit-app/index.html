@@ -1389,8 +1389,16 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="discovery-form-raw">Raw Notes</label>
-          <textarea id="discovery-form-raw" rows="6" placeholder="Quotes, observations, context, links..."></textarea>
+          <label for="discovery-form-raw" id="discovery-form-raw-label">Raw Notes</label>
+          <div
+            id="discovery-form-raw"
+            class="note-rich-editor discovery-form-raw-editor"
+            contenteditable="true"
+            role="textbox"
+            aria-multiline="true"
+            aria-labelledby="discovery-form-raw-label"
+            data-placeholder="Quotes, observations, context, links... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists, Tab to indent)"
+          ></div>
         </div>
         <div class="modal-footer">
           <span class="error-text" id="discovery-form-error"></span>
