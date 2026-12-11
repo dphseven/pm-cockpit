@@ -1706,6 +1706,20 @@ textarea::placeholder {
   max-height: none;
 }
 
+.discovery-form-raw-editor {
+  min-height: 140px;
+  max-height: 280px;
+  padding: 10px 12px;
+  background: var(--bg-input, var(--bg-elevated, rgba(255, 255, 255, 0.04)));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+
+.discovery-form-raw-editor:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .note-img-overlay {
   position: fixed;
   pointer-events: none;

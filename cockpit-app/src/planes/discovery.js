@@ -14,7 +14,7 @@
 import { commandClient } from "../core/commandClient.js";
 import { store, ui } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
-import { sanitizeTodoHtml } from "../core/richText.js";
+import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
 export const DISCOVERY_PERSONAS = ["PM", "Engineer", "Business Analyst", "Leader"];
@@ -865,9 +865,13 @@ export function openDiscoveryModal(prefill = null) {
     tagsInput.value = Array.isArray(prefill?.tags) ? prefill.tags.join(", ") : prefill?.tags || "";
   }
   if (rawInput) {
-    rawInput.value = prefill?.rawNotes || "";
-    rawInput.dataset.prefillRawNotes = prefill?.rawNotes || "";
-    rawInput.dataset.prefillRawHtml = prefill?.rawHtml || "";
+    if (prefill?.rawHtml) {
+      rawInput.innerHTML = sanitizeTodoHtml(prefill.rawHtml);
+    } else if (prefill?.rawNotes) {
+      rawInput.innerHTML = formatRawNotesToHtml(prefill.rawNotes);
+    } else {
+      rawInput.innerHTML = "";
+    }
   }
   if (errEl) errEl.textContent = "";
 
@@ -1264,6 +1268,11 @@ export function bindDiscoveryEvents() {
   document.getElementById("discovery-edit-modal")?.addEventListener("click", (e) => {
     if (e.target.id === "discovery-edit-modal") e.currentTarget.classList.add("hidden");
   });
+  const rawFormEditor = document.getElementById("discovery-form-raw");
+  if (rawFormEditor) {
+    attachRichTextBehaviors(rawFormEditor, () => {}, { allowImages: true });
+  }
+
   document.getElementById("discovery-edit-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = document.getElementById("discovery-form-id")?.value.trim();
@@ -1278,11 +1287,9 @@ export function bindDiscoveryEvents() {
     const pm = document.getElementById("discovery-form-pm")?.value.trim() || "";
     const tags = parseCsvTags(document.getElementById("discovery-form-tags")?.value);
     const rawEl = document.getElementById("discovery-form-raw");
-    const rawNotes = rawEl?.value || "";
-    const rawHtml =
-      rawEl && rawNotes === (rawEl.dataset.prefillRawNotes || "")
-        ? rawEl.dataset.prefillRawHtml || ""
-        : "";
+    const sanitizedHtml = sanitizeTodoHtml(rawEl?.innerHTML || "");
+    const rawNotes = stripHtml(sanitizedHtml).trim();
+    const rawHtml = rawNotes || sanitizedHtml.includes("<img") ? sanitizedHtml : "";
     const errEl = document.getElementById("discovery-form-error");
 
     if (!title) {

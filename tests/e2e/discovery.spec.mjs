@@ -185,7 +185,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(page.locator("#discovery-form-title")).toHaveValue("Jordan Lee — Quarterly Outcome View");
     await expect(page.locator("#discovery-form-persona")).toHaveValue("Leader");
     await expect(page.locator("#discovery-form-problems")).toHaveValue("Executive Visibility");
-    await expect(page.locator("#discovery-form-raw")).toHaveValue(/We need a single quarterly rollup\./);
+    await expect(page.locator("#discovery-form-raw")).toContainText(/We need a single quarterly rollup\./);
 
     await page.fill("#discovery-form-summary", "Leaders want a 1-page quarterly outcome view.");
     await page.click("#btn-save-discovery");
@@ -222,5 +222,44 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.locator('.discovery-backlog-card button[data-backlog-action="delete"]').click();
     await page.click("#btn-confirm-delete-ok");
     await expect(page.locator(".discovery-backlog-card")).toHaveCount(0);
+  });
+
+  test("preserves Note richtext structure in Log Discovery Raw Notes", async ({ page }) => {
+    await page.goto("/");
+
+    // Create a discovery note via Discovery backlog -> Prep Note
+    await page.click('.nav-item[data-view="discovery"]');
+    await page.click("#btn-add-backlog");
+    await page.fill("#backlog-form-title", "Alex Rivera");
+    await page.fill("#backlog-form-topic", "Richtext Preservation");
+    await page.selectOption("#backlog-form-status", "Scheduled");
+    await page.click("#btn-save-backlog");
+
+    await page.locator('.discovery-backlog-card button[data-backlog-action="prep-note"]').first().click();
+    await expect(page.locator("#view-title")).toHaveText("Notes");
+
+    // Enter richtext (bold + bullet list) in the Note editor
+    const noteEditor = page.locator("#note-rich-editor");
+    await noteEditor.evaluate((el) => {
+      el.innerHTML = "<p><strong>Key Insight:</strong> Users want formatting.</p><ul><li>Bullet one</li><li>Bullet two</li></ul>";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await page.click("#btn-note-to-discovery");
+    await expect(page.locator("#discovery-edit-modal")).not.toHaveClass(/hidden/);
+
+    const rawEditor = page.locator("#discovery-form-raw");
+    await expect(rawEditor.locator("strong")).toHaveText("Key Insight:");
+    await expect(rawEditor.locator("ul li")).toHaveCount(2);
+
+    await page.click("#btn-save-discovery");
+    await expect(page.locator("#discovery-edit-modal")).toHaveClass(/hidden/);
+
+    // Open the saved discovery detail drawer and verify richtext is preserved
+    await page.locator(".discovery-card", { hasText: "Alex Rivera — Richtext Preservation" }).first().click();
+    await expect(page.locator("#discovery-detail-modal")).not.toHaveClass(/hidden/);
+    const detailRaw = page.locator("#discovery-detail-raw");
+    await expect(detailRaw.locator("strong")).toHaveText("Key Insight:");
+    await expect(detailRaw.locator("ul li")).toHaveCount(2);
   });
 });
