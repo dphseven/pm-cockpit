@@ -1299,7 +1299,7 @@
       <div class="discovery-drawer-header">
         <div class="discovery-drawer-badges" id="discovery-detail-badges"></div>
         <div class="discovery-drawer-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-detail">✦ Copy Prompt for Gemini</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-detail">✦ Analyze with Gemini</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-discovery-detail">Edit</button>
           <button type="button" class="btn btn-danger btn-sm" id="btn-delete-discovery-detail">Delete</button>
           <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-detail" aria-label="Close detail">✕</button>
@@ -1322,6 +1322,16 @@
       <div class="discovery-drawer-section" id="discovery-detail-tags-wrap">
         <h4>Tags</h4>
         <div id="discovery-detail-tags" class="discovery-chips-row"></div>
+      </div>
+      <div class="discovery-drawer-section" id="discovery-detail-analysis-wrap">
+        <h4>Analyzed Results</h4>
+        <div class="form-group" style="margin-bottom: 0;">
+          <textarea id="discovery-analyzed-results" rows="4" placeholder="Paste minified JSON from Gemini..."></textarea>
+        </div>
+        <div class="settings-actions-row" style="margin-top: 8px; display: flex; align-items: center; gap: 10px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ingest-analysis-data">Ingest Analysis Data</button>
+          <span class="settings-status-text" id="discovery-ingest-status" role="status"></span>
+        </div>
       </div>
       <div class="discovery-drawer-section">
         <h4>Raw Notes</h4>
