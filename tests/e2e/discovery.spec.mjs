@@ -262,4 +262,25 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(detailRaw.locator("strong")).toHaveText("Key Insight:");
     await expect(detailRaw.locator("ul li")).toHaveCount(2);
   });
+
+  test("persists discovery note metadata (isDiscovery, backlogId) across page reload", async ({ page }) => {
+    await page.goto("/");
+
+    await page.click('.nav-item[data-view="discovery"]');
+    await page.click("#btn-add-backlog");
+    await page.fill("#backlog-form-title", "Olivia Statman");
+    await page.fill("#backlog-form-topic", "UI Capabilities");
+    await page.selectOption("#backlog-form-status", "Scheduled");
+    await page.click("#btn-save-backlog");
+
+    await page.locator('.discovery-backlog-card button[data-backlog-action="prep-note"]').first().click();
+    await expect(page.locator("#view-title")).toHaveText("Notes");
+    await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
+
+    // Reload and verify the note still shows Log Discovery
+    await page.reload();
+    await page.click('.nav-item[data-view="notes"]');
+    await page.locator(".note-list-item", { hasText: "Olivia Statman" }).first().click();
+    await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
+  });
 });
