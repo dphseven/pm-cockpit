@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   ContractError,
@@ -11,7 +12,14 @@ import {
   validatePatchPayload,
   validateCreateNotePayload,
   validatePatchNotePayload,
+  validatePromoteIdeaPayload,
+  validatePromoteIdeaResponse,
 } from "../../cockpit-app/src/core/contracts.js";
+
+/** @param {string} name */
+function loadFixture(name) {
+  return JSON.parse(readFileSync(new URL(`../../contract-fixtures/${name}`, import.meta.url), "utf8"));
+}
 
 describe("core/contracts", () => {
   describe("validateEnvResponse", () => {
@@ -168,6 +176,82 @@ describe("core/contracts", () => {
       assert.throws(() => validatePatchNotePayload({ expectedUpdatedAt: "t1", other: 1 }), ContractError);
       assert.throws(() => validatePatchNotePayload({ expectedUpdatedAt: "t1", content: "   " }), ContractError);
       assert.throws(() => validatePatchNotePayload({ expectedUpdatedAt: "t1", title: 123 }), ContractError);
+    });
+
+    it("validates promoteIdea payloads against fixtures and rejects invalid shapes", () => {
+      const req = loadFixture("promote-idea.request.json");
+      const standalone = loadFixture("promote-idea.standalone.request.json");
+      assert.deepEqual(validatePromoteIdeaPayload(req), req);
+      assert.deepEqual(validatePromoteIdeaPayload(standalone), standalone);
+      assert.deepEqual(
+        validatePromoteIdeaPayload({
+          ideaId: "idea-1",
+          expectedIdeaUpdatedAt: "",
+          expectedProblemUpdatedAt: {},
+        }),
+        { ideaId: "idea-1", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: {} }
+      );
+      assert.deepEqual(
+        validatePromoteIdeaPayload({
+          ideaId: "idea-1",
+          expectedIdeaUpdatedAt: "",
+          expectedProblemUpdatedAt: {},
+          intent: { id: "int-custom", title: "Custom" },
+        }),
+        {
+          ideaId: "idea-1",
+          expectedIdeaUpdatedAt: "",
+          expectedProblemUpdatedAt: {},
+          intent: { id: "int-custom", title: "Custom" },
+        }
+      );
+
+      assert.throws(() => validatePromoteIdeaPayload(null), ContractError);
+      assert.throws(() => validatePromoteIdeaPayload({ ideaId: "", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: {} }), ContractError);
+      assert.throws(() => validatePromoteIdeaPayload({ ideaId: "i1", expectedIdeaUpdatedAt: 1, expectedProblemUpdatedAt: {} }), ContractError);
+      assert.throws(() => validatePromoteIdeaPayload({ ideaId: "i1", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: [] }), ContractError);
+      assert.throws(
+        () => validatePromoteIdeaPayload({ ideaId: "i1", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: { p1: 123 } }),
+        ContractError
+      );
+      assert.throws(
+        () => validatePromoteIdeaPayload({ ideaId: "i1", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: {}, intent: "bad" }),
+        ContractError
+      );
+      assert.throws(
+        () => validatePromoteIdeaPayload({ ideaId: "i1", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: {}, intent: { id: "" } }),
+        ContractError
+      );
+      assert.throws(
+        () => validatePromoteIdeaPayload({ ideaId: "i1", expectedIdeaUpdatedAt: "", expectedProblemUpdatedAt: {}, intent: { title: 42 } }),
+        ContractError
+      );
+    });
+
+    it("validates promoteIdea responses against fixture and rejects invalid shapes", () => {
+      const resp = loadFixture("promote-idea.response.json");
+      assert.deepEqual(validatePromoteIdeaResponse(resp), resp);
+
+      assert.throws(() => validatePromoteIdeaResponse(null), ContractError);
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, intent: null }), ContractError);
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, intent: { id: "", title: "X" } }), ContractError);
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, idea: null }), ContractError);
+      assert.throws(
+        () => validatePromoteIdeaResponse({ ...resp, idea: { ...resp.idea, status: "Exploring" } }),
+        ContractError
+      );
+      assert.throws(
+        () => validatePromoteIdeaResponse({ ...resp, idea: { ...resp.idea, promotedIntentId: "" } }),
+        ContractError
+      );
+      assert.throws(
+        () => validatePromoteIdeaResponse({ ...resp, idea: { ...resp.idea, promotedAt: 123 } }),
+        ContractError
+      );
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, updatedProblems: "bad" }), ContractError);
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, updatedProblems: [{ id: "", title: "P" }] }), ContractError);
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, missingProblemIds: "bad" }), ContractError);
+      assert.throws(() => validatePromoteIdeaResponse({ ...resp, missingProblemIds: [123] }), ContractError);
     });
   });
 });

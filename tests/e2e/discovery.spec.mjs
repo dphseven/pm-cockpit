@@ -283,4 +283,75 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.locator(".note-card", { hasText: "Olivia Statman" }).first().click();
     await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
   });
+
+  test("Settings About You Name saves cleanly, defaults Discovery/Backlog PM fields, and avoids clean-blur writes", async ({
+    page,
+    request,
+  }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html#/settings/appearance");
+    await page.click('.settings-tab[data-settings-tab="about"]');
+
+    const nameInput = page.locator("#settings-about-name");
+    await expect(nameInput).toHaveValue("PM");
+
+    // Clean blur emits zero PATCH requests
+    const patchUrls = [];
+    page.on("request", (req) => {
+      if (req.method() === "PATCH") patchUrls.push(req.url());
+    });
+    await nameInput.focus();
+    await nameInput.blur();
+    expect(patchUrls).toEqual([]);
+
+    // Update Name and wait for debounced/blur PATCH to /api/collection/profile
+    const [patchResp] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes("/api/collection/profile") && res.request().method() === "PATCH"
+      ),
+      (async () => {
+        await nameInput.fill("Alex Morgan");
+        await nameInput.blur();
+      })(),
+    ]);
+    expect(patchResp.status()).toBe(200);
+    await expect(page.locator("#settings-about-status")).toHaveText("Saved ✓");
+
+    // Reload and verify Name persists in Settings > About You
+    await page.reload();
+    await expect(page.locator("#settings-about-name")).toHaveValue("Alex Morgan");
+
+    // Navigate to Discovery -> Log Discovery defaults PM to "Alex Morgan"
+    await page.click('.nav-item[data-view="discovery"]');
+    await page.click("#btn-add-discovery");
+    await expect(page.locator("#discovery-form-pm")).toHaveValue("Alex Morgan");
+    await page.click("#btn-close-discovery-edit");
+
+    // Add Interview Session defaults PM to "Alex Morgan"
+    await page.click("#btn-add-backlog");
+    await expect(page.locator("#backlog-form-pm")).toHaveValue("Alex Morgan");
+    await page.fill("#backlog-form-title", "Session for Alex");
+    await page.click("#btn-save-backlog");
+
+    // Add a second Interview Session with a different PM and verify Upcoming PM filter
+    await page.click("#btn-add-backlog");
+    await page.fill("#backlog-form-title", "Session for Jordan");
+    await page.fill("#backlog-form-pm", "Jordan Lee");
+    await page.click("#btn-save-backlog");
+
+    await page.selectOption("#discovery-backlog-pm-filter", "Jordan Lee");
+    await expect(page.locator("#discovery-backlog-list")).toContainText("Session for Jordan");
+    await expect(page.locator("#discovery-backlog-list")).not.toContainText("Session for Alex");
+    await page.selectOption("#discovery-backlog-pm-filter", "all");
+    await expect(page.locator("#discovery-backlog-list")).toContainText("Session for Alex");
+
+    // Create a discovery entry with blank PM and verify editing it keeps PM blank
+    await page.click("#btn-add-discovery");
+    await page.fill("#discovery-form-title", "Legacy Blank PM Entry");
+    await page.fill("#discovery-form-pm", "");
+    await page.click("#btn-save-discovery");
+    await page.locator(".discovery-card", { hasText: "Legacy Blank PM Entry" }).first().click();
+    await page.click("#btn-edit-discovery-detail");
+    await expect(page.locator("#discovery-form-pm")).toHaveValue("");
+  });
 });

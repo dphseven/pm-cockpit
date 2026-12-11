@@ -338,4 +338,115 @@ describe("core/commandClient", () => {
     await pSlow;
     assert.equal(statuses[statuses.length - 1], "saved");
   });
+
+  it("promoteIdea validates payload/response, surfaces 409 CONFLICT & ALREADY_PROMOTED metadata, and enforces offline lock", async () => {
+    let boot = /** @type {"BOOTING" | "READY" | "OFFLINE_READONLY"} */ ("READY");
+    const calls = [];
+    let mode = "ok";
+
+    const validResponse = {
+      intent: { id: "int-1", title: "Role preview" },
+      idea: {
+        id: "idea-1",
+        title: "Role preview",
+        status: "Promoted",
+        promotedIntentId: "int-1",
+        promotedAt: "2026-12-11T12:00:00.000Z",
+      },
+      updatedProblems: [{ id: "prob-1", title: "P1", status: "Addressed", linkedIntentIds: ["int-1"] }],
+      missingProblemIds: [],
+    };
+
+    const client = createCommandClient({
+      resolveUrl: (p) => `/${p}`,
+      getBootState: () => boot,
+      setBootState: (s) => {
+        boot = s;
+      },
+      fetchImpl: async (url, init = {}) => {
+        calls.push({ url: String(url), method: init.method, body: init.body });
+        if (mode === "conflict") {
+          return makeResponse(
+            {
+              error: "Stale write on problem/prob-1",
+              code: "CONFLICT",
+              entity: "problem",
+              id: "prob-1",
+              currentUpdatedAt: "2026-12-10T15:30:00.000Z",
+            },
+            { ok: false, status: 409 }
+          );
+        }
+        if (mode === "already-promoted") {
+          return makeResponse(
+            {
+              error: "Idea is already promoted",
+              code: "ALREADY_PROMOTED",
+              entity: "idea",
+              id: "idea-1",
+              promotedIntentId: "int-existing",
+              currentUpdatedAt: "2026-12-10T15:30:00.000Z",
+            },
+            { ok: false, status: 409 }
+          );
+        }
+        return makeResponse(validResponse, { status: 201 });
+      },
+    });
+
+    const payload = {
+      ideaId: "idea-1",
+      expectedIdeaUpdatedAt: "2026-12-04T09:00:00.000Z",
+      expectedProblemUpdatedAt: { "prob-1": "2026-12-03T15:05:00.000Z" },
+      intent: { title: "Role preview" },
+    };
+
+    const res = await client.promoteIdea(payload);
+    assert.deepEqual(res, validResponse);
+    assert.equal(calls[0].url, "/api/commands/promote-idea");
+    assert.equal(calls[0].method, "POST");
+
+    mode = "conflict";
+    await assert.rejects(
+      () => client.promoteIdea(payload),
+      (err) =>
+        err instanceof CommandError &&
+        err.status === 409 &&
+        err.code === "CONFLICT" &&
+        err.entity === "problem" &&
+        err.entityId === "prob-1" &&
+        err.promotedIntentId === "" &&
+        err.currentUpdatedAt === "2026-12-10T15:30:00.000Z"
+    );
+
+    mode = "already-promoted";
+    await assert.rejects(
+      () => client.promoteIdea(payload),
+      (err) =>
+        err instanceof CommandError &&
+        err.status === 409 &&
+        err.code === "ALREADY_PROMOTED" &&
+        err.entity === "idea" &&
+        err.entityId === "idea-1" &&
+        err.promotedIntentId === "int-existing"
+    );
+
+    await assert.rejects(() => client.promoteIdea(/** @type {any} */ ({ ideaId: "" })), ContractError);
+
+    boot = "OFFLINE_READONLY";
+    await assert.rejects(
+      () => client.promoteIdea(payload),
+      (err) => err instanceof CommandError && err.code === "OFFLINE_READONLY"
+    );
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = /** @type {any} */ (async () => makeResponse({ mode: "standalone" }));
+    try {
+      const defaultFetchClient = createCommandClient({ getBootState: () => "READY" });
+      const env = await defaultFetchClient.getEnv();
+      assert.equal(env.mode, "standalone");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

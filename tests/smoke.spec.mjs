@@ -211,6 +211,10 @@ test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {
     await page.click('#ideas-add-form button[type="submit"]');
     await expect(page.locator("#ideas-list")).toContainText("Smoke Test Idea");
     await page.locator("[data-idea-promote]").first().click();
+    await expect(page.locator("#ideas-list")).not.toContainText("Smoke Test Idea");
+    await expect(page.locator("#btn-toggle-show-promoted")).toContainText("Show Promoted (1)");
+    await page.click("#btn-toggle-show-promoted");
+    await expect(page.locator("#ideas-list")).toContainText("Smoke Test Idea");
     await expect(page.locator("#ideas-list")).toContainText("Promoted");
 
     await page.click('.nav-item[data-view="intent"]');

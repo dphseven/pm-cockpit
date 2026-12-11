@@ -4,15 +4,17 @@
  * filtering, global search, and linked Discovery evidence inspection.
  *
  * Guidelines & Agent Considerations:
- * - Keep imports restricted to `../core/*` (never import from `ui/`, `integrations/`, or other `planes/`).
+ * - Never import from other `planes/` or `integrations/`. May import from `../core/*` and shared `../ui/lineageTimeline.js`.
  * - Always escape dynamic text with `escapeHtml()` when building HTML strings.
  * - Hydrates from `GET /data/problems-opportunities.json` when the local data server is active.
  */
 
 import { commandClient } from "../core/commandClient.js";
-import { store, ui } from "../core/state.js";
+import { resolveUpstreamLineage } from "../core/lineage.js";
+import { store, ui, els } from "../core/state.js";
 import { escapeHtml } from "../core/utils.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
+import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
 
 export const PROBLEM_TYPES = ["Problem", "Opportunity"];
 export const PROBLEM_ORIGINS = ["Customer Discovery", "Internal Stakeholder"];
@@ -34,7 +36,7 @@ function normalizeLinkedDiscovery(link) {
   };
 }
 
-function normalizeProblemItem(item) {
+export function normalizeProblemItem(item) {
   const safe = item && typeof item === "object" ? item : {};
   return {
     id: String(safe.id || `prob-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
@@ -46,6 +48,9 @@ function normalizeProblemItem(item) {
     status: PROBLEM_STATUSES.includes(safe.status) ? safe.status : "New",
     linkedDiscovery: Array.isArray(safe.linkedDiscovery)
       ? safe.linkedDiscovery.map(normalizeLinkedDiscovery).filter((l) => l.discoveryId)
+      : [],
+    linkedIntentIds: Array.isArray(safe.linkedIntentIds)
+      ? Array.from(new Set(safe.linkedIntentIds.map((id) => String(id || "").trim()).filter(Boolean)))
       : [],
     tags: Array.isArray(safe.tags)
       ? safe.tags.map((t) => String(t || "").trim()).filter(Boolean)
@@ -108,17 +113,24 @@ function netEvidenceScore(item) {
   return score;
 }
 
-function getFilteredProblems(allProblems) {
+export function getFilteredProblems(allProblems) {
+  const list = Array.isArray(allProblems) ? allProblems : [];
   const query = (ui.searchQuery || "").trim().toLowerCase();
-  return allProblems
+  const showAddressed = Boolean(ui.problemsShowAddressed);
+  const typeFilter = ui.problemsTypeFilter || "all";
+  const statusFilter = ui.problemsStatusFilter || "all";
+  const originFilter = ui.problemsOriginFilter || "all";
+
+  return list
     .filter((item) => {
-      if (ui.problemsTypeFilter !== "all" && item.type !== ui.problemsTypeFilter) return false;
-      if (ui.problemsStatusFilter !== "all") {
-        if (item.status !== ui.problemsStatusFilter) return false;
-      } else if (!query && (item.status === "Addressed" || item.status === "Parked")) {
-        return false;
+      if (typeFilter !== "all" && item.type !== typeFilter) return false;
+      if (statusFilter !== "all") {
+        if (item.status !== statusFilter) return false;
+      } else if (!query) {
+        if (item.status === "Parked") return false;
+        if (item.status === "Addressed" && !showAddressed) return false;
       }
-      if (ui.problemsOriginFilter !== "all" && item.origin !== ui.problemsOriginFilter) return false;
+      if (originFilter !== "all" && item.origin !== originFilter) return false;
       if (query) {
         const haystack = [
           item.id,
@@ -128,8 +140,9 @@ function getFilteredProblems(allProblems) {
           item.origin,
           item.source,
           item.status,
-          ...item.tags,
-          ...item.linkedDiscovery.map((l) => `${l.discoveryId} ${l.note}`),
+          ...(item.tags || []),
+          ...(item.linkedDiscovery || []).map((l) => `${l.discoveryId} ${l.note}`),
+          ...(item.linkedIntentIds || []),
         ]
           .join(" ")
           .toLowerCase();
@@ -171,7 +184,7 @@ function formatShortDate(iso) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function syncFilterControls() {
+function syncFilterControls(allProblems = store.problemsState?.problems || []) {
   const typeEl = document.getElementById("opp-type-filter");
   if (typeEl) {
     typeEl.value = ui.problemsTypeFilter;
@@ -186,6 +199,16 @@ function syncFilterControls() {
   if (originEl) {
     originEl.value = ui.problemsOriginFilter;
     originEl.classList.toggle("is-active", ui.problemsOriginFilter !== "all");
+  }
+  const toggleAddressedBtn = document.getElementById("btn-toggle-show-addressed");
+  if (toggleAddressedBtn) {
+    const addressedCount = (Array.isArray(allProblems) ? allProblems : []).filter(
+      (p) => p && p.status === "Addressed"
+    ).length;
+    const active = Boolean(ui.problemsShowAddressed);
+    toggleAddressedBtn.textContent = `Show Addressed (${addressedCount})`;
+    toggleAddressedBtn.classList.toggle("active", active);
+    toggleAddressedBtn.setAttribute("aria-pressed", active ? "true" : "false");
   }
   const hasFilters =
     ui.problemsTypeFilter !== "all" ||
@@ -373,6 +396,52 @@ function renderInspector(selected) {
     </div>
   `;
 
+  const linkedIntentIds = Array.isArray(selected.linkedIntentIds) ? selected.linkedIntentIds : [];
+  const intentsList = Array.isArray(store.state?.intents) ? store.state.intents : [];
+  const linkedIntentsHtml =
+    linkedIntentIds.length > 0
+      ? `
+        <div class="opp-inspector-section">
+          <div class="opp-section-header">
+            <h4>Linked Intents</h4>
+            <span class="tag">${linkedIntentIds.length}</span>
+          </div>
+          <div class="opp-evidence-list">
+            ${linkedIntentIds
+              .map((intentId) => {
+                const matchedIntent = intentsList.find((it) => it && it.id === intentId);
+                const label = matchedIntent?.title ? `${matchedIntent.title} ↗` : `${intentId} ↗`;
+                return `
+                  <div class="opp-idea-card">
+                    <div class="opp-evidence-top">
+                      ${matchedIntent?.status ? `<span class="tag">${escapeHtml(matchedIntent.status)}</span>` : ""}
+                      <button type="button" class="opp-disc-jump-btn" data-open-intent-id="${escapeHtml(intentId)}" title="Open in Intent">
+                        ${escapeHtml(label)}
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      `
+      : "";
+
+  const lineageHtml = `
+    <div class="opp-inspector-section" id="opp-inspector-lineage">
+      ${renderLineageTimelineHtml(
+        resolveUpstreamLineage("problem", selected.id, {
+          discoveryEntries,
+          problems: store.problemsState?.problems || [],
+          ideas: store.ideasState?.ideas || [],
+          intents: intentsList,
+        }),
+        { embedded: true }
+      )}
+    </div>
+  `;
+
   inspectorEl.innerHTML = `
     <div class="opp-inspector-body">
       <div class="opp-inspector-meta">
@@ -382,6 +451,11 @@ function renderInspector(selected) {
           <span class="opp-origin-badge">${escapeHtml(selected.origin)}</span>
         </div>
         <div class="opp-inspector-actions">
+          ${
+            selected.status === "Addressed"
+              ? `<button type="button" class="btn btn-xs btn-secondary" data-reopen-opp="${escapeHtml(selected.id)}" title="Re-open this addressed problem">Re-open Problem</button>`
+              : ""
+          }
           <button type="button" class="btn btn-xs btn-secondary" data-start-idea="${escapeHtml(selected.id)}" title="Start a new Idea linked to this ${escapeHtml(selected.type)}">+ Start Idea</button>
           <button type="button" class="btn btn-xs btn-secondary" data-edit-opp="${escapeHtml(selected.id)}" title="Edit this ${escapeHtml(selected.type)}">Edit</button>
           <button type="button" class="btn btn-xs btn-danger" data-delete-opp="${escapeHtml(selected.id)}" title="Delete this ${escapeHtml(selected.type)}">Delete</button>
@@ -414,6 +488,10 @@ function renderInspector(selected) {
 
       ${linkedIdeasHtml}
 
+      ${linkedIntentsHtml}
+
+      ${lineageHtml}
+
       <div class="opp-inspector-timestamps muted">
         <span>Created ${escapeHtml(formatShortDate(selected.createdAt))}</span>
         <span>Updated ${escapeHtml(formatShortDate(selected.updatedAt))}</span>
@@ -422,13 +500,41 @@ function renderInspector(selected) {
   `;
 }
 
+export async function reopenProblem(problemId) {
+  if (!problemId) return null;
+  const problems = Array.isArray(store.problemsState?.problems) ? [...store.problemsState.problems] : [];
+  const idx = problems.findIndex((p) => p && p.id === problemId);
+  if (idx < 0) return null;
+  const problem = problems[idx];
+  try {
+    const updated = await commandClient.patchItem("problems", problem.id, {
+      status: "Validated",
+      expectedUpdatedAt: typeof problem.updatedAt === "string" ? problem.updatedAt : "",
+    });
+    const normalized = normalizeProblemItem({
+      ...problem,
+      ...(updated && typeof updated === "object" ? updated : {}),
+      linkedIntentIds: Array.isArray(updated?.linkedIntentIds)
+        ? updated.linkedIntentIds
+        : problem.linkedIntentIds,
+    });
+    problems[idx] = normalized;
+    store.problemsState = { ...store.problemsState, problems };
+    renderOpportunities();
+    return normalized;
+  } catch (err) {
+    console.warn("Could not re-open problem:", err);
+    return null;
+  }
+}
+
 export function renderOpportunities() {
   const allProblems = Array.isArray(store.problemsState?.problems)
     ? store.problemsState.problems
     : [];
 
   renderMetrics(allProblems);
-  syncFilterControls();
+  syncFilterControls(allProblems);
 
   const filtered = getFilteredProblems(allProblems);
   if (!filtered.some((p) => p.id === ui.selectedProblemId)) {
@@ -442,9 +548,20 @@ export function renderOpportunities() {
 
 export function openProblemById(problemId) {
   if (!problemId) return;
+  ui.searchQuery = "";
+  const searchEl = els.searchInput || document.getElementById("intent-search");
+  if (searchEl) searchEl.value = "";
+  const target = (store.problemsState?.problems || []).find((p) => p && p.id === problemId);
   ui.problemsTypeFilter = "all";
-  ui.problemsStatusFilter = "all";
   ui.problemsOriginFilter = "all";
+  if (target?.status === "Addressed") {
+    ui.problemsStatusFilter = "all";
+    ui.problemsShowAddressed = true;
+  } else if (target?.status === "Parked") {
+    ui.problemsStatusFilter = "Parked";
+  } else {
+    ui.problemsStatusFilter = "all";
+  }
   ui.selectedProblemId = problemId;
   renderOpportunities();
 }
@@ -525,7 +642,10 @@ export function bindOpportunitiesEvents() {
             ...patchFields,
             expectedUpdatedAt,
           });
-          problems[idx] = normalizeProblemItem(updated);
+          problems[idx] = normalizeProblemItem({
+            ...existing,
+            ...(updated && typeof updated === "object" ? updated : {}),
+          });
           ui.selectedProblemId = problems[idx].id;
         } catch (err) {
           if (errEl) errEl.textContent = err?.message || "Could not update item.";
@@ -576,6 +696,11 @@ export function bindOpportunitiesEvents() {
     renderOpportunities();
   });
 
+  document.getElementById("btn-toggle-show-addressed")?.addEventListener("click", () => {
+    ui.problemsShowAddressed = !ui.problemsShowAddressed;
+    renderOpportunities();
+  });
+
   document.getElementById("btn-clear-opp-filters")?.addEventListener("click", () => {
     ui.problemsTypeFilter = "all";
     ui.problemsStatusFilter = "all";
@@ -603,6 +728,22 @@ export function bindOpportunitiesEvents() {
   });
 
   document.getElementById("opp-inspector")?.addEventListener("click", (e) => {
+    if (
+      e.target.closest("#opp-inspector-lineage") &&
+      handleLineageTimelineClick(e, {
+        openDiscoveryById: opportunitiesHooks.openDiscoveryById,
+        openProblemById,
+        openIdeaById: opportunitiesHooks.openIdeaById,
+        openIntentById: opportunitiesHooks.openIntentById,
+      })
+    ) {
+      return;
+    }
+    const reopenBtn = e.target.closest("[data-reopen-opp]");
+    if (reopenBtn) {
+      reopenProblem(reopenBtn.dataset.reopenOpp);
+      return;
+    }
     const startIdeaBtn = e.target.closest("[data-start-idea]");
     if (startIdeaBtn) {
       const probId = startIdeaBtn.dataset.startIdea;
@@ -646,6 +787,11 @@ export function bindOpportunitiesEvents() {
     const ideaBtn = e.target.closest("[data-open-idea-id]");
     if (ideaBtn) {
       opportunitiesHooks.openIdeaById?.(ideaBtn.dataset.openIdeaId);
+      return;
+    }
+    const intentBtn = e.target.closest("[data-open-intent-id]");
+    if (intentBtn) {
+      opportunitiesHooks.openIntentById?.(intentBtn.dataset.openIntentId);
     }
   });
 }

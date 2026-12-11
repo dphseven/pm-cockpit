@@ -480,6 +480,24 @@ function renderPulseAndFilters(metrics) {
     backlogFilterEl.value = ui.discoveryBacklogStatusFilter || "active";
   }
 
+  const backlogPmFilterEl = document.getElementById("discovery-backlog-pm-filter");
+  if (backlogPmFilterEl) {
+    const uniquePms = Array.from(
+      new Set(backlog.map((b) => String(b?.pm || "").trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    const hasUnassigned = backlog.some((b) => !String(b?.pm || "").trim());
+    const validValues = new Set(["all", ...uniquePms, ...(hasUnassigned ? ["__unassigned__"] : [])]);
+    if (!validValues.has(ui.discoveryBacklogPmFilter)) {
+      ui.discoveryBacklogPmFilter = "all";
+    }
+    backlogPmFilterEl.innerHTML = [
+      `<option value="all">All PMs</option>`,
+      ...uniquePms.map((pm) => `<option value="${escapeHtml(pm)}">${escapeHtml(pm)}</option>`),
+      ...(hasUnassigned ? [`<option value="__unassigned__">Unassigned</option>`] : []),
+    ].join("");
+    backlogPmFilterEl.value = ui.discoveryBacklogPmFilter || "all";
+  }
+
   document.querySelectorAll("#discovery-persona-filters .pill").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.persona === (ui.discoveryPersonaFilter || "all"));
   });
@@ -556,16 +574,28 @@ function renderDiscoveryStream(filteredEntries) {
 export function getFilteredBacklogItems(
   backlogList,
   statusFilter = "active",
-  pendingIds = new Set()
+  pendingIds = new Set(),
+  pmFilter = "all"
 ) {
   const list = Array.isArray(backlogList) ? [...backlogList] : [];
-  if (statusFilter === "all") return list;
-  if (statusFilter === "active") {
-    return list.filter(
+  let filtered;
+  if (statusFilter === "all") {
+    filtered = list;
+  } else if (statusFilter === "active") {
+    filtered = list.filter(
       (item) => !TERMINAL_BACKLOG_STATUSES.has(item.status) || pendingIds.has(item.id)
     );
+  } else {
+    filtered = list.filter((item) => item.status === statusFilter || pendingIds.has(item.id));
   }
-  return list.filter((item) => item.status === statusFilter || pendingIds.has(item.id));
+
+  if (pmFilter === "__unassigned__") {
+    return filtered.filter((item) => !String(item?.pm || "").trim());
+  }
+  if (pmFilter && pmFilter !== "all") {
+    return filtered.filter((item) => String(item?.pm || "").trim() === pmFilter);
+  }
+  return filtered;
 }
 
 function renderInterviewBacklog() {
@@ -573,7 +603,8 @@ function renderInterviewBacklog() {
   const countEl = document.getElementById("discovery-backlog-count");
   const allBacklog = store.discoveryState?.backlog || [];
   const statusFilter = ui.discoveryBacklogStatusFilter || "active";
-  const backlog = getFilteredBacklogItems(allBacklog, statusFilter, pendingCompletedBacklogIds);
+  const pmFilter = ui.discoveryBacklogPmFilter || "all";
+  const backlog = getFilteredBacklogItems(allBacklog, statusFilter, pendingCompletedBacklogIds, pmFilter);
   if (countEl) countEl.textContent = String(backlog.length);
   if (!listEl) return;
 
@@ -908,7 +939,8 @@ export function openDiscoveryModal(prefill = null) {
       : prefill?.linkedProblems || "";
   }
   if (pmInput) {
-    pmInput.value = isEdit ? prefill?.pm || "" : prefill?.pm ?? store.profileState?.name ?? "";
+    const prefillPm = typeof prefill?.pm === "string" ? prefill.pm.trim() : "";
+    pmInput.value = isEdit ? prefillPm : prefillPm || store.profileState?.name || "";
   }
   if (tagsInput) {
     tagsInput.value = Array.isArray(prefill?.tags) ? prefill.tags.join(", ") : prefill?.tags || "";
@@ -952,7 +984,8 @@ export function openBacklogModal(item = null) {
   if (statusInput) statusInput.value = BACKLOG_STATUSES.includes(item?.status) ? item.status : "Needs Scheduling";
   if (dateInput) dateInput.value = item?.scheduledDate || getLocalDateStr(0);
   if (pmInput) {
-    pmInput.value = isEdit ? item?.pm || "" : item?.pm ?? store.profileState?.name ?? "";
+    const itemPm = typeof item?.pm === "string" ? item.pm.trim() : "";
+    pmInput.value = isEdit ? itemPm : itemPm || store.profileState?.name || "";
   }
   if (problemsInput) {
     problemsInput.value = Array.isArray(item?.linkedProblems) ? item.linkedProblems.join(", ") : "";
@@ -979,6 +1012,7 @@ export function openDiscoveryFromNote({ note, text, html }) {
     date: note.date || getLocalDateStr(0),
     persona: linkedBacklog?.persona || "PM",
     type: linkedBacklog?.type || "Interview",
+    pm: linkedBacklog?.pm || "",
     linkedProblems: linkedBacklog?.linkedProblems || [],
     rawNotes: text || "",
     rawHtml: html || "",
@@ -1259,6 +1293,11 @@ export function bindDiscoveryEvents() {
 
   document.getElementById("discovery-backlog-status-filter")?.addEventListener("change", (e) => {
     ui.discoveryBacklogStatusFilter = e.target.value || "active";
+    renderInterviewBacklog();
+  });
+
+  document.getElementById("discovery-backlog-pm-filter")?.addEventListener("change", (e) => {
+    ui.discoveryBacklogPmFilter = e.target.value || "all";
     renderInterviewBacklog();
   });
 

@@ -1,0 +1,13 @@
+{
+  "ideaId": "idea-sample-1",
+  "expectedIdeaUpdatedAt": "2026-12-04T09:00:00.000Z",
+  "expectedProblemUpdatedAt": {
+    "prob-sample-1": "2026-12-03T15:05:00.000Z"
+  },
+  "intent": {
+    "title": "Interactive role-permission preview matrix",
+    "why": "Show a side-by-side capability matrix before confirming an invite.",
+    "team": "Activation",
+    "status": "not-started"
+  }
+}

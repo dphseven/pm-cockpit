@@ -1,0 +1,10 @@
+{
+  "ideaId": "idea-standalone-1",
+  "expectedIdeaUpdatedAt": "2026-12-05T10:00:00.000Z",
+  "expectedProblemUpdatedAt": {},
+  "intent": {
+    "title": "Keyboard command palette quick-jump",
+    "why": "Standalone productivity spark with zero linked problems.",
+    "status": "not-started"
+  }
+}

@@ -353,6 +353,9 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
         if path == "/api/notes":
             self._handle_note_post()
             return
+        if path == "/api/commands/promote-idea":
+            self._handle_promote_idea_command()
+            return
         if path.startswith("/api/collection/"):
             self._handle_collection_post(path[len("/api/collection/"):])
             return
@@ -618,6 +621,220 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             target_item["updatedAt"] = now_iso()
             save_collection_data(data_dir, name, data)
             self._send_json(200, target_item)
+
+    def _handle_promote_idea_command(self) -> None:
+        payload = self._read_json_body()
+        if payload is None:
+            return
+        if not isinstance(payload, dict):
+            self._send_json_error(400, "Promote payload must be a JSON object", code="BAD_REQUEST")
+            return
+
+        raw_idea_id = payload.get("ideaId")
+        if not isinstance(raw_idea_id, str) or not raw_idea_id.strip():
+            self._send_json_error(400, "Missing required field: ideaId", code="BAD_REQUEST")
+            return
+        idea_id = raw_idea_id.strip()
+        if not ID_RE.match(idea_id):
+            self._send_json_error(400, f"Invalid ideaId: {idea_id}", code="BAD_REQUEST")
+            return
+
+        expected_idea_ts = payload.get("expectedIdeaUpdatedAt")
+        if not isinstance(expected_idea_ts, str):
+            self._send_json_error(
+                400,
+                "expectedIdeaUpdatedAt must be a string",
+                code="BAD_REQUEST",
+            )
+            return
+
+        expected_prob_map = payload.get("expectedProblemUpdatedAt")
+        if not isinstance(expected_prob_map, dict) or any(
+            not isinstance(k, str) or not isinstance(v, str)
+            for k, v in expected_prob_map.items()
+        ):
+            self._send_json_error(
+                400,
+                "expectedProblemUpdatedAt must be an object mapping problemId to string",
+                code="BAD_REQUEST",
+            )
+            return
+
+        intent_overrides = payload.get("intent")
+        if intent_overrides is None:
+            intent_overrides = {}
+        elif not isinstance(intent_overrides, dict):
+            self._send_json_error(400, "intent must be a JSON object", code="BAD_REQUEST")
+            return
+
+        custom_intent_id = intent_overrides.get("id")
+        if custom_intent_id is not None:
+            if not isinstance(custom_intent_id, str) or not ID_RE.match(custom_intent_id.strip()):
+                self._send_json_error(400, f"Invalid intent.id: {custom_intent_id}", code="BAD_REQUEST")
+                return
+            custom_intent_id = custom_intent_id.strip()
+
+        data_dir = get_data_dir()
+        with DATA_LOCK:
+            ideas_data = load_collection_data(data_dir, "ideas")
+            if not isinstance(ideas_data, list):
+                self._send_json_error(500, "Corrupt ideas collection")
+                return
+            idea = next((x for x in ideas_data if isinstance(x, dict) and x.get("id") == idea_id), None)
+            if idea is None:
+                self._send_json_error(404, f"Idea not found: {idea_id}", code="NOT_FOUND")
+                return
+
+            current_idea_ts = str(idea.get("updatedAt") or "")
+            if expected_idea_ts != current_idea_ts:
+                self._send_json_error(
+                    409,
+                    f"Stale write on idea/{idea_id}",
+                    code="CONFLICT",
+                    extra={"entity": "idea", "id": idea_id, "currentUpdatedAt": current_idea_ts},
+                )
+                return
+
+            existing_promoted_id = str(idea.get("promotedIntentId") or "").strip()
+            if idea.get("status") == "Promoted" or existing_promoted_id:
+                self._send_json_error(
+                    409,
+                    f"Idea already promoted: {idea_id}",
+                    code="ALREADY_PROMOTED",
+                    extra={
+                        "entity": "idea",
+                        "id": idea_id,
+                        "promotedIntentId": existing_promoted_id,
+                        "currentUpdatedAt": current_idea_ts,
+                    },
+                )
+                return
+
+            intent_data = load_collection_data(data_dir, "intent")
+            if not isinstance(intent_data, dict):
+                self._send_json_error(500, "Corrupt intent collection")
+                return
+            intents_list = intent_data.setdefault("intents", [])
+            if not isinstance(intents_list, list):
+                self._send_json_error(500, "Corrupt intent.intents list")
+                return
+
+            if custom_intent_id:
+                if any(isinstance(x, dict) and x.get("id") == custom_intent_id for x in intents_list):
+                    self._send_json_error(
+                        409,
+                        f"Duplicate intent id: {custom_intent_id}",
+                        code="CONFLICT",
+                        extra={"entity": "intent", "id": custom_intent_id},
+                    )
+                    return
+                intent_id = custom_intent_id
+            else:
+                intent_id = f"int-{uuid.uuid4().hex[:10]}"
+
+            resolved_title = str(intent_overrides.get("title") or idea.get("title") or "").strip()
+            if not resolved_title:
+                self._send_json_error(400, "Missing required field: intent.title", code="BAD_REQUEST")
+                return
+
+            problems_data = load_collection_data(data_dir, "problems")
+            if not isinstance(problems_data, list):
+                self._send_json_error(500, "Corrupt problems collection")
+                return
+
+            raw_problem_ids = idea.get("problemIds")
+            dedup_problem_ids: list[str] = []
+            seen_pids: set[str] = set()
+            if isinstance(raw_problem_ids, list):
+                for raw_pid in raw_problem_ids:
+                    pid = str(raw_pid or "").strip()
+                    if pid and pid not in seen_pids:
+                        seen_pids.add(pid)
+                        dedup_problem_ids.append(pid)
+
+            problem_by_id = {
+                x["id"]: x for x in problems_data if isinstance(x, dict) and isinstance(x.get("id"), str)
+            }
+            resolved_problems: list[dict] = []
+            missing_problem_ids: list[str] = []
+            for pid in dedup_problem_ids:
+                prob = problem_by_id.get(pid)
+                if prob is None:
+                    missing_problem_ids.append(pid)
+                    continue
+                current_prob_ts = str(prob.get("updatedAt") or "")
+                if pid not in expected_prob_map or expected_prob_map[pid] != current_prob_ts:
+                    self._send_json_error(
+                        409,
+                        f"Stale write on problem/{pid}",
+                        code="CONFLICT",
+                        extra={"entity": "problem", "id": pid, "currentUpdatedAt": current_prob_ts},
+                    )
+                    return
+                resolved_problems.append(prob)
+
+            ts = now_iso()
+            created_intent = {
+                "start": "",
+                "end": "",
+                "sdlcStage": "",
+                "status": "not-started",
+                "product": "",
+                "team": "",
+                "engLead": "",
+                "why": str(idea.get("description") or ""),
+                "scope": "",
+                "waitingOn": "",
+                "docs": [],
+                "epics": [],
+            }
+            for k, v in intent_overrides.items():
+                if k not in ("id", "sourceIdeaId", "problemIds", "createdAt", "updatedAt"):
+                    created_intent[k] = copy.deepcopy(v)
+            created_intent["id"] = intent_id
+            created_intent["title"] = resolved_title
+            created_intent["sourceIdeaId"] = idea_id
+            created_intent["problemIds"] = list(dedup_problem_ids)
+            created_intent["createdAt"] = ts
+            created_intent["updatedAt"] = ts
+
+            intents_list.append(created_intent)
+
+            idea["status"] = "Promoted"
+            idea["promotedIntentId"] = intent_id
+            idea["promotedAt"] = ts
+            idea["updatedAt"] = ts
+
+            updated_problems: list[dict] = []
+            for prob in resolved_problems:
+                prob["status"] = "Addressed"
+                existing_links = prob.get("linkedIntentIds")
+                linked_intent_ids: list[str] = []
+                if isinstance(existing_links, list):
+                    for lid in existing_links:
+                        clean_lid = str(lid or "").strip()
+                        if clean_lid and clean_lid not in linked_intent_ids:
+                            linked_intent_ids.append(clean_lid)
+                if intent_id not in linked_intent_ids:
+                    linked_intent_ids.append(intent_id)
+                prob["linkedIntentIds"] = linked_intent_ids
+                prob["updatedAt"] = ts
+                updated_problems.append(prob)
+
+            save_collection_data(data_dir, "intent", intent_data)
+            save_collection_data(data_dir, "ideas", ideas_data)
+            if updated_problems:
+                save_collection_data(data_dir, "problems", problems_data)
+
+        self._send_json(
+            201,
+            {
+                "intent": created_intent,
+                "idea": idea,
+                "updatedProblems": updated_problems,
+                "missingProblemIds": missing_problem_ids,
+            },
+        )
 
     def _handle_collection_delete(self, raw_suffix: str) -> None:
         parts = [urllib.parse.unquote(p).strip() for p in raw_suffix.split("/") if p]

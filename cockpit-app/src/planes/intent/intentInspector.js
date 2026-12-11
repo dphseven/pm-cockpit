@@ -16,7 +16,9 @@ import { store, ui, els } from "../../core/state.js";
 import { isSafeUrl, escapeHtml, normalizeEpicsList } from "../../core/utils.js";
 import { normalizeSpanInput } from "../../core/span.js";
 import { sanitizeTodoHtml, attachRichTextBehaviors } from "../../core/richText.js";
+import { resolveUpstreamLineage } from "../../core/lineage.js";
 import { render } from "../../ui/navigation.js";
+import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../../ui/lineageTimeline.js";
 import { createIntentItem, patchIntentItem, deleteIntentItem } from "./intentStore.js";
 
 /** @type {Set<string>} */
@@ -73,8 +75,25 @@ export function renderInspector() {
   renderInspectorDocs();
   document.getElementById("epic-assign-popover")?.classList.add("hidden");
   renderInspectorEpics(item);
+  renderInspectorLineage(item);
   els.saveFeedback.classList.remove("is-saving");
   els.saveFeedback.textContent = "";
+}
+
+function renderInspectorLineage(item) {
+  const container = document.getElementById("field-lineage-timeline");
+  if (!container) return;
+  if (!item || !item.id) {
+    container.innerHTML = "";
+    return;
+  }
+  const lineage = resolveUpstreamLineage("intent", item.id, {
+    discoveryEntries: store.discoveryState?.entries || [],
+    problems: store.problemsState?.problems || [],
+    ideas: store.ideasState?.ideas || [],
+    intents: store.state?.intents || [],
+  });
+  container.innerHTML = renderLineageTimelineHtml(lineage);
 }
 
 function getKnownEpicsFromJira() {
@@ -731,6 +750,9 @@ export function bindInspectorEvents() {
   document.getElementById("btn-new-intent-epic")?.addEventListener("click", () => {
     if (!ui.selectedId) return;
     inspectorCallbacks.openJiraCreateModal?.("Epic", { intentId: ui.selectedId });
+  });
+  document.getElementById("field-lineage-timeline")?.addEventListener("click", (e) => {
+    handleLineageTimelineClick(e, inspectorCallbacks);
   });
   document.addEventListener("click", (e) => {
     const pop = document.getElementById("epic-assign-popover");
