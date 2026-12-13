@@ -11,7 +11,7 @@
  *   renderer in `registerNavigationHooks(...)`.
  */
 
-import { ENV, loadEnvFromServer, resolveAssetUrl, applyEnvironmentUi, isApiAvailable } from "./core/env.js";
+import { ENV, loadEnvFromServer, applyEnvironmentUi, isApiAvailable } from "./core/env.js";
 await loadEnvFromServer();
 import { loadJiraAdapter } from "./core/adapterLoader.js";
 import { store, ui, els, THEME_KEY, VIEW_KEY, loadViewPrefs, saveViewPrefs, registerPrefsHooks, getBootState, setBootState } from "./core/state.js";
@@ -19,7 +19,7 @@ import { commandClient } from "./core/commandClient.js";
 import { getLocalDateStr } from "./core/utils.js";
 import { closeMediaLightbox } from "./core/media.js";
 import { closeConfirmDeleteModal } from "./core/confirmModal.js";
-const { normalizeJiraPayload } = await loadJiraAdapter();
+const { normalizeJiraPayload, getPiCalendar } = await loadJiraAdapter();
 import {
   registerNavigationHooks,
   DEFAULT_VIEW,
@@ -202,12 +202,17 @@ function renderDate() {
 
 async function loadPiCalendar() {
   try {
-    const url = ENV.piCalendarUrl || resolveAssetUrl("reference-data/pi-calendar.json");
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data && Array.isArray(data.sprints)) {
-      store.piCalendar = data.sprints;
+    const sprints = await getPiCalendar(store.jiraState);
+    if (Array.isArray(sprints)) {
+      store.piCalendar = sprints.filter(
+        (s) =>
+          s &&
+          typeof s.pi === "string" &&
+          s.pi &&
+          typeof s.sprint === "number" &&
+          typeof s.startDate === "string" &&
+          typeof s.endDate === "string"
+      );
       ensureCustomRangeDefaults();
       populateCustomSelects();
       renderJira();
@@ -216,8 +221,8 @@ async function loadPiCalendar() {
         renderRoadmap();
       }
     }
-  } catch {
-    // Ignore fetch errors (e.g. file:// origin); manual sprintEndDate still works
+  } catch (err) {
+    console.warn("[pm-cockpit] Failed to load PI calendar from Jira adapter:", err);
   }
 }
 

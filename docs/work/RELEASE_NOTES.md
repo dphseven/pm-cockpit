@@ -1,8 +1,8 @@
 # PM Cockpit — Release Notes
 
-## `v2.2.0` — Rich-Text Editors & Jira `v2-token` Standardization
+## `v2.2.0` — Rich-Text Editors, Jira `v2-token` Standardization & Adapter PI Calendar
 
-**Contract Impact:** `BREAKING` (Retired `ENV.jira.defaultApiMode` from `GET /api/env`; `v2-token` is the sole Jira auth dialect)
+**Contract Impact:** `BREAKING` (Retired `ENV.jira.defaultApiMode` from `GET /api/env`; `v2-token` is the sole Jira auth dialect; added `getPiCalendar(config)` to the Jira adapter interface)
 
 ### Summary of Changes
 1. **Rich-Text Editors (`cockpit-app/`):**
@@ -10,9 +10,15 @@
    - Added `htmlToJiraWiki(html)` in `jiraAdapter.default.js` to serialize formatted Jira issue descriptions to Jira Wiki Markup for REST API v2.
 2. **Jira `v2-token` Standardization:**
    - Removed `v3-cloud` and `v2-sso` auth dialects, `#jira-api-version`, and `#jira-email` from `cockpit-app/`.
+3. **Work-Domain PI Calendar (`cockpit-app/`):**
+   - Added `getPiCalendar(config = {})` to `cockpit-app/src/integrations/jiraAdapter.default.js` (returns `[]` by default).
+   - Updated `loadPiCalendar()` in `cockpit-app/src/main.js` to call `getPiCalendar(store.jiraState)` from the loaded Jira adapter instead of fetching `reference-data/pi-calendar.json`.
+   - Removed the hardcoded work-specific `cockpit-app/reference-data/pi-calendar.json`.
 
-### Adapter Action Required (`pm-cockpit-work/server.py`)
-1. Remove `defaultApiMode` from the `GET /api/env` `jira` object (optional; unknown keys are ignored, but clean configs should omit it).
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+1. **`server.py`:** Remove `defaultApiMode` from the `GET /api/env` `jira` object (optional; unknown keys are ignored, but clean configs should omit it). No changes required for PI calendar (`/adapters/jiraAdapter.js` and `/proxy` already handle it).
+2. **`~/.pm-cockpit/adapters/jiraAdapter.js`:** Implement `export async function getPiCalendar(config)` returning `Array<{ pi, sprint, label, startDate, endDate }>` per `docs/work/PORT_CONTRACT.md` §8.
+3. **`~/.pm-cockpit/reference-data/pi-calendar.json`:** Deprecated; no longer read by `cockpit-app/`.
 
 ---
 

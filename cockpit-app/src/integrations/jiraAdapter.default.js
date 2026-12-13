@@ -261,3 +261,13 @@ export async function updateIssueStatus(config, { key, newStatus, comment }) {
     await jiraFetch(commentUrl, commentOpts, config);
   }
 }
+
+/**
+ * Return normalized PI/sprint calendar entries for the current environment.
+ * Override in `~/.pm-cockpit/adapters/jiraAdapter.js` to supply work-specific PIs/sprints.
+ * @param {object} [config]
+ * @returns {Promise<Array<{ pi: string, sprint: number, label: string, startDate: string, endDate: string }>>}
+ */
+export async function getPiCalendar(config = {}) {
+  return [];
+}
