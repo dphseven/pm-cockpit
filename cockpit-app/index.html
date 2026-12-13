@@ -472,6 +472,9 @@
                   <button type="button" class="btn btn-xs btn-secondary" id="btn-process-todos" title="Pull @todo items into To-Dos">
                     Add To-Dos
                   </button>
+                  <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-convert-to-discovery" title="Convert this note into a Discovery note">
+                    ✦ Convert to Discovery
+                  </button>
                   <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-note-to-discovery" title="Log this discovery note as a Discovery insight">
                     ✦ Log Discovery
                   </button>
@@ -1368,6 +1371,12 @@
         <input type="hidden" id="discovery-form-id" />
         <input type="hidden" id="discovery-form-backlog-id" />
         <input type="hidden" id="discovery-form-source-note-id" />
+        <div class="form-group hidden" id="discovery-form-backlog-group">
+          <label for="discovery-form-backlog-select">Link to Discovery Backlog (optional)</label>
+          <select id="discovery-form-backlog-select">
+            <option value="">None (standalone discovery)</option>
+          </select>
+        </div>
         <div class="form-group">
           <label for="discovery-form-title">Title</label>
           <input type="text" id="discovery-form-title" required placeholder="e.g. PMs spend 30m/week reconciling sprint scope" />

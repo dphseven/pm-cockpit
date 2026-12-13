@@ -37,6 +37,7 @@ function serializeNoteMarkdown(note) {
     date: note.date || getLocalDateStr(0),
     ...(note.starred ? { starred: true } : {}),
     ...(note.isDiscovery ? { isDiscovery: true } : {}),
+    ...(note.source ? { source: note.source } : {}),
     ...(note.backlogId ? { backlogId: note.backlogId } : {}),
     ...(note.discoveryId ? { discoveryId: note.discoveryId } : {}),
     ...(Array.isArray(note.discoveryIds) && note.discoveryIds.length ? { discoveryIds: note.discoveryIds } : {}),
@@ -70,6 +71,7 @@ function parseNoteMarkdown(item) {
     html: content,
     starred: Boolean(meta.starred),
     isDiscovery: Boolean(meta.isDiscovery),
+    source: typeof meta.source === "string" ? meta.source : undefined,
     backlogId: typeof meta.backlogId === "string" ? meta.backlogId : undefined,
     discoveryId: typeof meta.discoveryId === "string" ? meta.discoveryId : undefined,
     discoveryIds: Array.isArray(meta.discoveryIds) ? meta.discoveryIds : undefined,
@@ -428,10 +430,14 @@ export function renderNotesList() {
 }
 
 export function updateNoteActionButtonsVisibility(note) {
+  const isDiscoveryNote = Boolean(note && (note.isDiscovery || note.backlogId));
+  const hasLoggedDiscovery = Boolean(note && note.discoveryId);
+  const btnConvertToDisc = document.getElementById("btn-convert-to-discovery");
+  if (btnConvertToDisc) {
+    btnConvertToDisc.classList.toggle("hidden", !note || isDiscoveryNote || hasLoggedDiscovery);
+  }
   const btnNoteToDisc = document.getElementById("btn-note-to-discovery");
   if (btnNoteToDisc) {
-    const isDiscoveryNote = Boolean(note && (note.isDiscovery || note.backlogId));
-    const hasLoggedDiscovery = Boolean(note && note.discoveryId);
     btnNoteToDisc.classList.toggle("hidden", !isDiscoveryNote || hasLoggedDiscovery);
   }
   const btnNoteViewDisc = document.getElementById("btn-note-view-discovery");
@@ -774,6 +780,42 @@ export async function createNoteFromDiscoveryBacklog(backlogItem) {
   return note.id;
 }
 
+export async function convertSelectedNoteToDiscovery() {
+  if (ui.notesSaveTimer) {
+    clearTimeout(ui.notesSaveTimer);
+    ui.notesSaveTimer = null;
+  }
+  const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
+  if (!note || note.isDiscovery || note.backlogId || note.discoveryId) return false;
+
+  dirtyNoteIds.delete(note.id);
+  const snapshot = { ...note };
+  if (els.noteTitleInput) {
+    note.title = els.noteTitleInput.value.trim() || "Untitled Meeting";
+  }
+  const currentRawHtml = els.noteRichEditor ? els.noteRichEditor.innerHTML : note.html || "";
+  const existingHtml = sanitizeTodoHtml(currentRawHtml).trim();
+  const headerHtml =
+    `<p><strong>Persona:</strong> PM · <strong>Type:</strong> Interview</p>` +
+    `<p><strong>Topic:</strong> ${escapeHtml(note.title || "General")}</p>` +
+    `<p><strong>Linked Problems:</strong> None</p>` +
+    `<p><strong>Session Notes:</strong></p>`;
+  const combinedHtml = existingHtml && existingHtml !== "<p><br></p>"
+    ? sanitizeTodoHtml(`${headerHtml}${existingHtml}`)
+    : sanitizeTodoHtml(`${headerHtml}<p><br></p>`);
+
+  note.html = combinedHtml;
+  note.isDiscovery = true;
+  note.source = "manual_promoted";
+
+  if (els.noteRichEditor && ui.selectedNoteId === note.id) {
+    els.noteRichEditor.innerHTML = note.html;
+  }
+  renderNotesList();
+  updateNoteActionButtonsVisibility(note);
+  return patchNoteWithRollback(note, snapshot);
+}
+
 export function openNoteById(noteId) {
   const note = store.notesState.notes.find((n) => n.id === noteId);
   if (!note) return;
@@ -936,6 +978,9 @@ export function bindNotesEvents() {
     }
   });
   document.getElementById("btn-process-todos")?.addEventListener("click", processNoteTodoTags);
+  document.getElementById("btn-convert-to-discovery")?.addEventListener("click", () => {
+    convertSelectedNoteToDiscovery();
+  });
   document.getElementById("btn-note-to-discovery")?.addEventListener("click", () => {
     flushPendingNoteSave();
     const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);

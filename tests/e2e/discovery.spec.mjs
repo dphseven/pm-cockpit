@@ -354,4 +354,63 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.click("#btn-edit-discovery-detail");
     await expect(page.locator("#discovery-form-pm")).toHaveValue("");
   });
+
+  test("converts an ad-hoc meeting note to discovery, persists, and links to an unlogged backlog item on log", async ({
+    page,
+  }) => {
+    // 1. Seed an unlogged Discovery Backlog session
+    await page.goto("/index.html#/discovery");
+    await page.click("#btn-add-backlog");
+    await page.fill("#backlog-form-title", "Customer A");
+    await page.selectOption("#backlog-form-persona", "Engineer");
+    await page.fill("#backlog-form-topic", "Export Workflow");
+    await page.fill("#backlog-form-problems", "Manual Reporting");
+    await page.click("#btn-save-backlog");
+    await expect(page.locator("#discovery-backlog-list")).toContainText("Customer A");
+
+    // 2. Create a regular meeting note (not scaffolded) and type notes
+    await page.click('.nav-item[data-view="notes"]');
+    await page.click("#btn-new-intent");
+    await expect(page.locator("#note-title-input")).toHaveValue("Untitled Meeting");
+    await page.fill("#note-title-input", "Customer A Sync");
+    await page.click("#note-rich-editor");
+    await page.keyboard.type("Spoke about slow exports");
+
+    await expect(page.locator("#btn-convert-to-discovery")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
+
+    // 3. Convert to Discovery (1-click) -> prepends template, preserves existing text, swaps buttons
+    const patchPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/notes/") && res.request().method() === "PATCH" && res.status() === 200
+    );
+    await page.click("#btn-convert-to-discovery");
+    await patchPromise;
+
+    await expect(page.locator("#note-rich-editor")).toContainText("Session Notes:");
+    await expect(page.locator("#note-rich-editor")).toContainText("Spoke about slow exports");
+    await expect(page.locator("#btn-convert-to-discovery")).toHaveClass(/hidden/);
+    await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
+
+    // Reload and verify conversion persisted
+    await page.reload();
+    await page.locator(".note-card", { hasText: "Customer A Sync" }).first().click();
+    await expect(page.locator("#btn-note-to-discovery")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#note-rich-editor")).toContainText("Spoke about slow exports");
+
+    // 4. Log Discovery and link to the unlogged backlog item
+    await page.click("#btn-note-to-discovery");
+    await expect(page.locator("#discovery-form-backlog-group")).not.toHaveClass(/hidden/);
+    const backlogOptValue = await page
+      .locator("#discovery-form-backlog-select option", { hasText: "Customer A" })
+      .getAttribute("value");
+    await page.selectOption("#discovery-form-backlog-select", backlogOptValue);
+    await expect(page.locator("#discovery-form-persona")).toHaveValue("Engineer");
+    await expect(page.locator("#discovery-form-problems")).toHaveValue("Manual Reporting");
+
+    await page.fill("#discovery-form-summary", "Exports take 4 minutes");
+    await page.click("#btn-save-discovery");
+
+    await expect(page.locator(".discovery-card").first()).toContainText("Customer A Sync");
+    await expect(page.locator("#discovery-backlog-list")).not.toContainText("Customer A");
+  });
 });
