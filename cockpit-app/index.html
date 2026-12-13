@@ -1135,15 +1135,12 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="jira-create-priority">Priority</label>
-            <select id="jira-create-priority">
-              <option value="Critical">Critical</option>
-              <option value="Major">Major</option>
-              <option value="Highest">Highest</option>
-              <option value="High">High</option>
-              <option value="Medium" selected>Medium</option>
-              <option value="Low">Low</option>
-            </select>
+            <label for="jira-create-priority-btn">Priority</label>
+            <input type="hidden" id="jira-create-priority" value="Medium" />
+            <div class="jira-prio-select" id="jira-prio-select">
+              <button type="button" class="jira-prio-trigger" id="jira-create-priority-btn" aria-haspopup="listbox" aria-expanded="false"></button>
+              <ul class="jira-prio-menu hidden" id="jira-create-priority-menu" role="listbox" aria-label="Priority"></ul>
+            </div>
           </div>
         </div>
         <div class="form-group">

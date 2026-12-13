@@ -193,6 +193,9 @@ export function openJiraCreateModal(issueType = "Story", opts = {}) {
     statusEl.textContent = "";
   }
   modal.classList.remove("hidden");
+  setJiraCreatePriority("Medium");
+  document.getElementById("jira-create-priority-menu")?.classList.add("hidden");
+  document.getElementById("jira-create-priority-btn")?.setAttribute("aria-expanded", "false");
   document.getElementById("jira-create-summary").focus();
 }
 
@@ -391,15 +394,101 @@ export function bucketEpicsByPi(epics, currentPi, nextPi) {
 }
 
 const JIRA_PRIORITY_RANK = {
-  highest: 5,
-  critical: 5,
-  blocker: 5,
-  high: 4,
-  medium: 3,
-  normal: 3,
-  low: 2,
-  lowest: 1,
+  blocker: 10,
+  critical: 9,
+  major: 8,
+  highest: 7,
+  high: 6,
+  medium: 5,
+  low: 4,
+  lowest: 3,
+  minor: 2,
+  trivial: 1,
 };
+
+const JIRA_PRIORITY_SVGS = {
+  blocker:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<circle cx="8" cy="8" r="6" fill="#FF5630"/>` +
+    `<rect x="4.5" y="7.1" width="7" height="1.8" rx="0.9" fill="#FFFFFF"/>` +
+    `</svg>`,
+  critical:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M8 2.5L13 5.8V13.2L8 10.6L3 13.2V5.8L8 2.5Z" fill="#FF6B4A"/>` +
+    `</svg>`,
+  major:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M4.2 6.5L8 3.2L11.8 6.5M4.2 9.7L8 6.4L11.8 9.7M4.2 12.9L8 9.6L11.8 12.9" fill="none" stroke="#FF6B4A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`,
+  highest:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M4.2 7.8L8 4.3L11.8 7.8M4.2 11.7L8 8.2L11.8 11.7" fill="none" stroke="#FF5630" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`,
+  high:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M4 10L8 6L12 10" fill="none" stroke="#FF5630" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`,
+  medium:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M3.8 6.2H12.2M3.8 9.8H12.2" fill="none" stroke="#FFAB00" stroke-width="2" stroke-linecap="round"/>` +
+    `</svg>`,
+  low:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M4 6L8 10L12 6" fill="none" stroke="#2684FF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`,
+  lowest:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M4.2 4.3L8 7.8L11.8 4.3M4.2 8.2L8 11.7L11.8 8.2" fill="none" stroke="#2684FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`,
+  minor:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<path d="M4.2 3.1L8 6.4L11.8 3.1M4.2 6.3L8 9.6L11.8 6.3M4.2 9.5L8 12.8L11.8 9.5" fill="none" stroke="#2684FF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`,
+  trivial:
+    `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">` +
+    `<circle cx="8" cy="8" r="4.8" fill="none" stroke="#7A869A" stroke-width="1.8"/>` +
+    `</svg>`,
+};
+
+/**
+ * Render an inline Atlassian-style SVG priority icon, or "" if priority is blank/unknown.
+ */
+export function renderJiraPriorityIcon(priority) {
+  const raw = String(priority || "").trim();
+  if (!raw) return "";
+  const svg = JIRA_PRIORITY_SVGS[raw.toLowerCase()];
+  if (!svg) return "";
+  const label = `Priority: ${escapeHtml(raw)}`;
+  return `<span class="jira-prio-icon" title="${label}" aria-label="${label}">${svg}</span>`;
+}
+
+/**
+ * Render a Jira status pill using the app's existing status pill styling.
+ */
+export function renderJiraStatusPill(issue) {
+  const status = String(issue?.status || "").trim();
+  if (!status) return "";
+  let cls = "";
+  if (/block|flag|imped/i.test(status)) {
+    cls = "is-blocked";
+  } else if (issue?.statusCategory === "done") {
+    cls = "is-done";
+  } else if (issue?.statusCategory === "inprogress") {
+    cls = "is-inprogress";
+  }
+  return `<span class="epic-status-pill${cls ? ` ${cls}` : ""}">${escapeHtml(status)}</span>`;
+}
+
+function renderJiraMiniRow(issue) {
+  return (
+    `<li>` +
+    `${renderJiraPriorityIcon(issue.priority)}` +
+    `${renderJiraKeyEl(issue.key)}` +
+    `<span class="jira-mini-summary">${escapeHtml(issue.summary)}</span>` +
+    `${renderJiraStatusPill(issue)}` +
+    `</li>`
+  );
+}
 
 /**
  * Sort comparator for Jira epics: priority descending, then key/ID ascending (numeric).
@@ -418,7 +507,7 @@ function renderEpicWidget(bodyId, countId, epics, query) {
   const bodyEl = document.getElementById(bodyId);
   const countEl = document.getElementById(countId);
   const filtered = (query
-    ? epics.filter((ep) => `${ep.key} ${ep.summary} ${ep.priority}`.toLowerCase().includes(query))
+    ? epics.filter((ep) => `${ep.key} ${ep.summary} ${ep.priority} ${ep.status}`.toLowerCase().includes(query))
     : [...epics]
   ).sort(compareEpicsByPriorityAndKey);
   if (countEl) countEl.textContent = filtered.length;
@@ -427,15 +516,8 @@ function renderEpicWidget(bodyId, countId, epics, query) {
     bodyEl.innerHTML = `<p class="muted">${query ? "No matching epics." : "No epics loaded."}</p>`;
     return;
   }
-  const prioClass = (p) => `prio-${String(p || "low").toLowerCase()}`;
   bodyEl.innerHTML = `<ul class="jira-mini-list">` +
-    filtered.map((ep) =>
-      `<li>` +
-      `${renderJiraKeyEl(ep.key)}` +
-      `<span class="jira-mini-summary">${escapeHtml(ep.summary)}</span>` +
-      `<span class="jira-epic-prio ${prioClass(ep.priority)}">${escapeHtml(ep.priority)}</span>` +
-      `</li>`
-    ).join("") +
+    filtered.map(renderJiraMiniRow).join("") +
     `</ul>`;
 }
 
@@ -550,7 +632,7 @@ export function renderJira() {
   const blocked = issues.filter((i) => {
     if (!/block|flag|imped/i.test(i.status)) return false;
     if (!jiraQuery) return true;
-    return `${i.key} ${i.summary} ${i.assignee}`.toLowerCase().includes(jiraQuery);
+    return `${i.key} ${i.summary} ${i.assignee} ${i.priority} ${i.status}`.toLowerCase().includes(jiraQuery);
   });
   const blockedCountEl = document.getElementById("jira-blocked-count");
   if (blockedCountEl) blockedCountEl.textContent = blocked.length;
@@ -561,15 +643,100 @@ export function renderJira() {
       blockedEl.innerHTML = `<p class="muted">No blocked or flagged tickets.</p>`;
     } else {
       blockedEl.innerHTML = `<ul class="jira-mini-list">` +
-        blocked.map((i) =>
-          `<li>${renderJiraKeyEl(i.key)}<span class="jira-mini-summary">${escapeHtml(i.summary)}</span></li>`
-        ).join("") +
+        blocked.map(renderJiraMiniRow).join("") +
         `</ul>`;
     }
   }
 }
 
+const JIRA_PRIORITY_OPTIONS = [
+  "Blocker",
+  "Critical",
+  "Major",
+  "Highest",
+  "High",
+  "Medium",
+  "Low",
+  "Lowest",
+  "Minor",
+  "Trivial",
+];
+
+function setJiraCreatePriority(value) {
+  const input = document.getElementById("jira-create-priority");
+  const btn = document.getElementById("jira-create-priority-btn");
+  const menu = document.getElementById("jira-create-priority-menu");
+  const chosen = JIRA_PRIORITY_OPTIONS.includes(value) ? value : "Medium";
+  if (input) input.value = chosen;
+  if (btn) {
+    btn.innerHTML =
+      `${renderJiraPriorityIcon(chosen)}` +
+      `<span class="jira-prio-label">${escapeHtml(chosen)}</span>` +
+      `<span class="jira-prio-caret" aria-hidden="true">▾</span>`;
+  }
+  if (menu) {
+    for (const opt of menu.querySelectorAll('[role="option"]')) {
+      opt.setAttribute("aria-selected", opt.getAttribute("data-value") === chosen ? "true" : "false");
+    }
+  }
+}
+
+function initJiraPriorityDropdown() {
+  const container = document.getElementById("jira-prio-select");
+  const btn = document.getElementById("jira-create-priority-btn");
+  const menu = document.getElementById("jira-create-priority-menu");
+  if (!container || !btn || !menu) return;
+
+  menu.innerHTML = JIRA_PRIORITY_OPTIONS.map((p) =>
+    `<li role="option" data-value="${escapeHtml(p)}" tabindex="-1">` +
+    `${renderJiraPriorityIcon(p)}` +
+    `<span>${escapeHtml(p)}</span>` +
+    `</li>`
+  ).join("");
+  setJiraCreatePriority(document.getElementById("jira-create-priority")?.value || "Medium");
+
+  const closeMenu = () => {
+    menu.classList.add("hidden");
+    btn.setAttribute("aria-expanded", "false");
+  };
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !menu.classList.contains("hidden");
+    menu.classList.toggle("hidden", isOpen);
+    btn.setAttribute("aria-expanded", isOpen ? "false" : "true");
+  });
+
+  menu.addEventListener("click", (e) => {
+    const opt = e.target.closest('[role="option"]');
+    if (!opt) return;
+    setJiraCreatePriority(opt.getAttribute("data-value") || "Medium");
+    closeMenu();
+    btn.focus();
+  });
+
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeMenu();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const cur = document.getElementById("jira-create-priority")?.value || "Medium";
+      const idx = JIRA_PRIORITY_OPTIONS.indexOf(cur);
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const next = JIRA_PRIORITY_OPTIONS[(idx + delta + JIRA_PRIORITY_OPTIONS.length) % JIRA_PRIORITY_OPTIONS.length];
+      setJiraCreatePriority(next);
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!container.contains(e.target)) closeMenu();
+  });
+}
+
 export function bindJiraEvents() {
+  initJiraPriorityDropdown();
   const jiraCreateDesc = document.getElementById("jira-create-desc");
   if (jiraCreateDesc) {
     attachRichTextBehaviors(jiraCreateDesc);
