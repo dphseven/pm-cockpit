@@ -1992,6 +1992,87 @@ a.jira-mini-key:hover {
   white-space: nowrap;
 }
 
+.jira-prio-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.jira-prio-select {
+  position: relative;
+}
+
+.jira-prio-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.jira-prio-trigger:hover {
+  border-color: var(--text-dim);
+}
+
+.jira-prio-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.jira-prio-caret {
+  color: var(--text-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.jira-prio-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--bg-elevated, var(--bg-card));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.jira-prio-menu [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.jira-prio-menu [role="option"]:hover,
+.jira-prio-menu [role="option"][aria-selected="true"] {
+  background: var(--accent-soft);
+}
+
+.jira-mini-list .epic-status-pill {
+  margin-left: auto;
+}
+
 .jira-epic-prio {
   margin-left: auto;
   flex-shrink: 0;
@@ -3184,6 +3265,12 @@ a.epic-chip-key:hover {
 .epic-status-pill.is-inprogress {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.epic-status-pill.is-blocked {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
 .epic-unlink-btn {
