@@ -191,8 +191,22 @@ Executes Idea-to-Intent promotion atomically under the server data lock (`DATA_L
 
 ---
 
-## 8. External Overrides & Jira Proxy (Unchanged)
+## 8. External Overrides & Jira Proxy
 
 - **`GET /adapters/<filename>`**: Resolve from `$COCKPIT_HOME/adapters/<filename>` first, falling back to `cockpit-app/src/integrations/<stem>.default.js`.
-- **`GET /reference-data/<filename>`**: Resolve from `$COCKPIT_HOME/reference-data/<filename>` first, falling back to `cockpit-app/reference-data/<filename>`.
+- **`GET /reference-data/<filename>`** *(Legacy / Optional)*: Resolve from `$COCKPIT_HOME/reference-data/<filename>` first, falling back to `cockpit-app/reference-data/<filename>`. `cockpit-app/` no longer ships or fetches `pi-calendar.json`; PI/sprint calendar data is supplied by the Jira adapter below.
 - **`GET|POST|PUT|PATCH|DELETE /proxy`** (plus `OPTIONS /proxy`): Relays upstream Jira requests via `X-Jira-Target` (or `POST /proxy` JSON `{ url, method, headers, body }` fallback) using enterprise SSL/Windows cert stores.
+
+### Jira Adapter JS Contract — `getPiCalendar(config)`
+
+`cockpit-app/` calls `getPiCalendar(store.jiraState)` once at boot via `loadJiraAdapter()`:
+
+- **Signature:** `async getPiCalendar(config = {}) => Promise<PiSprint[]>`
+- **Input (`config`):** Current `store.jiraState` (`{ baseUrl, token, ... }`).
+- **Output (`PiSprint[]`):** Array of objects with:
+  - `pi` (`string`, e.g. `"26.8"`)
+  - `sprint` (`number`, e.g. `1`)
+  - `label` (`string`, e.g. `"PI 26.8 · Sprint 1"`)
+  - `startDate` (`string`, `"YYYY-MM-DD"`)
+  - `endDate` (`string`, `"YYYY-MM-DD"`)
+- **Fallback semantics:** Returning `[]` (or omitting `getPiCalendar` in a custom adapter) leaves `store.piCalendar` empty without blocking app boot; `span.js` and `roadmap.js` fall back to quarters, months, and dates.

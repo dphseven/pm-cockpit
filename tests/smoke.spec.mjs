@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
-  test("boots with zero console/page errors and loads PI calendar", async ({ page }) => {
+  test("boots with zero console/page errors and loads Jira adapter", async ({ page }) => {
     const consoleErrors = [];
     const pageErrors = [];
     page.on("console", (msg) => {
@@ -9,12 +9,12 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     });
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
-    const piCalResponsePromise = page.waitForResponse(
-      (res) => res.url().includes("reference-data/pi-calendar.json") && res.status() === 200
+    const adapterResponsePromise = page.waitForResponse(
+      (res) => res.url().includes("/adapters/jiraAdapter.js") && res.status() === 200
     );
 
     await page.goto("/index.html");
-    await piCalResponsePromise;
+    await adapterResponsePromise;
 
     await expect(page.locator("#view-title")).toHaveText("To-Dos");
     await expect(page.locator("#view-todos")).toHaveClass(/active/);

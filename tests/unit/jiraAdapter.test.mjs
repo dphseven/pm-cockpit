@@ -13,6 +13,7 @@ import {
   searchIssues,
   createIssue,
   updateIssueStatus,
+  getPiCalendar,
 } from "../../cockpit-app/src/integrations/jiraAdapter.default.js";
 
 describe("integrations/jiraAdapter", () => {
@@ -165,5 +166,10 @@ describe("integrations/jiraAdapter", () => {
       () => updateIssueStatus(config, { key: "PM-1", newStatus: "Done" }),
       /No transition found for "Done"/
     );
+  });
+
+  it("getPiCalendar returns empty array by default", async () => {
+    const sprints = await getPiCalendar({ baseUrl: "https://jira.example.com", token: "t" });
+    assert.deepEqual(sprints, []);
   });
 });

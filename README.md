@@ -77,9 +77,8 @@ No accounts, no cloud lock-in, and no build step required.
 
 All browser runtime assets live inside `cockpit-app/` so upstream updates never overwrite your work-specific customizations:
 
-1. **Jira Adapter:** Copy `cockpit-app/src/integrations/jiraAdapter.default.js` to `~/.pm-cockpit/adapters/jiraAdapter.js` (or `$COCKPIT_HOME/adapters/jiraAdapter.js`) and customize your auth headers, custom fields, PI/span extraction, or `/proxy` routing. External adapters read `window.CockpitCore` (`{ ENV, normalizeSpanInput }`) rather than relative `../src/core/*` imports.
-2. **PI Calendar Reference Data:** Place a custom `pi-calendar.json` at `~/.pm-cockpit/reference-data/pi-calendar.json` (or `$COCKPIT_HOME/reference-data/pi-calendar.json`).
-3. `dev_server.py` (and work `server.py`) automatically serve `$COCKPIT_HOME` overrides at `/adapters/*` and `/reference-data/*` whenever present, falling back to `cockpit-app/` defaults otherwise. Missing adapter methods fall back individually to `jiraAdapter.default.js`.
+1. **Jira Adapter & PI Calendar:** Copy `cockpit-app/src/integrations/jiraAdapter.default.js` to `~/.pm-cockpit/adapters/jiraAdapter.js` (or `$COCKPIT_HOME/adapters/jiraAdapter.js`) and customize your auth headers, custom fields, PI/span extraction, `getPiCalendar(config)` sprint/PI schedule, or `/proxy` routing. External adapters read `window.CockpitCore` (`{ ENV, normalizeSpanInput }`) rather than relative `../src/core/*` imports.
+2. `dev_server.py` (and work `server.py`) automatically serve `$COCKPIT_HOME` overrides at `/adapters/*` whenever present, falling back to `cockpit-app/` defaults otherwise. Missing adapter methods fall back individually to `jiraAdapter.default.js`.
 
 ---
 
