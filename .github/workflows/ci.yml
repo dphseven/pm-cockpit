@@ -3,9 +3,6 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - ".gitignore"
   push:
     branches: [main]
     paths-ignore:
@@ -13,47 +10,93 @@ on:
       - ".gitignore"
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            code:
+              - "**"
+              - "!**.md"
+              - "!.gitignore"
+
   static-checks:
     name: static-checks
+    needs: changes
     runs-on: ubuntu-latest
     steps:
+      - name: Docs-only change (CI skipped)
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code != 'true'
+        run: echo "Only documentation/.gitignore files changed; skipping static-checks."
       - uses: actions/checkout@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - uses: actions/setup-node@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - run: npm run typecheck
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - run: node --test tests/unit/architecture.test.mjs tests/unit/compliance.test.mjs
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
 
   unit-and-coverage:
     name: unit-and-coverage
+    needs: changes
     runs-on: ubuntu-latest
     steps:
+      - name: Docs-only change (CI skipped)
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code != 'true'
+        run: echo "Only documentation/.gitignore files changed; skipping unit-and-coverage."
       - uses: actions/checkout@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - uses: actions/setup-node@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
         with:
           node-version: 22
           cache: npm
       - uses: actions/setup-python@v5
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
         with:
           python-version: "3.12"
       - run: npm ci
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - run: npm run test:coverage
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - run: npm run test:python
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
 
   e2e:
     name: e2e
+    needs: changes
     runs-on: ubuntu-latest
     steps:
+      - name: Docs-only change (CI skipped)
+        if: github.event_name == 'pull_request' && needs.changes.outputs.code != 'true'
+        run: echo "Only documentation/.gitignore files changed; skipping e2e."
       - uses: actions/checkout@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - uses: actions/setup-node@v4
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
         with:
           node-version: 22
           cache: npm
       - uses: actions/setup-python@v5
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
         with:
           python-version: "3.12"
       - run: npm ci
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - run: npx playwright install --with-deps chromium
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
       - run: npm run test:e2e
+        if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
