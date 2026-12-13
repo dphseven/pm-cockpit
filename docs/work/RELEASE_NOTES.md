@@ -14,6 +14,11 @@
    - Added `getPiCalendar(config = {})` to `cockpit-app/src/integrations/jiraAdapter.default.js` (returns `[]` by default).
    - Updated `loadPiCalendar()` in `cockpit-app/src/main.js` to call `getPiCalendar(store.jiraState)` from the loaded Jira adapter instead of fetching `reference-data/pi-calendar.json`.
    - Removed the hardcoded work-specific `cockpit-app/reference-data/pi-calendar.json`.
+4. **Convert to Discovery (`cockpit-app/`):**
+   - Added **Convert to Discovery** action for ad-hoc notes (`cockpit-app/src/planes/notes.js`, `cockpit-app/src/planes/discovery.js`) with optional Discovery Backlog linking (`Contract Impact: NONE`).
+5. **Jira Priority Icons, Status Pills & Modal Dropdown (`cockpit-app/`):**
+   - Added inline SVGs for all 10 Atlassian priority levels (`Blocker`, `Critical`, `Major`, `Highest`, `High`, `Medium`, `Low`, `Lowest`, `Minor`, `Trivial`) to the left of Jira keys and moved status pills to the right across **Current PI Epics**, **Next PI Epics**, **Other Epics**, and **Blocked / Flagged** (`Contract Impact: NONE`).
+   - Replaced `#jira-create-priority` with an icon-enabled dropdown containing all 10 Atlassian priorities in the New Story / New Epic modal.
 
 ### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
 1. **`server.py`:** Remove `defaultApiMode` from the `GET /api/env` `jira` object (optional; unknown keys are ignored, but clean configs should omit it). No changes required for PI calendar (`/adapters/jiraAdapter.js` and `/proxy` already handle it).
