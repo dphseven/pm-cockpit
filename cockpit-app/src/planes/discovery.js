@@ -954,6 +954,26 @@ export function openDiscoveryModal(prefill = null) {
       rawInput.innerHTML = "";
     }
   }
+  const backlogGroup = document.getElementById("discovery-form-backlog-group");
+  const backlogSelect = document.getElementById("discovery-form-backlog-select");
+  if (backlogGroup && backlogSelect) {
+    const unloggedBacklog = !isEdit && !prefill?.backlogId
+      ? (store.discoveryState?.backlog || []).filter((b) => b.status !== "Completed" && !b.discoveryId)
+      : [];
+    if (unloggedBacklog.length > 0) {
+      backlogSelect.innerHTML =
+        '<option value="">None (standalone discovery)</option>' +
+        unloggedBacklog
+          .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.title || "Untitled")}${b.topic ? ` — ${escapeHtml(b.topic)}` : ""}</option>`)
+          .join("");
+      backlogSelect.value = "";
+      backlogGroup.classList.remove("hidden");
+    } else {
+      backlogSelect.innerHTML = '<option value="">None (standalone discovery)</option>';
+      backlogSelect.value = "";
+      backlogGroup.classList.add("hidden");
+    }
+  }
   if (errEl) errEl.textContent = "";
 
   modal?.classList.remove("hidden");
@@ -1393,6 +1413,23 @@ export function bindDiscoveryEvents() {
   if (backlogNotesEditor) {
     attachRichTextBehaviors(backlogNotesEditor);
   }
+
+  document.getElementById("discovery-form-backlog-select")?.addEventListener("change", (e) => {
+    const selectedId = e.target?.value || "";
+    const backlogIdInput = document.getElementById("discovery-form-backlog-id");
+    if (backlogIdInput) backlogIdInput.value = selectedId;
+    if (!selectedId) return;
+    const item = (store.discoveryState?.backlog || []).find((b) => b.id === selectedId);
+    if (!item) return;
+    const personaInput = document.getElementById("discovery-form-persona");
+    const typeInput = document.getElementById("discovery-form-type");
+    const problemsInput = document.getElementById("discovery-form-problems");
+    if (personaInput && DISCOVERY_PERSONAS.includes(item.persona)) personaInput.value = item.persona;
+    if (typeInput && DISCOVERY_TYPES.includes(item.type)) typeInput.value = item.type;
+    if (problemsInput && !problemsInput.value.trim() && Array.isArray(item.linkedProblems) && item.linkedProblems.length) {
+      problemsInput.value = item.linkedProblems.join(", ");
+    }
+  });
 
   document.getElementById("discovery-edit-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -2143,6 +2143,8 @@ a.jira-mini-key:hover {
 .modal {
   width: 100%;
   max-width: 660px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
