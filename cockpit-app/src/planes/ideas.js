@@ -11,6 +11,7 @@ import { commandClient } from "../core/commandClient.js";
 import { resolveUpstreamLineage } from "../core/lineage.js";
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
+import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
 
@@ -42,6 +43,12 @@ export function searchLinkableProblems(problems, query = "", linkedIds = []) {
   return filtered.slice(0, 8);
 }
 
+function readRichDescValue(el) {
+  if (!el) return "";
+  const clean = sanitizeTodoHtml(el.innerHTML);
+  return stripHtml(clean).trim() || clean.includes("<img") ? clean : "";
+}
+
 export function flushPendingIdeaSave() {
   if (!ideaSaveTimer) return;
   clearTimeout(ideaSaveTimer);
@@ -59,7 +66,7 @@ export function flushPendingIdeaSave() {
     if (nextTitle) patchFields.title = nextTitle;
   }
   if (descEl) {
-    patchFields.description = descEl.value.trim();
+    patchFields.description = readRichDescValue(descEl);
   }
   if (Object.keys(patchFields).length > 0) {
     patchIdeaWithRollback(idea, patchFields);
@@ -237,7 +244,7 @@ export async function promoteIdeaToIntent(ideaId) {
     const descEl = document.getElementById("idea-detail-desc");
     const editedTitle = titleEl?.value?.trim();
     if (editedTitle) resolvedTitle = editedTitle;
-    if (descEl) resolvedDesc = descEl.value.trim();
+    if (descEl) resolvedDesc = readRichDescValue(descEl);
   }
 
   const expectedProblemUpdatedAt = {};
@@ -322,7 +329,7 @@ export function getFilteredIdeas() {
     }
     if (query) {
       const problemTitles = (idea.problemIds || []).map((pid) => problemTitleMap.get(pid) || pid);
-      const hay = [idea.title, idea.description, ...(idea.tags || []), ...problemTitles]
+      const hay = [idea.title, stripHtml(idea.description || ""), ...(idea.tags || []), ...problemTitles]
         .join(" ")
         .toLowerCase();
       if (!hay.includes(query)) return false;
@@ -366,7 +373,7 @@ export function buildGeminiIdeasPrompt(ideas, context = {}) {
           const tags = (idea.tags || []).map((t) => `#${t}`).join(", ");
           return [
             `${idx + 1}. **${idea.title}** [${idea.status}]`,
-            `   - Rationale: ${idea.description || "(none)"}`,
+            `   - Rationale: ${stripHtml(idea.description || "").trim() || "(none)"}`,
             `   - Linked Problems/Opportunities: ${linkedNames.length ? linkedNames.join(", ") : "None"}`,
             ...(tags ? [`   - Tags: ${tags}`] : []),
           ].join("\n");
@@ -460,7 +467,7 @@ export function renderIdeas() {
           <div class="idea-card-header">
             <div class="idea-card-main">
               <h3 class="idea-card-title">${escapeHtml(idea.title)}</h3>
-              ${idea.description ? `<p class="idea-card-desc">${escapeHtml(idea.description)}</p>` : ""}
+              ${idea.description ? `<div class="idea-card-desc">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
             </div>
             <div class="idea-card-actions">
               <select class="idea-status-select" data-idea-status="${escapeHtml(idea.id)}" aria-label="Idea status">${statusOptions}</select>
@@ -541,9 +548,9 @@ export function renderIdeaDetail() {
   }
   const descEl = document.getElementById("idea-detail-desc");
   if (descEl) {
-    descEl.readOnly = isPromotedReadOnly;
+    descEl.contentEditable = isPromotedReadOnly ? "false" : "true";
     if (document.activeElement !== descEl) {
-      descEl.value = idea.description || "";
+      descEl.innerHTML = sanitizeTodoHtml(plainTextToHtml(idea.description || ""));
     }
   }
 
@@ -717,7 +724,7 @@ export function bindIdeasEvents() {
     pendingIdeaSaveId = idea.id;
     const nextTitle = detailTitle?.value.trim();
     if (nextTitle) idea.title = nextTitle;
-    if (detailDesc) idea.description = detailDesc.value.trim();
+    if (detailDesc) idea.description = readRichDescValue(detailDesc);
 
     // Update the left-hand card text in place without stealing focus
     const card = listEl?.querySelector(`.idea-card[data-idea-id="${CSS.escape(idea.id)}"]`);
@@ -727,11 +734,11 @@ export function bindIdeasEvents() {
       let cardDesc = card.querySelector(".idea-card-desc");
       if (idea.description) {
         if (!cardDesc) {
-          cardDesc = document.createElement("p");
+          cardDesc = document.createElement("div");
           cardDesc.className = "idea-card-desc";
           card.querySelector(".idea-card-main")?.appendChild(cardDesc);
         }
-        cardDesc.textContent = idea.description;
+        cardDesc.innerHTML = sanitizeTodoHtml(plainTextToHtml(idea.description));
       } else if (cardDesc) {
         cardDesc.remove();
       }
@@ -744,7 +751,7 @@ export function bindIdeasEvents() {
       pendingIdeaSaveId = null;
       const patchFields = {
         ...(nextTitle ? { title: nextTitle } : {}),
-        ...(detailDesc ? { description: detailDesc.value.trim() } : {}),
+        ...(detailDesc ? { description: readRichDescValue(detailDesc) } : {}),
       };
       const ok = await patchIdeaWithRollback(idea, patchFields);
       if (ok) showSavedFeedback();
@@ -753,7 +760,9 @@ export function bindIdeasEvents() {
   };
 
   detailTitle?.addEventListener("input", scheduleDetailTextSave);
-  detailDesc?.addEventListener("input", scheduleDetailTextSave);
+  if (detailDesc) {
+    attachRichTextBehaviors(detailDesc, scheduleDetailTextSave);
+  }
   detailTitle?.addEventListener("blur", () => {
     flushPendingIdeaSave();
     renderIdeas();

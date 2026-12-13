@@ -9,6 +9,7 @@ import {
   buildRequestOptions,
   extractPiSpanFromJiraItem,
   normalizeJiraPayload,
+  htmlToJiraWiki,
   searchIssues,
   createIssue,
   updateIssueStatus,
@@ -25,18 +26,11 @@ describe("integrations/jiraAdapter", () => {
     assert.equal(getIssueBrowseUrl("", "PROJ-123"), "");
   });
 
-  it("buildRequestOptions supports v3-cloud, v2-token, and cookie modes", () => {
-    const cloud = buildRequestOptions({ apiMode: "v3-cloud", email: "a@b.com", token: "tok" });
-    assert.equal(cloud.headers.Authorization, "Basic " + btoa("a@b.com:tok"));
-
-    const pat = buildRequestOptions({ apiMode: "v2-token", token: "pat-123" });
+  it("buildRequestOptions enforces Bearer PAT token for v2-token mode", () => {
+    const pat = buildRequestOptions({ token: "pat-123" });
     assert.equal(pat.headers.Authorization, "Bearer pat-123");
 
-    const cookie = buildRequestOptions({ apiMode: "cookie" });
-    assert.equal(cookie.credentials, "include");
-
-    assert.throws(() => buildRequestOptions({ apiMode: "v3-cloud", email: "a@b.com" }), /Email and API Token/);
-    assert.throws(() => buildRequestOptions({ apiMode: "v2-token" }), /token/);
+    assert.throws(() => buildRequestOptions({}), /token/);
   });
 
   it("extractPiSpanFromJiraItem extracts PI from fixVersions and labels", () => {
@@ -124,6 +118,15 @@ describe("integrations/jiraAdapter", () => {
     assert.equal(calls[4].body.body, "Shipped");
   });
 
+  it("htmlToJiraWiki converts rich HTML to Jira Wiki Markup", () => {
+    assert.equal(htmlToJiraWiki(""), "");
+    assert.equal(htmlToJiraWiki("Plain text"), "Plain text");
+    assert.equal(
+      htmlToJiraWiki("<p><b>Goal:</b> ship <i>fast</i></p><ul><li>First</li><li>Second<ul><li>Nested</li></ul></li></ul><ol><li>Step 1</li></ol><p>See <a href=\"https://example.com\">Docs</a></p>"),
+      "*Goal:* ship _fast_\n* First\n* Second\n** Nested\n# Step 1\nSee [Docs|https://example.com]"
+    );
+  });
+
   it("jiraFetch routes through ENV.jira.proxyUrl with X-Jira-Target header", async () => {
     const origFetch = globalThis.fetch;
     const seen = [];
@@ -133,7 +136,7 @@ describe("integrations/jiraAdapter", () => {
     };
     try {
       ENV.jira = { proxyUrl: "/mock-jira-proxy" };
-      await searchIssues({ baseUrl: "https://jira.example.com", apiMode: "cookie", jql: "project=PM" });
+      await searchIssues({ baseUrl: "https://jira.example.com", token: "t", jql: "project=PM" });
       assert.equal(seen.length, 1);
       assert.equal(seen[0].url, "/mock-jira-proxy");
       assert.match(seen[0].headers["X-Jira-Target"], /^https:\/\/jira\.example\.com\/rest\/api\/2\/search\?/);

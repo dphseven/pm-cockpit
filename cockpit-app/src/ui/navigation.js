@@ -247,10 +247,8 @@ export function renderSettings() {
   });
   const cfg = store.jiraState.config || {};
   if (els.jiraBaseUrl) els.jiraBaseUrl.value = cfg.baseUrl || "";
-  if (els.jiraApiVersion) els.jiraApiVersion.value = cfg.apiMode || "v2-token";
   if (els.jiraDefaultProject) els.jiraDefaultProject.value = cfg.defaultProject || "";
   if (els.jiraJql) els.jiraJql.value = cfg.jql || "assignee = currentUser() ORDER BY updated DESC";
-  if (els.jiraEmail) els.jiraEmail.value = cfg.email || "";
   if (els.jiraToken) els.jiraToken.value = cfg.token || "";
   const aboutNameInput = document.getElementById("settings-about-name");
   if (aboutNameInput && document.activeElement !== aboutNameInput) {

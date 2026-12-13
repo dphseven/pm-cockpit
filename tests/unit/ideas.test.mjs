@@ -530,7 +530,7 @@ describe("planes/ideas", () => {
       ui.selectedIdeaId = "idea-dirty";
       bindIdeasEvents();
       titleEl.value = "Edited title";
-      descEl.value = "Edited desc";
+      descEl.innerHTML = "Edited desc";
       titleEl.dispatch("input");
 
       const res = await promoteIdeaToIntent("idea-dirty");
@@ -683,7 +683,7 @@ describe("planes/ideas", () => {
       renderIdeaDetail();
 
       assert.equal(titleEl.readOnly, true);
-      assert.equal(descEl.readOnly, true);
+      assert.equal(descEl.contentEditable, "false");
       assert.match(promoteWrap.innerHTML, /data-open-intent-id="int-1"/);
       assert.match(promoteWrap.innerHTML, /→ Promoted to Intent/);
       assert.ok(lineageEl.innerHTML.length > 0);

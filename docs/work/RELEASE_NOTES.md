@@ -1,5 +1,21 @@
 # PM Cockpit — Release Notes
 
+## `v2.2.0` — Rich-Text Editors & Jira `v2-token` Standardization
+
+**Contract Impact:** `BREAKING` (Retired `ENV.jira.defaultApiMode` from `GET /api/env`; `v2-token` is the sole Jira auth dialect)
+
+### Summary of Changes
+1. **Rich-Text Editors (`cockpit-app/`):**
+   - Upgraded Ideas Rationale (`#idea-detail-desc`), Problems & Opportunities Summary (`#opp-form-summary`), Discovery Backlog Prep Notes (`#backlog-form-notes`), and Jira Create Issue Description (`#jira-create-desc`) to `contentEditable` with `attachRichTextBehaviors()` and `sanitizeTodoHtml()`.
+   - Added `htmlToJiraWiki(html)` in `jiraAdapter.default.js` to serialize formatted Jira issue descriptions to Jira Wiki Markup for REST API v2.
+2. **Jira `v2-token` Standardization:**
+   - Removed `v3-cloud` and `v2-sso` auth dialects, `#jira-api-version`, and `#jira-email` from `cockpit-app/`.
+
+### Adapter Action Required (`pm-cockpit-work/server.py`)
+1. Remove `defaultApiMode` from the `GET /api/env` `jira` object (optional; unknown keys are ignored, but clean configs should omit it).
+
+---
+
 ## `v2.1.0` — Discovery to Intent Lineage & Atomic Promotion
 
 **Contract Impact:** `ADDITIVE` (New `POST /api/commands/promote-idea` endpoint; additive `promotedAt`, `linkedIntentIds`, `sourceIdeaId`, and `problemIds` fields)

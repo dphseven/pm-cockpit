@@ -1,11 +1,11 @@
 /**
  * @fileoverview Encapsulated Jira integration adapter: single change-point for
- * transport (`ENV.jira` proxy/fetch), auth dialects (`v3-cloud`, `v2-token`, cookie),
+ * transport (`ENV.jira` proxy/fetch), `v2-token` Bearer PAT auth,
  * REST endpoints, and org-specific field/PI mapping.
  *
  * Guidelines & Agent Considerations:
  * - Customize this file (and NOT `planes/jira.js`) when adapting to a user's or
- *   organization's Jira setup (custom required fields, ADF formatting, PI field names,
+ *   organization's Jira setup (custom required fields, PI field names,
  *   JQL fields, or auth schemes).
  * - Always return the normalized internal `JiraIssue` shape from `searchIssues()` and
  *   `normalizeJiraPayload()`: `{ key, summary, type, status, statusCategory, assignee,
@@ -48,25 +48,12 @@ export function getIssueBrowseUrl(baseUrl, key) {
 }
 
 export function buildRequestOptions(config = {}, method = "GET", extraHeaders = {}) {
-  const { apiMode, email, token } = config;
-  const headers = Object.assign({ Accept: "application/json" }, extraHeaders);
-  const fetchOpts = { method, headers };
-
-  if (apiMode === "v3-cloud") {
-    if (!email || !token) {
-      throw new Error("Cloud mode requires Email and API Token.");
-    }
-    headers.Authorization = "Basic " + btoa(`${email}:${token}`);
-  } else if (apiMode === "v2-token") {
-    if (!token) {
-      throw new Error("Bearer PAT mode requires a token.");
-    }
-    headers.Authorization = `Bearer ${token}`;
-  } else {
-    fetchOpts.credentials = "include";
+  const { token } = config;
+  if (!token) {
+    throw new Error("Bearer PAT mode requires a token.");
   }
-
-  return fetchOpts;
+  const headers = Object.assign({ Accept: "application/json", Authorization: `Bearer ${token}` }, extraHeaders);
+  return { method, headers };
 }
 
 export function extractPiSpanFromJiraItem(item) {
@@ -142,10 +129,8 @@ export function normalizeJiraPayload(parsed, baseUrl = "") {
 }
 
 export async function searchIssues(config) {
-  const { baseUrl, apiMode, jql } = config;
-  const endpoint = apiMode === "v3-cloud"
-    ? `${baseUrl}/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee,fixVersions,labels`
-    : `${baseUrl}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee,fixVersions,labels`;
+  const { baseUrl, jql } = config;
+  const endpoint = `${baseUrl}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=50&fields=summary,status,issuetype,priority,assignee,fixVersions,labels`;
 
   const fetchOpts = buildRequestOptions(config, "GET");
   const res = await jiraFetch(endpoint, fetchOpts, config);
@@ -156,18 +141,88 @@ export async function searchIssues(config) {
   return normalizeJiraPayload(data, baseUrl);
 }
 
+/**
+ * Converts sanitized HTML from `contentEditable` into Jira Wiki Markup for REST API v2.
+ * Pure JS (DOM-free) so it runs identically in browser and Node unit tests.
+ * @param {string} rawHtml
+ * @returns {string}
+ */
+export function htmlToJiraWiki(rawHtml) {
+  const str = String(rawHtml || "").trim();
+  if (!str) return "";
+  if (!/<[a-z][\s\S]*?>/i.test(str)) return str;
+
+  const decodeEntities = (s) =>
+    s
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'");
+
+  let work = str.replace(/\r?\n/g, "");
+  // Convert anchors first so inner formatting doesn't break link syntax
+  work = work.replace(/<a\b[^>]*href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => {
+    const cleanLabel = decodeEntities(label.replace(/<[^>]+>/g, "")).trim();
+    if (!cleanLabel || cleanLabel === href) return href;
+    return `[${cleanLabel}|${href}]`;
+  });
+
+  const tokens = work.split(/(<[^>]+>)/g).filter(Boolean);
+  const listStack = [];
+  let out = "";
+
+  for (const tok of tokens) {
+    if (!tok.startsWith("<")) {
+      out += decodeEntities(tok);
+      continue;
+    }
+    const tagMatch = tok.match(/^<\/?\s*([a-z0-9]+)/i);
+    if (!tagMatch) continue;
+    const tag = tagMatch[1].toLowerCase();
+    const isClose = tok.startsWith("</");
+
+    if (tag === "ul" || tag === "ol") {
+      if (!isClose) {
+        if (out && !out.endsWith("\n")) out += "\n";
+        listStack.push(tag === "ul" ? "*" : "#");
+      } else {
+        listStack.pop();
+        if (listStack.length === 0 && !out.endsWith("\n")) out += "\n";
+      }
+    } else if (tag === "li") {
+      if (!isClose) {
+        if (out && !out.endsWith("\n")) out += "\n";
+        const marker = listStack.length > 0 ? listStack.join("") : "*";
+        out += `${marker} `;
+      } else if (!out.endsWith("\n")) {
+        out += "\n";
+      }
+    } else if (tag === "b" || tag === "strong") {
+      out += "*";
+    } else if (tag === "i" || tag === "em") {
+      out += "_";
+    } else if (tag === "br") {
+      out += "\n";
+    } else if ((tag === "p" || tag === "div") && isClose) {
+      if (!out.endsWith("\n")) out += "\n";
+    }
+  }
+
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export async function createIssue(config, { projectKey, type, summary, description, priority }) {
   const baseUrl = (config.baseUrl || "").replace(/\/+$/, "");
-  const endpoint = config.apiMode === "v3-cloud"
-    ? `${baseUrl}/rest/api/3/issue`
-    : `${baseUrl}/rest/api/2/issue`;
+  const endpoint = `${baseUrl}/rest/api/2/issue`;
 
   const fetchOpts = buildRequestOptions(config, "POST", { "Content-Type": "application/json" });
   fetchOpts.body = JSON.stringify({
     fields: {
       project: { key: projectKey },
       summary,
-      description,
+      description: htmlToJiraWiki(description),
       issuetype: { name: type },
       priority: { name: priority },
     },
@@ -180,8 +235,7 @@ export async function createIssue(config, { projectKey, type, summary, descripti
 
 export async function updateIssueStatus(config, { key, newStatus, comment }) {
   const baseUrl = (config.baseUrl || "").replace(/\/+$/, "");
-  const apiPrefix = config.apiMode === "v3-cloud" ? "3" : "2";
-  const transUrl = `${baseUrl}/rest/api/${apiPrefix}/issue/${encodeURIComponent(key)}/transitions`;
+  const transUrl = `${baseUrl}/rest/api/2/issue/${encodeURIComponent(key)}/transitions`;
   const statusLower = newStatus.toLowerCase();
 
   const getOpts = buildRequestOptions(config, "GET", { "Content-Type": "application/json" });
@@ -201,12 +255,9 @@ export async function updateIssueStatus(config, { key, newStatus, comment }) {
   if (!postRes.ok) throw new Error(`HTTP ${postRes.status} ${postRes.statusText}`);
 
   if (comment) {
-    const commentUrl = `${baseUrl}/rest/api/${apiPrefix}/issue/${encodeURIComponent(key)}/comment`;
-    const commentBody = config.apiMode === "v3-cloud"
-      ? { body: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: comment }] }] } }
-      : { body: comment };
+    const commentUrl = `${baseUrl}/rest/api/2/issue/${encodeURIComponent(key)}/comment`;
     const commentOpts = buildRequestOptions(config, "POST", { "Content-Type": "application/json" });
-    commentOpts.body = JSON.stringify(commentBody);
+    commentOpts.body = JSON.stringify({ body: comment });
     await jiraFetch(commentUrl, commentOpts, config);
   }
 }
