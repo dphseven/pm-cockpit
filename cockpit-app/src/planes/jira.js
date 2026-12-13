@@ -15,6 +15,7 @@ import { commandClient } from "../core/commandClient.js";
 import { loadJiraAdapter, getAdapterStatus } from "../core/adapterLoader.js";
 import { store, ui, els } from "../core/state.js";
 import { downloadJson, escapeHtml, getLocalDateStr } from "../core/utils.js";
+import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { getCurrentSprint, parseSpanTimestamp } from "../core/span.js";
 import { switchView, switchSettingsTab, renderSettings } from "../ui/navigation.js";
 
@@ -39,7 +40,6 @@ export async function loadJira() {
     if (parsed && Array.isArray(parsed.issues)) {
       const cfg = parsed.config || {};
       if (!cfg.baseUrl && envJira.defaultBaseUrl) cfg.baseUrl = envJira.defaultBaseUrl;
-      if (!cfg.apiMode && envJira.defaultApiMode) cfg.apiMode = envJira.defaultApiMode;
       if (!cfg.jql && envJira.defaultJql) cfg.jql = envJira.defaultJql;
       return {
         config: cfg,
@@ -56,9 +56,7 @@ export async function loadJira() {
   return {
     config: {
       baseUrl: envJira.defaultBaseUrl || "",
-      apiMode: envJira.defaultApiMode || "v2-token",
       jql: envJira.defaultJql || "assignee = currentUser() ORDER BY updated DESC",
-      email: "",
       token: "",
     },
     lastSyncedAt: "",
@@ -95,10 +93,8 @@ export function saveJiraConfigFromInputs() {
   store.jiraState.config = {
     ...(store.jiraState.config || {}),
     baseUrl: (els.jiraBaseUrl?.value || "").trim().replace(/\/+$/, ""),
-    apiMode: els.jiraApiVersion?.value || "v2-token",
     defaultProject: (els.jiraDefaultProject?.value || "").trim().toUpperCase(),
     jql: (els.jiraJql?.value || "").trim() || "assignee = currentUser() ORDER BY updated DESC",
-    email: (els.jiraEmail?.value || "").trim(),
     token: (els.jiraToken?.value || "").trim(),
   };
   persistJira();
@@ -180,7 +176,8 @@ export function openJiraCreateModal(issueType = "Story", opts = {}) {
     : `Create ${issueType}`;
   document.getElementById("jira-create-type").value = issueType;
   document.getElementById("jira-create-summary").value = "";
-  document.getElementById("jira-create-desc").value = "";
+  const descEl = document.getElementById("jira-create-desc");
+  if (descEl) descEl.innerHTML = "";
   const statusEl = document.getElementById("jira-create-status");
   const hasLiveConfig = Boolean(store.jiraState.config?.baseUrl);
   const targetIntent = ui.creatingEpicForIntentId
@@ -205,7 +202,9 @@ async function submitJiraCreate(e) {
   const projectKey = (store.jiraState.config?.defaultProject || "").trim().toUpperCase();
   const priority = document.getElementById("jira-create-priority").value;
   const summary = document.getElementById("jira-create-summary").value.trim();
-  const description = document.getElementById("jira-create-desc").value.trim();
+  const descEl = document.getElementById("jira-create-desc");
+  const cleanDesc = descEl ? sanitizeTodoHtml(descEl.innerHTML) : "";
+  const description = stripHtml(cleanDesc).trim() ? cleanDesc : "";
   const statusEl = document.getElementById("jira-create-status");
   if (!summary) return;
 
@@ -571,6 +570,10 @@ export function renderJira() {
 }
 
 export function bindJiraEvents() {
+  const jiraCreateDesc = document.getElementById("jira-create-desc");
+  if (jiraCreateDesc) {
+    attachRichTextBehaviors(jiraCreateDesc);
+  }
   document.getElementById("btn-jira-create-story")?.addEventListener("click", () => openJiraCreateModal("Story"));
   document.getElementById("btn-jira-create-epic")?.addEventListener("click", () => openJiraCreateModal("Epic"));
   document.getElementById("btn-close-jira-create")?.addEventListener("click", () => {
@@ -611,7 +614,7 @@ export function bindJiraEvents() {
     renderJira();
     if (els.jiraFetchError) els.jiraFetchError.textContent = "Cached issues cleared.";
   });
-  [els.jiraBaseUrl, els.jiraApiVersion, els.jiraDefaultProject, els.jiraJql, els.jiraEmail, els.jiraToken].forEach((el) => {
+  [els.jiraBaseUrl, els.jiraDefaultProject, els.jiraJql, els.jiraToken].forEach((el) => {
     el?.addEventListener("change", saveJiraConfigFromInputs);
   });
   document.getElementById("btn-jira-fetch")?.addEventListener("click", fetchJiraDirect);

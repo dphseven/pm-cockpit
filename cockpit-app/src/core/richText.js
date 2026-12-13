@@ -15,8 +15,12 @@ import { isSafeUrl } from "./utils.js";
 import { saveAndSyncMedia, openMediaLightbox } from "./media.js";
 
 export function sanitizeTodoHtml(rawHtml) {
+  if (!rawHtml) return "";
   const tmp = document.createElement("div");
   tmp.innerHTML = rawHtml;
+  if (!tmp.childNodes || typeof tmp.childNodes[Symbol.iterator] !== "function") {
+    return String(rawHtml);
+  }
   const allowedTags = new Set(["B", "STRONG", "I", "EM", "A", "BR", "DIV", "P", "UL", "OL", "LI", "IMG"]);
 
   function walk(node) {
@@ -74,9 +78,32 @@ export function sanitizeTodoHtml(rawHtml) {
 }
 
 export function stripHtml(html) {
+  const str = String(html || "");
+  if (!str) return "";
   const tmp = document.createElement("div");
-  tmp.innerHTML = html;
-  return tmp.textContent || "";
+  tmp.innerHTML = str;
+  if (tmp.textContent) return tmp.textContent;
+  return str.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Converts legacy plain text (with `\n` newlines) into sanitized HTML for `contentEditable`
+ * editors and rich card previews. Already-HTML strings pass through `sanitizeTodoHtml()`.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function plainTextToHtml(raw) {
+  const str = String(raw || "");
+  if (!str) return "";
+  if (/<\/?[a-z][\s\S]*?>/i.test(str)) {
+    return sanitizeTodoHtml(str);
+  }
+  const escaped = str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r?\n/g, "<br>");
+  return sanitizeTodoHtml(escaped);
 }
 
 export async function insertImageFileIntoEditor(editor, file, onChange) {

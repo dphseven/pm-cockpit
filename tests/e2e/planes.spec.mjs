@@ -45,7 +45,6 @@ test.describe("Plane Workflows & Command Palette", () => {
       data: {
         config: {
           baseUrl: "https://jira.mock.local",
-          apiMode: "v2-token",
           token: "mock-token",
           jql: "project = PM",
         },
@@ -100,7 +99,7 @@ test.describe("Plane Workflows & Command Palette", () => {
     await request.post("/api/dev/reset");
     await request.put("/api/collection/jira", {
       data: {
-        config: { baseUrl: "https://jira.mock.local", apiMode: "v2-token", token: "bad", jql: "project = PM" },
+        config: { baseUrl: "https://jira.mock.local", token: "bad", jql: "project = PM" },
         issues: [],
         lastSyncedAt: "",
         syncSource: "",

@@ -7,7 +7,6 @@ test.describe("Jira Write-Flow Modals", () => {
       data: {
         config: {
           baseUrl: "https://jira.mock.local",
-          apiMode: "v2-token",
           token: "mock-token",
           defaultProject: "PM",
           jql: "project = PM",

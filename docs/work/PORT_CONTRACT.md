@@ -33,7 +33,6 @@
     "envLabel": "",
     "jira": {
       "defaultBaseUrl": "",
-      "defaultApiMode": "v2-token",
       "defaultJql": ""
     },
     "capabilities": {

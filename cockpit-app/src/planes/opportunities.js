@@ -13,6 +13,7 @@ import { commandClient } from "../core/commandClient.js";
 import { resolveUpstreamLineage } from "../core/lineage.js";
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml } from "../core/utils.js";
+import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
 
@@ -135,7 +136,7 @@ export function getFilteredProblems(allProblems) {
         const haystack = [
           item.id,
           item.title,
-          item.summary,
+          stripHtml(item.summary || ""),
           item.type,
           item.origin,
           item.source,
@@ -259,7 +260,7 @@ function renderProblemCard(item) {
         </div>
       </div>
       ${item.type === "Opportunity" ? `<div class="opp-badges"><span class="opp-type-badge is-opportunity">Opportunity</span></div>` : ""}
-      ${item.summary ? `<p class="opp-card-summary">${escapeHtml(item.summary)}</p>` : ""}
+      ${item.summary ? `<div class="opp-card-summary">${sanitizeTodoHtml(plainTextToHtml(item.summary))}</div>` : ""}
     </article>
   `;
 }
@@ -385,7 +386,7 @@ function renderInspector(selected) {
                           ${escapeHtml(idea.title || "Untitled Idea")} ↗
                         </button>
                       </div>
-                      ${idea.description ? `<p class="opp-evidence-note">${escapeHtml(idea.description)}</p>` : ""}
+                      ${idea.description ? `<div class="opp-evidence-note">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
                     </div>
                   `
                 )
@@ -591,7 +592,7 @@ export function openProblemModal(item = null) {
   if (statusInput) statusInput.value = PROBLEM_STATUSES.includes(item?.status) ? item.status : "New";
   if (originInput) originInput.value = PROBLEM_ORIGINS.includes(item?.origin) ? item.origin : "Customer Discovery";
   if (sourceInput) sourceInput.value = item?.source || "";
-  if (summaryInput) summaryInput.value = item?.summary || "";
+  if (summaryInput) summaryInput.innerHTML = sanitizeTodoHtml(plainTextToHtml(item?.summary || ""));
   if (tagsInput) tagsInput.value = Array.isArray(item?.tags) ? item.tags.join(", ") : "";
   if (errEl) errEl.textContent = "";
 
@@ -600,6 +601,10 @@ export function openProblemModal(item = null) {
 }
 
 export function bindOpportunitiesEvents() {
+  const oppSummaryEditor = document.getElementById("opp-form-summary");
+  if (oppSummaryEditor) {
+    attachRichTextBehaviors(oppSummaryEditor);
+  }
   document.getElementById("btn-add-opp")?.addEventListener("click", () => {
     openProblemModal(null);
   });
@@ -617,7 +622,9 @@ export function bindOpportunitiesEvents() {
     const status = document.getElementById("opp-form-status")?.value || "New";
     const origin = document.getElementById("opp-form-origin")?.value || "Customer Discovery";
     const source = document.getElementById("opp-form-source")?.value.trim() || "";
-    const summary = document.getElementById("opp-form-summary")?.value.trim() || "";
+    const summaryEl = document.getElementById("opp-form-summary");
+    const cleanSummary = summaryEl ? sanitizeTodoHtml(summaryEl.innerHTML) : "";
+    const summary = stripHtml(cleanSummary).trim() || cleanSummary.includes("<img") ? cleanSummary : "";
     const tags = String(document.getElementById("opp-form-tags")?.value || "")
       .split(",")
       .map((t) => t.trim())

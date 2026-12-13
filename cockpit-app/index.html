@@ -758,7 +758,15 @@
 
               <div class="idea-detail-section">
                 <label class="idea-detail-label" for="idea-detail-desc">Rationale / Description</label>
-                <textarea id="idea-detail-desc" class="ideas-textarea" rows="4" placeholder="Why this bet matters, expected impact, or hypothesis..."></textarea>
+                <div
+                  id="idea-detail-desc"
+                  class="intent-rich-editor ideas-rich-editor"
+                  contenteditable="true"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="Rationale / Description"
+                  data-placeholder="Why this bet matters, expected impact, or hypothesis... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
+                ></div>
               </div>
 
               <div class="idea-detail-section">
@@ -1055,15 +1063,11 @@
                 <div class="form-row">
                   <div class="form-group">
                     <label for="jira-base-url">Jira Base URL</label>
-                    <input type="url" id="jira-base-url" placeholder="https://company.atlassian.net" />
+                    <input type="url" id="jira-base-url" placeholder="https://jira.company.com" />
                   </div>
                   <div class="form-group">
-                    <label for="jira-api-version">API Mode</label>
-                    <select id="jira-api-version">
-                      <option value="v2-token" selected>Server / DC (v2 + Bearer PAT)</option>
-                      <option value="v2-sso">Server / DC (v2 + Browser SSO)</option>
-                      <option value="v3-cloud">Jira Cloud (v3 + Token)</option>
-                    </select>
+                    <label for="jira-default-project">Project Key</label>
+                    <input type="text" id="jira-default-project" placeholder="e.g. BILL" />
                   </div>
                 </div>
                 <div class="form-row">
@@ -1071,16 +1075,6 @@
                     <label for="jira-jql">JQL Query</label>
                     <input type="text" id="jira-jql" placeholder="assignee = currentUser() ORDER BY updated DESC" />
                     <span class="settings-row-hint">Used by Sync Jira to fetch up to 50 issues for all Jira widgets. Filter by project, sprint, or <code>statusCategory != Done</code> to exclude old tickets.</span>
-                  </div>
-                  <div class="form-group">
-                    <label for="jira-default-project">Project Key</label>
-                    <input type="text" id="jira-default-project" placeholder="e.g. BILL" />
-                  </div>
-                </div>
-                <div class="form-row" id="jira-auth-row">
-                  <div class="form-group">
-                    <label for="jira-email">Email (Cloud Basic Auth)</label>
-                    <input type="text" id="jira-email" placeholder="you@company.com" />
                   </div>
                   <div class="form-group">
                     <label for="jira-token">API Token / PAT</label>
@@ -1154,8 +1148,16 @@
           <input type="text" id="jira-create-summary" required placeholder="Short title for the Story or Epic..." />
         </div>
         <div class="form-group">
-          <label for="jira-create-desc">Description</label>
-          <textarea id="jira-create-desc" rows="4" placeholder="Acceptance criteria, context, links..."></textarea>
+          <label for="jira-create-desc" id="jira-create-desc-label">Description</label>
+          <div
+            id="jira-create-desc"
+            class="intent-rich-editor"
+            contenteditable="true"
+            role="textbox"
+            aria-multiline="true"
+            aria-labelledby="jira-create-desc-label"
+            data-placeholder="Acceptance criteria, context, links... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
+          ></div>
         </div>
         <div class="modal-footer">
           <span class="error-text" id="jira-create-status"></span>
@@ -1479,8 +1481,16 @@
           <input type="text" id="opp-form-source" placeholder="e.g. Q4 Engineering Interviews, Support Escalations" />
         </div>
         <div class="form-group">
-          <label for="opp-form-summary">Summary / Framing</label>
-          <textarea id="opp-form-summary" rows="4" placeholder="Who experiences this, how often, and why it matters..."></textarea>
+          <label for="opp-form-summary" id="opp-form-summary-label">Summary / Framing</label>
+          <div
+            id="opp-form-summary"
+            class="intent-rich-editor"
+            contenteditable="true"
+            role="textbox"
+            aria-multiline="true"
+            aria-labelledby="opp-form-summary-label"
+            data-placeholder="Who experiences this, how often, and why it matters... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
+          ></div>
         </div>
         <div class="form-group">
           <label for="opp-form-tags">Tags (comma-separated, optional)</label>
@@ -1566,8 +1576,16 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="backlog-form-notes">Prep Notes</label>
-          <textarea id="backlog-form-notes" rows="3" placeholder="Questions to ask, context..."></textarea>
+          <label for="backlog-form-notes" id="backlog-form-notes-label">Prep Notes</label>
+          <div
+            id="backlog-form-notes"
+            class="intent-rich-editor"
+            contenteditable="true"
+            role="textbox"
+            aria-multiline="true"
+            aria-labelledby="backlog-form-notes-label"
+            data-placeholder="Questions to ask, context... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
+          ></div>
         </div>
         <div class="modal-footer">
           <span></span>

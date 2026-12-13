@@ -14,7 +14,7 @@
 import { commandClient } from "../core/commandClient.js";
 import { store, ui } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
-import { sanitizeTodoHtml, stripHtml, attachRichTextBehaviors } from "../core/richText.js";
+import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
 export const DISCOVERY_PERSONAS = ["PM", "Engineer", "Business Analyst", "Leader"];
@@ -661,7 +661,7 @@ function renderInterviewBacklog() {
             ${item.scheduledDate ? `<span>${escapeHtml(formatDisplayDate(item.scheduledDate))}</span>` : ""}
           </div>
           ${item.topic ? `<div class="discovery-backlog-notes"><strong>Topic:</strong> ${escapeHtml(item.topic)}</div>` : ""}
-          ${item.notes ? `<div class="discovery-backlog-notes">${escapeHtml(item.notes)}</div>` : ""}
+          ${item.notes ? `<div class="discovery-backlog-notes">${sanitizeTodoHtml(plainTextToHtml(item.notes))}</div>` : ""}
           <div class="discovery-backlog-actions">
             <button
               type="button"
@@ -887,7 +887,7 @@ export function openDiscoveryDetail(id) {
                 ${escapeHtml(idea.title || "Untitled Idea")} ↗
               </button>
             </div>
-            ${idea.description ? `<p class="opp-evidence-note">${escapeHtml(idea.description)}</p>` : ""}
+            ${idea.description ? `<div class="opp-evidence-note">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
           </div>
         `
       )
@@ -990,7 +990,7 @@ export function openBacklogModal(item = null) {
   if (problemsInput) {
     problemsInput.value = Array.isArray(item?.linkedProblems) ? item.linkedProblems.join(", ") : "";
   }
-  if (notesInput) notesInput.value = item?.notes || "";
+  if (notesInput) notesInput.innerHTML = sanitizeTodoHtml(plainTextToHtml(item?.notes || ""));
 
   modal?.classList.remove("hidden");
   titleInput?.focus();
@@ -1283,8 +1283,8 @@ export function bindDiscoveryEvents() {
         type: item.type,
         pm: item.pm || "",
         linkedProblems: item.linkedProblems || [],
-        rawNotes: noteContent.text || item.notes || "",
-        rawHtml: noteContent.html || "",
+        rawNotes: noteContent.text || stripHtml(item.notes || "").trim(),
+        rawHtml: noteContent.html || plainTextToHtml(item.notes || ""),
         backlogId: item.id,
         sourceNoteId: item.noteId || "",
       });
@@ -1388,6 +1388,10 @@ export function bindDiscoveryEvents() {
   const rawFormEditor = document.getElementById("discovery-form-raw");
   if (rawFormEditor) {
     attachRichTextBehaviors(rawFormEditor, () => {}, { allowImages: true });
+  }
+  const backlogNotesEditor = document.getElementById("backlog-form-notes");
+  if (backlogNotesEditor) {
+    attachRichTextBehaviors(backlogNotesEditor);
   }
 
   document.getElementById("discovery-edit-form")?.addEventListener("submit", async (e) => {
@@ -1503,7 +1507,9 @@ export function bindDiscoveryEvents() {
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const pm = document.getElementById("backlog-form-pm")?.value.trim() || "";
     const linkedProblems = parseCsvTags(document.getElementById("backlog-form-problems")?.value);
-    const notes = document.getElementById("backlog-form-notes")?.value.trim() || "";
+    const notesEl = document.getElementById("backlog-form-notes");
+    const cleanNotes = notesEl ? sanitizeTodoHtml(notesEl.innerHTML) : "";
+    const notes = stripHtml(cleanNotes).trim() || cleanNotes.includes("<img") ? cleanNotes : "";
 
     const backlog = store.discoveryState.backlog || [];
     if (id) {
