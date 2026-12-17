@@ -361,6 +361,31 @@ export function renderNotesList() {
     const group = document.createElement("div");
     group.className = "notes-day-group";
 
+    group.addEventListener("dragover", (e) => {
+      if (!ui.dragNoteId) return;
+      if (e.target instanceof Element && e.target.closest(".note-card")) {
+        group.classList.remove("drag-over-end");
+        return;
+      }
+      e.preventDefault();
+      group.classList.add("drag-over-end");
+    });
+
+    group.addEventListener("dragleave", (e) => {
+      if (!(e.relatedTarget instanceof Node) || !group.contains(e.relatedTarget)) {
+        group.classList.remove("drag-over-end");
+      }
+    });
+
+    group.addEventListener("drop", (e) => {
+      if (e.target instanceof Element && e.target.closest(".note-card")) return;
+      e.preventDefault();
+      group.classList.remove("drag-over-end");
+      const sourceId = ui.dragNoteId;
+      if (!sourceId) return;
+      moveNoteToDayEnd(sourceId, dateStr);
+    });
+
     const dayNotes = getOrderedDayNotes(dateStr).filter((n) => {
       if (!q) return true;
       const hay = `${n.title} ${stripHtml(n.html || "")}`.toLowerCase();
@@ -434,25 +459,33 @@ export function renderNotesList() {
         card.addEventListener("dragend", () => {
           ui.dragNoteId = null;
           card.classList.remove("dragging");
-          els.notesDaysContainer.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+          els.notesDaysContainer
+            .querySelectorAll(".drag-over, .drag-over-after, .drag-over-end")
+            .forEach((el) => el.classList.remove("drag-over", "drag-over-after", "drag-over-end"));
         });
 
         card.addEventListener("dragover", (e) => {
           if (!ui.dragNoteId || ui.dragNoteId === note.id) return;
           e.preventDefault();
-          card.classList.add("drag-over");
+          const rect = card.getBoundingClientRect();
+          const placeAfter = e.clientY > rect.top + rect.height / 2;
+          card.classList.toggle("drag-over", !placeAfter);
+          card.classList.toggle("drag-over-after", placeAfter);
         });
 
         card.addEventListener("dragleave", () => {
-          card.classList.remove("drag-over");
+          card.classList.remove("drag-over", "drag-over-after");
         });
 
         card.addEventListener("drop", (e) => {
           e.preventDefault();
-          card.classList.remove("drag-over");
+          e.stopPropagation();
+          const rect = card.getBoundingClientRect();
+          const placeAfter = e.clientY > rect.top + rect.height / 2;
+          card.classList.remove("drag-over", "drag-over-after");
           const sourceId = ui.dragNoteId;
           if (!sourceId || sourceId === note.id) return;
-          reorderNoteBefore(sourceId, note.id);
+          reorderNoteRelative(sourceId, note.id, placeAfter);
         });
 
         group.appendChild(card);
@@ -666,22 +699,12 @@ async function deleteSelectedNote() {
   renderNoteEditor();
 }
 
-function reorderNoteBefore(sourceId, targetId) {
-  if (sourceId === targetId) return;
-  const moved = store.notesState.notes.find((n) => n.id === sourceId);
-  const target = store.notesState.notes.find((n) => n.id === targetId);
-  if (!moved || !target) return;
-
-  const targetDate = target.date;
-  const dayNotes = getOrderedDayNotes(targetDate).filter((n) => n.id !== moved.id);
-  const insertIdx = dayNotes.findIndex((n) => n.id === targetId);
-  if (insertIdx === -1) return;
-
+function insertNoteIntoDay(moved, targetDate, insertIdx, dayNotes) {
   const prev = insertIdx > 0 ? dayNotes[insertIdx - 1] : null;
-  const next = dayNotes[insertIdx];
+  const next = insertIdx < dayNotes.length ? dayNotes[insertIdx] : null;
   const needsRespace =
     dayNotes.some((n) => typeof n.order !== "number" || !Number.isFinite(n.order)) ||
-    (prev && Math.abs(next.order - prev.order) < ORDER_EPSILON);
+    (prev && next && Math.abs(next.order - prev.order) < ORDER_EPSILON);
 
   if (needsRespace) {
     dayNotes.splice(insertIdx, 0, moved);
@@ -699,7 +722,10 @@ function reorderNoteBefore(sourceId, targetId) {
   } else {
     const snapshot = { ...moved };
     moved.date = targetDate;
-    moved.order = prev ? (prev.order + next.order) / 2 : next.order - ORDER_STEP;
+    if (prev && next) moved.order = (prev.order + next.order) / 2;
+    else if (next) moved.order = next.order - ORDER_STEP;
+    else if (prev) moved.order = prev.order + ORDER_STEP;
+    else moved.order = ORDER_STEP;
     patchNoteWithRollback(moved, snapshot);
   }
 
@@ -707,6 +733,27 @@ function reorderNoteBefore(sourceId, targetId) {
   if (ui.selectedNoteId === moved.id) {
     renderNoteEditor();
   }
+}
+
+function reorderNoteRelative(sourceId, targetId, placeAfter = false) {
+  if (sourceId === targetId) return;
+  const moved = store.notesState.notes.find((n) => n.id === sourceId);
+  const target = store.notesState.notes.find((n) => n.id === targetId);
+  if (!moved || !target) return;
+
+  const targetDate = target.date;
+  const dayNotes = getOrderedDayNotes(targetDate).filter((n) => n.id !== moved.id);
+  const targetIdx = dayNotes.findIndex((n) => n.id === targetId);
+  if (targetIdx === -1) return;
+
+  insertNoteIntoDay(moved, targetDate, placeAfter ? targetIdx + 1 : targetIdx, dayNotes);
+}
+
+function moveNoteToDayEnd(sourceId, targetDate) {
+  const moved = store.notesState.notes.find((n) => n.id === sourceId);
+  if (!moved || !targetDate) return;
+  const dayNotes = getOrderedDayNotes(targetDate).filter((n) => n.id !== moved.id);
+  insertNoteIntoDay(moved, targetDate, dayNotes.length, dayNotes);
 }
 
 function rescheduleSelectedNote(newDate) {

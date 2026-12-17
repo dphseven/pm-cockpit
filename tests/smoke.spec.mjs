@@ -209,9 +209,19 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
 
     await expect.poll(todayTitles).toEqual(["Gamma Sync", "Alpha Sync", "Beta Sync"]);
 
+    // Dragging onto the bottom half of the last card places the note in the last position
+    const betaCard = page.locator(".note-card", { hasText: "Beta Sync" });
+    const betaBox = await betaCard.boundingBox();
+    expect(betaBox).toBeTruthy();
+    await gammaCard.dragTo(betaCard, {
+      targetPosition: { x: Math.floor(betaBox.width / 2), y: Math.max(1, Math.floor(betaBox.height - 4)) },
+    });
+
+    await expect.poll(todayTitles).toEqual(["Alpha Sync", "Beta Sync", "Gamma Sync"]);
+
     await page.reload();
     await page.click('.nav-item[data-view="notes"]');
-    await expect.poll(todayTitles).toEqual(["Gamma Sync", "Alpha Sync", "Beta Sync"]);
+    await expect.poll(todayTitles).toEqual(["Alpha Sync", "Beta Sync", "Gamma Sync"]);
   });
 });
 

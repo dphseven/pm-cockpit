@@ -1509,6 +1509,14 @@ textarea::placeholder {
   border-top: 2px solid var(--accent);
 }
 
+.note-card.drag-over-after {
+  border-bottom: 2px solid var(--accent);
+}
+
+.notes-day-group.drag-over-end {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .reschedule-wrap {
   position: relative;
   display: inline-flex;
