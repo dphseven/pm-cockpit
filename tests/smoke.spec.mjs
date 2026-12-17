@@ -162,6 +162,67 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
       })
       .toBe(true);
   });
+
+  test("converts existing line into bullet or numbered list without adding a line break", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="notes"]');
+    await page.click("#btn-new-intent");
+
+    const editor = page.locator("#note-rich-editor");
+    await editor.click();
+    await page.keyboard.type("123");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("* ");
+
+    await expect(editor.locator("ul > li")).toHaveCount(1);
+    await expect(editor.locator("ul > li")).toHaveText("123");
+
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("abc");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("1. ");
+
+    await expect(editor.locator("ol > li")).toHaveCount(1);
+    await expect(editor.locator("ol > li")).toHaveText("abc");
+  });
+
+  test("persists note reordering across page refresh", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="notes"]');
+
+    await page.click("#btn-import-meetings-open");
+    await page.fill("#notes-import-input", "Alpha Sync; Beta Sync; Gamma Sync");
+    await page.click("#btn-import-meetings");
+
+    const todayTitles = () =>
+      page.locator(".notes-day-group").first().locator(".note-card-title").allTextContents();
+
+    await expect.poll(todayTitles).toEqual(["Alpha Sync", "Beta Sync", "Gamma Sync"]);
+
+    const gammaCard = page.locator(".note-card", { hasText: "Gamma Sync" });
+    const alphaCard = page.locator(".note-card", { hasText: "Alpha Sync" });
+    await gammaCard.dragTo(alphaCard);
+
+    await expect.poll(todayTitles).toEqual(["Gamma Sync", "Alpha Sync", "Beta Sync"]);
+
+    // Dragging onto the bottom half of the last card places the note in the last position
+    const betaCard = page.locator(".note-card", { hasText: "Beta Sync" });
+    const betaBox = await betaCard.boundingBox();
+    expect(betaBox).toBeTruthy();
+    await gammaCard.dragTo(betaCard, {
+      targetPosition: { x: Math.floor(betaBox.width / 2), y: Math.max(1, Math.floor(betaBox.height - 4)) },
+    });
+
+    await expect.poll(todayTitles).toEqual(["Alpha Sync", "Beta Sync", "Gamma Sync"]);
+
+    await page.reload();
+    await page.click('.nav-item[data-view="notes"]');
+    await expect.poll(todayTitles).toEqual(["Alpha Sync", "Beta Sync", "Gamma Sync"]);
+  });
 });
 
 test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {

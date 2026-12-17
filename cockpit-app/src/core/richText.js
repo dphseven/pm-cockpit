@@ -135,6 +135,111 @@ export async function insertImageFileIntoEditor(editor, file, onChange) {
   }
 }
 
+const BLOCK_LINE_TAGS = new Set([
+  "DIV",
+  "P",
+  "UL",
+  "OL",
+  "LI",
+  "BLOCKQUOTE",
+  "PRE",
+  "HR",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "TABLE",
+]);
+
+/**
+ * Extracts all inline content from `startRange` to the end of the current visual line
+ * (stopping at `<br>`, a newline `"\n"`, a block element, or the end of `container`),
+ * and removes any single trailing `<br>` or `"\n"` that separated the line from the next.
+ * @param {Range} startRange
+ * @param {HTMLElement} container
+ * @returns {DocumentFragment}
+ */
+function extractRestOfLine(startRange, container) {
+  const range = document.createRange();
+  const startNode = startRange.startContainer;
+  const startOffset = startRange.startOffset;
+  range.setStart(startNode, startOffset);
+
+  if (startNode.nodeType === Node.TEXT_NODE) {
+    const nlIdx = startNode.textContent.indexOf("\n", startOffset);
+    if (nlIdx >= 0) {
+      range.setEnd(startNode, nlIdx);
+      const frag = range.extractContents();
+      if (startNode.textContent.charAt(startOffset) === "\n") {
+        const delNl = document.createRange();
+        delNl.setStart(startNode, startOffset);
+        delNl.setEnd(startNode, startOffset + 1);
+        delNl.deleteContents();
+      }
+      return frag;
+    }
+  }
+
+  function nextNodeAfter(n) {
+    while (n && n !== container) {
+      if (n.nextSibling) return n.nextSibling;
+      n = n.parentNode;
+    }
+    return null;
+  }
+
+  let trailingBr = null;
+  let trailingNlNode = null;
+  let probe = nextNodeAfter(startNode);
+  let endSet = false;
+
+  while (probe) {
+    if (probe.nodeType === Node.ELEMENT_NODE) {
+      if (probe.nodeName === "BR") {
+        range.setEndBefore(probe);
+        trailingBr = /** @type {HTMLElement} */ (probe);
+        endSet = true;
+        break;
+      }
+      if (BLOCK_LINE_TAGS.has(probe.nodeName)) {
+        range.setEndBefore(probe);
+        endSet = true;
+        break;
+      }
+      if (probe.firstChild) {
+        probe = probe.firstChild;
+        continue;
+      }
+    } else if (probe.nodeType === Node.TEXT_NODE) {
+      const nlIdx = probe.textContent.indexOf("\n");
+      if (nlIdx >= 0) {
+        range.setEnd(probe, nlIdx);
+        trailingNlNode = probe;
+        endSet = true;
+        break;
+      }
+    }
+    probe = nextNodeAfter(probe);
+  }
+
+  if (!endSet) {
+    range.setEnd(container, container.childNodes.length);
+  }
+
+  const frag = range.extractContents();
+  if (trailingBr && trailingBr.parentNode) {
+    trailingBr.remove();
+  } else if (trailingNlNode && trailingNlNode.parentNode && trailingNlNode.textContent.charAt(0) === "\n") {
+    const delNl = document.createRange();
+    delNl.setStart(trailingNlNode, 0);
+    delNl.setEnd(trailingNlNode, 1);
+    delNl.deleteContents();
+  }
+  return frag;
+}
+
 export function attachRichTextBehaviors(editor, onChange, options = {}) {
   const { allowImages = false } = options;
   editor.addEventListener("input", onChange);
@@ -192,12 +297,19 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
               prevSib.remove();
             }
 
+            const blockEl = parentEl !== editor ? parentEl.closest("div, p") : null;
+            const lineContainer = blockEl && blockEl.parentElement === editor ? blockEl : editor;
+            const insertRange = sel.getRangeAt(0);
+            const lineFrag = extractRestOfLine(insertRange, lineContainer);
+
             const list = document.createElement(linePrefix === "1." ? "ol" : "ul");
             const li = document.createElement("li");
-            li.appendChild(document.createElement("br"));
+            li.appendChild(lineFrag);
+            if (!li.textContent && !li.querySelector("img, br")) {
+              li.appendChild(document.createElement("br"));
+            }
             list.appendChild(li);
 
-            const blockEl = parentEl !== editor ? parentEl.closest("div, p") : null;
             const blockIsEmptyLine =
               blockEl &&
               blockEl.parentElement === editor &&
@@ -207,7 +319,6 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
             if (blockIsEmptyLine) {
               blockEl.replaceWith(list);
             } else {
-              const insertRange = sel.getRangeAt(0);
               insertRange.insertNode(list);
               if (node.nodeType === Node.TEXT_NODE && node.textContent === "") {
                 node.remove();

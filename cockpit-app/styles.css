@@ -1052,14 +1052,26 @@ textarea::placeholder {
   opacity: 0.6;
 }
 
-.col-status { width: 105px; }
-.col-priority { width: 118px; }
-.col-star { width: 42px; text-align: center; }
+.col-status { width: 94px; }
+.col-priority { width: 96px; }
+.col-star { width: 34px; text-align: center; }
 .col-todo { width: auto; min-width: 280px; }
-.col-date { width: 142px; text-align: right !important; }
-.col-blocked { width: 136px; }
-.col-requestor { width: 160px; }
+.col-date { width: 126px; text-align: right !important; }
+.col-blocked { width: 104px; }
+.col-requestor { width: 140px; }
 .col-actions { width: 44px; text-align: center; }
+
+@media (max-width: 1100px) {
+  .todos-table thead th,
+  .todos-table tbody td {
+    padding: 10px 8px;
+  }
+
+  .todos-table th.col-requestor,
+  .todos-table tbody td:nth-child(7) {
+    display: none;
+  }
+}
 
 /* Star Toggle */
 .star-toggle {
@@ -1495,6 +1507,14 @@ textarea::placeholder {
 
 .note-card.drag-over {
   border-top: 2px solid var(--accent);
+}
+
+.note-card.drag-over-after {
+  border-bottom: 2px solid var(--accent);
+}
+
+.notes-day-group.drag-over-end {
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .reschedule-wrap {
