@@ -162,6 +162,32 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
       })
       .toBe(true);
   });
+
+  test("converts existing line into bullet or numbered list without adding a line break", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="notes"]');
+    await page.click("#btn-new-intent");
+
+    const editor = page.locator("#note-rich-editor");
+    await editor.click();
+    await page.keyboard.type("123");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("* ");
+
+    await expect(editor.locator("ul > li")).toHaveCount(1);
+    await expect(editor.locator("ul > li")).toHaveText("123");
+
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("abc");
+    await page.keyboard.press("Home");
+    await page.keyboard.type("1. ");
+
+    await expect(editor.locator("ol > li")).toHaveCount(1);
+    await expect(editor.locator("ol > li")).toHaveText("abc");
+  });
 });
 
 test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {
