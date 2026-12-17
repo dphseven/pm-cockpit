@@ -5190,3 +5190,1162 @@ body.cockpit-loading .main-plane {
   font-size: 13px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+
+
+/* ========== SOLUTIONING VISUALIZATION PLANE ========== */
+.sol-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+
+.sol-variant-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sol-arrow-btn {
+  min-width: 28px;
+  font-weight: 700;
+}
+
+.sol-variant-pill {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.sol-variant-counter {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.sol-variant-name {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.sol-variant-desc {
+  font-size: 12px;
+}
+
+.sol-variant-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+.sol-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.sol-dot:hover {
+  border-color: var(--accent);
+  transform: scale(1.15);
+}
+
+.sol-dot.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.2);
+}
+
+.sol-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sol-stage-counts {
+  font-size: 11.5px;
+}
+
+.sol-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.sol-stage-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+/* Shared Stage Pills & Chips */
+.sol-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+}
+.sol-stage-pill.is-discovery {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.sol-stage-pill.is-problem {
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.sol-stage-pill.is-idea {
+  color: #c084fc;
+  background: rgba(192, 132, 252, 0.13);
+  border-color: rgba(192, 132, 252, 0.35);
+}
+.sol-stage-pill.is-intent {
+  color: var(--green);
+  background: var(--green-soft);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.sol-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.sol-tag {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sol-rel-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.sol-rel-pill.is-supports {
+  color: var(--green);
+  background: var(--green-soft);
+}
+.sol-rel-pill.is-contradicts {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.sol-win-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+.sol-direct-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+/* Variant 1: Flow Board */
+.sol-flow-board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sol-flow-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sol-flow-columns {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(210px, 1fr));
+  gap: 28px;
+  flex: 1;
+  min-height: 0;
+  overflow-x: auto;
+}
+
+.sol-flow-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-elevated) 85%, transparent);
+}
+
+.sol-flow-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sol-flow-col.is-discovery .sol-flow-col-header { border-top: 2px solid #38bdf8; }
+.sol-flow-col.is-problem .sol-flow-col-header { border-top: 2px solid var(--amber); }
+.sol-flow-col.is-idea .sol-flow-col-header { border-top: 2px solid #c084fc; }
+.sol-flow-col.is-intent .sol-flow-col-header { border-top: 2px solid var(--green); }
+
+.sol-flow-col-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sol-col-empty {
+  margin: 16px 4px;
+  font-size: 12.5px;
+}
+
+.sol-node-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.12s ease;
+}
+
+.sol-node-card:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+}
+
+.sol-node-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.sol-node-card.is-connected {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+.sol-node-card.is-dimmed,
+.sol-ost-node.is-dimmed,
+.sol-canvas-node.is-dimmed,
+.sol-matrix-table tr.is-dimmed {
+  opacity: 0.28;
+}
+
+.sol-node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sol-node-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.sol-node-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.sol-node-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sol-node-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.sol-orphan-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.sol-edge-path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--border-strong) 85%, var(--text-muted));
+  stroke-width: 1.75;
+  opacity: 0.65;
+  transition: opacity 0.15s ease, stroke-width 0.15s ease;
+}
+
+.sol-edge-path.is-contradicts {
+  stroke: var(--red);
+  stroke-dasharray: 4 3;
+}
+
+.sol-edge-path.is-direct {
+  stroke: var(--amber);
+  stroke-dasharray: 6 4;
+}
+
+.sol-edge-path.is-highlighted {
+  stroke: var(--accent);
+  stroke-width: 2.75;
+  opacity: 1;
+}
+
+.sol-edge-path.is-dimmed {
+  opacity: 0.12;
+}
+
+/* Variant 2: Opportunity Solution Tree */
+.sol-ost-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sol-ost-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sol-ost-stats {
+  display: flex;
+  gap: 8px;
+}
+
+.sol-ost-forest {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sol-ost-tree {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) 22px minmax(220px, 1fr) 22px minmax(340px, 1.8fr);
+  align-items: start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+
+.sol-ost-shell.is-vertical .sol-ost-tree {
+  grid-template-columns: 1fr;
+}
+
+.sol-ost-shell.is-vertical .sol-ost-connector-major {
+  text-align: center;
+  transform: rotate(90deg);
+}
+
+.sol-ost-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sol-ost-col-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.sol-ost-connector-major {
+  align-self: center;
+  color: var(--text-dim);
+  font-size: 16px;
+}
+
+.sol-ost-stack,
+.sol-ost-branches,
+.sol-ost-intent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sol-ost-idea-branch {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 18px minmax(150px, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid var(--border);
+}
+
+.sol-ost-connector {
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.sol-ost-direct-stub {
+  font-size: 11.5px;
+  color: var(--amber);
+  padding: 6px 8px;
+  border: 1px dashed rgba(251, 191, 36, 0.4);
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+
+.sol-ost-empty-branch,
+.sol-ost-empty-leaf {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sol-ost-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding-left: 6px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.sol-ost-node {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  cursor: pointer;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sol-ost-node:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+}
+
+.sol-ost-node.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.sol-ost-node-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.sol-ost-node-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sol-ost-node-summary {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.sol-ost-orphans {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sol-ost-orphans-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sol-ost-orphans-header h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.sol-ost-orphan-group h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.sol-ost-orphan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+/* Variant 3: Freeform 2D Node Canvas */
+.sol-canvas-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.sol-canvas-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  flex-wrap: wrap;
+}
+
+.sol-canvas-zoom-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sol-canvas-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+
+.sol-canvas-hint {
+  font-size: 11.5px;
+}
+
+.sol-canvas-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 420px;
+  overflow: hidden;
+  cursor: grab;
+  background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 55%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  user-select: none;
+}
+
+.sol-canvas-viewport.is-panning {
+  cursor: grabbing;
+}
+
+.sol-canvas-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2400px;
+  height: 2400px;
+  transform-origin: 0 0;
+}
+
+.sol-canvas-guide {
+  position: absolute;
+  top: 18px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.sol-canvas-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.sol-canvas-wire-preview {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+
+.sol-canvas-node {
+  position: absolute;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  cursor: move;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.sol-canvas-node:hover {
+  border-color: var(--border-strong);
+}
+
+.sol-canvas-node.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.sol-canvas-node.sol-can-drop {
+  border-color: var(--green);
+  box-shadow: 0 0 0 2px var(--green-soft);
+}
+
+.sol-canvas-node-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sol-port {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin-top: -5.5px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 2px solid var(--border-strong);
+}
+
+.sol-port-in {
+  left: -6px;
+  pointer-events: none;
+}
+
+.sol-port-out {
+  right: -6px;
+  padding: 0;
+  cursor: crosshair;
+  border-color: var(--accent);
+}
+
+.sol-port-out:hover {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+
+/* Variant 4: Funnel & Evidence Matrix */
+.sol-matrix-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sol-matrix-top {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 14px;
+}
+
+.sol-hero-kpi {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--bg-elevated) 70%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sol-hero-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.sol-hero-value {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sol-hero-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sol-funnel-grid {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sol-funnel-step {
+  display: grid;
+  grid-template-columns: 160px 1fr 220px;
+  align-items: center;
+  gap: 12px;
+}
+
+.sol-funnel-step-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sol-funnel-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.sol-funnel-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.sol-funnel-bar-fill.is-discovery { background: #38bdf8; }
+.sol-funnel-bar-fill.is-problem { background: var(--amber); }
+.sol-funnel-bar-fill.is-idea { background: #c084fc; }
+.sol-funnel-bar-fill.is-intent { background: var(--green); }
+
+.sol-funnel-rate {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.sol-gap-radar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.sol-gap-card {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sol-gap-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-card-hover);
+}
+
+.sol-gap-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.sol-gap-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sol-gap-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sol-gap-count {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.sol-gap-card.is-clear .sol-gap-count {
+  color: var(--green);
+}
+
+.sol-gap-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sol-audit-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sol-audit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sol-matrix-table-wrap {
+  overflow-x: auto;
+}
+
+.sol-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.sol-matrix-table th,
+.sol-matrix-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.sol-matrix-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.sol-matrix-table tr.is-selected {
+  background: var(--accent-soft);
+}
+
+.sol-matrix-intent-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.sol-matrix-intent-btn:hover {
+  color: var(--accent);
+}
+
+.sol-matrix-pill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sol-matrix-pill {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.sol-matrix-pill:hover,
+.sol-matrix-pill.is-selected {
+  border-color: var(--accent);
+}
+
+.sol-strength-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.sol-strength-badge.is-strong {
+  color: var(--green);
+  background: var(--green-soft);
+}
+.sol-strength-badge.is-partial {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+.sol-strength-badge.is-unbacked {
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.sol-gap-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sol-gap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.sol-gap-row.is-selected {
+  border-color: var(--accent);
+}
+
+.sol-gap-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sol-gap-row-summary {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+/* Shared Right-Hand Inspector */
+.sol-inspector {
+  width: 340px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sol-insp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sol-insp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sol-insp-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.sol-insp-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.sol-insp-primary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sol-insp-section {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sol-insp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.sol-insp-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sol-insp-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.sol-insp-link-btn {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sol-insp-link-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.sol-insp-link-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sol-rel-toggle {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+}
+.sol-rel-toggle.is-supports {
+  color: var(--green);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+.sol-rel-toggle.is-contradicts {
+  color: var(--red);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+.sol-insp-empty {
+  margin: 0;
+  font-size: 12px;
+}
+
+.sol-insp-add-link {
+  display: flex;
+  gap: 6px;
+}
+
+.sol-insp-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 1080px) {
+  .sol-matrix-top,
+  .sol-gap-radar {
+    grid-template-columns: 1fr;
+  }
+  .sol-funnel-step {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .sol-funnel-rate {
+    text-align: left;
+  }
+  .sol-ost-tree {
+    grid-template-columns: 1fr;
+  }
+  .sol-ost-connector-major {
+    transform: rotate(90deg);
+  }
+}

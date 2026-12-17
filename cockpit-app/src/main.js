@@ -121,7 +121,13 @@ import {
   bindIdeasEvents,
   startIdeaFromProblem,
   openIdeaById,
+  promoteIdeaToIntent,
 } from "./planes/ideas.js";
+import {
+  registerSolutioningHooks,
+  renderSolutioning,
+  bindSolutioningEvents,
+} from "./planes/solutioning/index.js";
 
 async function loadProfile() {
   try {
@@ -256,6 +262,7 @@ function wireModuleHooks() {
     renderDiscovery,
     renderOpportunities,
     renderIdeas,
+    renderSolutioning,
     renderJira,
     syncRoadmapControls,
     flushPendingIntentSave,
@@ -344,6 +351,27 @@ function wireModuleHooks() {
     },
   });
 
+  registerSolutioningHooks({
+    openDiscoveryById,
+    openProblemById: (id) => {
+      switchView("opportunities");
+      openProblemById(id);
+    },
+    openIdeaById: (id) => {
+      switchView("ideas");
+      openIdeaById(id);
+    },
+    openIntentById,
+    promoteIdeaToIntent,
+    onDataChanged: () => {
+      renderDiscovery();
+      renderOpportunities();
+      renderIdeas();
+      renderIntentList();
+      renderInspector();
+    },
+  });
+
   registerJiraHooks({
     syncJiraEpicsToIntents,
     assignEpicToIntent,
@@ -378,6 +406,8 @@ function bindGlobalEvents() {
       renderOpportunities();
     } else if (ui.activeView === "ideas") {
       renderIdeas();
+    } else if (ui.activeView === "solutioning") {
+      renderSolutioning();
     } else if (ui.activeView === "jira") {
       renderJira();
     } else if (ui.activeView === "roadmap") {
@@ -614,6 +644,7 @@ async function init() {
   bindDiscoveryEvents();
   bindOpportunitiesEvents();
   bindIdeasEvents();
+  bindSolutioningEvents();
   bindJiraEvents();
 
   document.getElementById("btn-refresh-shared")?.addEventListener("click", () => {
@@ -659,6 +690,7 @@ async function init() {
           renderDiscovery();
           renderOpportunities();
           renderIdeas();
+          if (ui.activeView === "solutioning") renderSolutioning();
           renderJira();
         },
       });

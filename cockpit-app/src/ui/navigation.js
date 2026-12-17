@@ -26,7 +26,7 @@ export function registerNavigationHooks(hooks) {
 }
 
 export const DEFAULT_VIEW = "todos";
-const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
+const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "solutioning", "jira", "settings"];
 const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "dev"];
 const VALID_THEMES = ["dark", "light", "navy-emerald", "midnight-teal"];
 let activeSettingsTab = "appearance";
@@ -95,6 +95,7 @@ export function switchView(viewName, options = {}) {
     discovery: "Discovery",
     opportunities: "Problems & Opportunities",
     ideas: "Ideas",
+    solutioning: "Solutioning",
     jira: "Jira",
     settings: "Settings",
   };
@@ -156,6 +157,12 @@ export function switchView(viewName, options = {}) {
     els.btnImportMeetingsOpen?.classList.add("hidden");
     els.searchInput.placeholder = "Filter ideas by title, rationale, tags...";
     navHooks.renderIdeas?.();
+  } else if (targetView === "solutioning") {
+    searchBox?.classList.remove("hidden");
+    els.btnNewPrimary.classList.add("hidden");
+    els.btnImportMeetingsOpen?.classList.add("hidden");
+    els.searchInput.placeholder = "Filter discovery, opportunities, ideas, intents...";
+    navHooks.renderSolutioning?.();
   } else if (targetView === "settings") {
     searchBox?.classList.add("hidden");
     els.btnNewPrimary.classList.add("hidden");
@@ -191,6 +198,7 @@ export function render() {
   navHooks.renderDiscovery?.();
   navHooks.renderOpportunities?.();
   navHooks.renderIdeas?.();
+  if (ui.activeView === "solutioning") navHooks.renderSolutioning?.();
   navHooks.renderJira?.();
 }
 

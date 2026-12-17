@@ -58,6 +58,10 @@
           <span class="nav-icon">✧</span>
           <span class="nav-label">Ideas</span>
         </button>
+        <button class="nav-item" data-view="solutioning">
+          <span class="nav-icon">⬡</span>
+          <span class="nav-label">Solutioning</span>
+        </button>
         <hr class="nav-divider" />
         <button class="nav-item active" data-view="intent">
           <span class="nav-icon">◎</span>
@@ -799,6 +803,42 @@
               <div class="idea-detail-section" id="idea-detail-lineage"></div>
             </div>
           </aside>
+        </div>
+      </section>
+
+      <!-- SOLUTIONING VISUALIZATION VIEW -->
+      <section class="view-section" id="view-solutioning">
+        <div class="sol-topbar">
+          <div class="sol-variant-switcher">
+            <button type="button" class="btn btn-xs btn-secondary sol-arrow-btn" id="sol-prev-variant" title="Previous variant (Alt+Left)" aria-label="Previous visualization variant">◀</button>
+            <div class="sol-variant-pill">
+              <span class="sol-variant-counter" id="sol-variant-counter">Variant 1/4</span>
+              <strong class="sol-variant-name" id="sol-variant-name">Flow Board</strong>
+              <span class="sol-variant-desc muted" id="sol-variant-desc">4-column lineage map with live Bezier connectors</span>
+            </div>
+            <button type="button" class="btn btn-xs btn-secondary sol-arrow-btn" id="sol-next-variant" title="Next variant (Alt+Right)" aria-label="Next visualization variant">▶</button>
+            <div class="sol-variant-dots" role="group" aria-label="Choose visualization variant">
+              <button type="button" class="sol-dot active" data-sol-variant="0" title="Flow Board" aria-label="Variant 1: Flow Board"></button>
+              <button type="button" class="sol-dot" data-sol-variant="1" title="Opportunity Solution Tree" aria-label="Variant 2: Opportunity Solution Tree"></button>
+              <button type="button" class="sol-dot" data-sol-variant="2" title="Freeform Node Canvas" aria-label="Variant 3: Freeform Node Canvas"></button>
+              <button type="button" class="sol-dot" data-sol-variant="3" title="Funnel & Evidence Matrix" aria-label="Variant 4: Funnel & Evidence Matrix"></button>
+            </div>
+          </div>
+
+          <div class="sol-topbar-right">
+            <div class="segmented-control segmented-control-sm" id="sol-filter-mode" role="group" aria-label="Lineage Filter">
+              <button type="button" class="seg-btn active" data-sol-filter="all">All</button>
+              <button type="button" class="seg-btn" data-sol-filter="connected">Connected</button>
+              <button type="button" class="seg-btn" data-sol-filter="gaps">Gaps Only</button>
+            </div>
+            <span class="tag sol-stage-counts" id="sol-stage-counts">0 Disc · 0 Opps · 0 Ideas · 0 Intents</span>
+            <button type="button" class="btn btn-xs btn-ghost hidden" id="sol-clear-selection">Clear Focus ✕</button>
+          </div>
+        </div>
+
+        <div class="sol-workspace">
+          <div class="sol-stage-host" id="sol-stage-host"></div>
+          <aside class="sol-inspector hidden" id="sol-inspector" aria-label="Solutioning Node Inspector"></aside>
         </div>
       </section>
 
