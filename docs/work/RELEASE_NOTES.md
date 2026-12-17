@@ -1,5 +1,23 @@
 # PM Cockpit — Release Notes
 
+## `v2.3.0` — Analyze with Gemini, Persistent Note Ordering & Layout Polish
+
+**Contract Impact:** `NONE` (No changes to `PORT_CONTRACT.md`, `/api/env`, collection schemas, or `/proxy` / Jira adapter interfaces)
+
+### Summary of Changes
+1. **Problems & Opportunities — Analyze with Gemini (`cockpit-app/`):** (#25)
+   - Added **Analyze with Gemini** (`#opp-analyze-gemini-btn`) in `cockpit-app/src/planes/opportunities.js` and `cockpit-app/index.html` to format the currently filtered Problems & Opportunities into a structured prompt, copy it to the clipboard, and open Gemini (`https://gemini.google.com/app`).
+2. **Notes — Persistent Per-Day Ordering & Rich-Text List Conversion (`cockpit-app/`):** (#24)
+   - Persisted per-day meeting note order with midpoint indexing in `cockpit-app/src/planes/notes.js`, including dragging a meeting into the last position.
+   - Preserved the rest of the line when converting markdown list prefixes to rich-text lists in `cockpit-app/src/core/richText.js`.
+3. **To-Dos — Narrow Viewport Layout (`cockpit-app/`):** (#24)
+   - Tightened table column widths and hid the Requestor column below `1100px` in `cockpit-app/styles.css`.
+
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+- None.
+
+---
+
 ## `v2.2.0` — Rich-Text Editors, Jira `v2-token` Standardization & Adapter PI Calendar
 
 **Contract Impact:** `BREAKING` (Retired `ENV.jira.defaultApiMode` from `GET /api/env`; `v2-token` is the sole Jira auth dialect; added `getPiCalendar(config)` to the Jira adapter interface)
