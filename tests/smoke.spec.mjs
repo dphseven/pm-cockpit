@@ -292,4 +292,55 @@ test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
     expect(pageErrors, `Page errors: ${pageErrors.join("; ")}`).toEqual([]);
   });
+
+  test("Problems & Opportunities Analyze with Gemini copies filtered prompt and opens Gemini", async ({ page, context, request }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await request.post("/api/dev/reset");
+    await request.put("/api/collection/problems", {
+      data: [
+        {
+          id: "prob-vis-1",
+          title: "Duplicate export friction",
+          summary: "Users cannot export filtered lists cleanly.",
+          type: "Problem",
+          origin: "Customer Discovery",
+          status: "New",
+          tags: ["export"],
+          linkedDiscovery: [],
+        },
+        {
+          id: "opp-hid-1",
+          title: "Self-serve onboarding checklist",
+          summary: "Guided setup for new admins.",
+          type: "Opportunity",
+          origin: "Customer Discovery",
+          status: "New",
+          tags: ["onboarding"],
+          linkedDiscovery: [],
+        },
+      ],
+    });
+
+    await page.goto("/");
+    await page.click('.nav-item[data-view="opportunities"]');
+    await page.selectOption("#opp-type-filter", "Problem");
+    await expect(page.locator("#opp-list .opp-card")).toHaveCount(1);
+
+    await page.evaluate(() => {
+      window.__openedUrls = [];
+      window.open = (url) => {
+        window.__openedUrls.push(url);
+        return null;
+      };
+    });
+
+    await page.click("#btn-copy-gemini-opps");
+    const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clipboardText).toContain("Type: Problem");
+    expect(clipboardText).toContain("Duplicate export friction");
+    expect(clipboardText).not.toContain("Self-serve onboarding checklist");
+
+    const openedUrls = await page.evaluate(() => window.__openedUrls);
+    expect(openedUrls).toEqual(["https://gemini.google.com/app"]);
+  });
 });
