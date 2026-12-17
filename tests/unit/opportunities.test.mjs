@@ -6,6 +6,7 @@ import {
   normalizeProblemItem,
   getFilteredProblems,
   getLinkedIdeasForProblem,
+  buildGeminiOpportunitiesPrompt,
   reopenProblem,
   openProblemById,
   renderOpportunities,
@@ -419,5 +420,43 @@ describe("planes/opportunities", () => {
       linked.map((i) => i.id),
       ["i1"]
     );
+  });
+
+  it("buildGeminiOpportunitiesPrompt formats filtered items, discovery evidence, and empty state", () => {
+    const prompt = buildGeminiOpportunitiesPrompt(
+      [
+        normalizeProblemItem({
+          id: "prob-42",
+          title: "Slow export",
+          summary: "<p>CSV export times out for large tables</p>",
+          type: "Problem",
+          origin: "Customer Discovery",
+          source: "Enterprise Q4",
+          status: "Validated",
+          tags: ["export", "perf"],
+          linkedDiscovery: [{ discoveryId: "disc-9", relation: "supports", note: "12s wait" }],
+        }),
+      ],
+      {
+        typeFilter: "Problem",
+        statusFilter: "Validated",
+        originFilter: "Customer Discovery",
+        search: "export",
+        discoveryEntries: [
+          { id: "disc-9", title: "Acme Call", date: "2026-12-01", persona: "PM" },
+        ],
+      }
+    );
+    assert.match(prompt, /Active View Filters: Type: Problem \| Status: Validated \| Origin: Customer Discovery \| Search: "export"/);
+    assert.match(prompt, /Visible Problems & Opportunities \(1\):/);
+    assert.match(prompt, /1\. \*\*Slow export\*\* \(`prob-42`\) — Problem · Validated · Customer Discovery/);
+    assert.match(prompt, /Source: Enterprise Q4/);
+    assert.match(prompt, /Summary: CSV export times out for large tables/);
+    assert.match(prompt, /Tags: #export, #perf/);
+    assert.match(prompt, /\[supports\] Acme Call \(2026-12-01, PM\) \[Note: 12s wait\]/);
+
+    const emptyPrompt = buildGeminiOpportunitiesPrompt([], {});
+    assert.match(emptyPrompt, /All open Problems & Opportunities/);
+    assert.match(emptyPrompt, /\(No matching problems or opportunities currently visible\.\)/);
   });
 });

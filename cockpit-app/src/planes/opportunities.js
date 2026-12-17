@@ -12,7 +12,7 @@
 import { commandClient } from "../core/commandClient.js";
 import { resolveUpstreamLineage } from "../core/lineage.js";
 import { store, ui, els } from "../core/state.js";
-import { escapeHtml } from "../core/utils.js";
+import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
@@ -529,6 +529,61 @@ export async function reopenProblem(problemId) {
   }
 }
 
+export function buildGeminiOpportunitiesPrompt(problems, context = {}) {
+  const list = Array.isArray(problems) ? problems : [];
+  const discoveryEntries = Array.isArray(context.discoveryEntries) ? context.discoveryEntries : [];
+  const discoveryById = new Map(discoveryEntries.map((d) => [d.id, d]));
+
+  const activeFilters = [];
+  if (context.typeFilter && context.typeFilter !== "all") activeFilters.push(`Type: ${context.typeFilter}`);
+  if (context.statusFilter && context.statusFilter !== "all") {
+    activeFilters.push(`Status: ${context.statusFilter}`);
+  } else if (context.showAddressed) {
+    activeFilters.push("Status: Open + Addressed");
+  }
+  if (context.originFilter && context.originFilter !== "all") {
+    activeFilters.push(`Origin: ${context.originFilter}`);
+  }
+  if (context.search) activeFilters.push(`Search: "${context.search}"`);
+  const filterLine = activeFilters.length ? activeFilters.join(" | ") : "All open Problems & Opportunities";
+
+  const itemsBlock = list.length
+    ? list
+        .map((item, idx) => {
+          const summaryText = stripHtml(item.summary || "").trim() || "(none)";
+          const tags = (item.tags || []).map((t) => `#${t}`).join(", ");
+          const evidenceLines = (item.linkedDiscovery || []).map((link) => {
+            const d = discoveryById.get(link.discoveryId);
+            const label = d ? `${d.title} (${d.date}, ${d.persona})` : link.discoveryId;
+            const note = link.note ? ` [Note: ${link.note}]` : "";
+            return `     * [${link.relation || "supports"}] ${label}${note}`;
+          });
+          return [
+            `${idx + 1}. **${item.title}** (\`${item.id}\`) — ${item.type} · ${item.status} · ${item.origin}`,
+            ...(item.source ? [`   - Source: ${item.source}`] : []),
+            `   - Summary: ${summaryText}`,
+            ...(tags ? [`   - Tags: ${tags}`] : []),
+            `   - Linked Discovery (${evidenceLines.length}):${evidenceLines.length ? "" : " None"}`,
+            ...evidenceLines,
+          ].join("\n");
+        })
+        .join("\n\n")
+    : "(No matching problems or opportunities currently visible.)";
+
+  return [
+    "You are my Product Discovery synthesis partner. Analyze these visible Problems & Opportunities in aggregate:",
+    "1. **Themes & Clusters**: Group related items into clear overarching themes.",
+    "2. **Duplicates & Overlaps**: Identify overlapping or duplicate Problems/Opportunities that should be consolidated, and suggest a canonical title and summary for each group (preserving all item IDs).",
+    "3. **Top Priorities by Evidence**: Highlight the highest-signal problems and opportunities based on supporting discovery evidence and frequency.",
+    "4. **Gaps & Contradictions**: Note any conflicting evidence, weakly supported items, or missing discovery questions.",
+    "",
+    `Active View Filters: ${filterLine}`,
+    `Visible Problems & Opportunities (${list.length}):`,
+    "",
+    itemsBlock,
+  ].join("\n");
+}
+
 export function renderOpportunities() {
   const allProblems = Array.isArray(store.problemsState?.problems)
     ? store.problemsState.problems
@@ -716,6 +771,20 @@ export function bindOpportunitiesEvents() {
     const searchInput = document.getElementById("search-input");
     if (searchInput) searchInput.value = "";
     renderOpportunities();
+  });
+
+  document.getElementById("btn-copy-gemini-opps")?.addEventListener("click", (e) => {
+    const filtered = getFilteredProblems(store.problemsState?.problems || []);
+    const prompt = buildGeminiOpportunitiesPrompt(filtered, {
+      typeFilter: ui.problemsTypeFilter,
+      statusFilter: ui.problemsStatusFilter,
+      originFilter: ui.problemsOriginFilter,
+      showAddressed: ui.problemsShowAddressed,
+      search: ui.searchQuery,
+      discoveryEntries: store.discoveryState?.entries || [],
+    });
+    copyTextWithFeedback(prompt, e.currentTarget);
+    window.open("https://gemini.google.com/app", "_blank", "noopener,noreferrer");
   });
 
   const listEl = document.getElementById("opp-list");
