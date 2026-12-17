@@ -188,6 +188,31 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await expect(editor.locator("ol > li")).toHaveCount(1);
     await expect(editor.locator("ol > li")).toHaveText("abc");
   });
+
+  test("persists note reordering across page refresh", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="notes"]');
+
+    await page.click("#btn-import-meetings-open");
+    await page.fill("#notes-import-input", "Alpha Sync; Beta Sync; Gamma Sync");
+    await page.click("#btn-import-meetings");
+
+    const todayTitles = () =>
+      page.locator(".notes-day-group").first().locator(".note-card-title").allTextContents();
+
+    await expect.poll(todayTitles).toEqual(["Alpha Sync", "Beta Sync", "Gamma Sync"]);
+
+    const gammaCard = page.locator(".note-card", { hasText: "Gamma Sync" });
+    const alphaCard = page.locator(".note-card", { hasText: "Alpha Sync" });
+    await gammaCard.dragTo(alphaCard);
+
+    await expect.poll(todayTitles).toEqual(["Gamma Sync", "Alpha Sync", "Beta Sync"]);
+
+    await page.reload();
+    await page.click('.nav-item[data-view="notes"]');
+    await expect.poll(todayTitles).toEqual(["Gamma Sync", "Alpha Sync", "Beta Sync"]);
+  });
 });
 
 test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {

@@ -29,12 +29,16 @@ function noteToSlug(note) {
   return safe || `note-${Date.now().toString(36)}`;
 }
 
+const ORDER_STEP = 1000;
+const ORDER_EPSILON = 1e-6;
+
 function serializeNoteMarkdown(note) {
   const title = (note.title || "").trim() || "Untitled Note";
   const body = String(note.html || "").trim();
   const meta = {
     id: note.id || noteToSlug(note),
     date: note.date || getLocalDateStr(0),
+    ...(typeof note.order === "number" && Number.isFinite(note.order) ? { order: note.order } : {}),
     ...(note.starred ? { starred: true } : {}),
     ...(note.isDiscovery ? { isDiscovery: true } : {}),
     ...(note.source ? { source: note.source } : {}),
@@ -67,6 +71,7 @@ function parseNoteMarkdown(item) {
     id: String(meta.id || slug || `note-${Date.now().toString(36)}`),
     slug: slug || String(meta.id || ""),
     date: String(meta.date || (item?.updatedAt ? String(item.updatedAt).slice(0, 10) : getLocalDateStr(0))),
+    order: typeof meta.order === "number" && Number.isFinite(meta.order) ? meta.order : undefined,
     title,
     html: content,
     starred: Boolean(meta.starred),
@@ -79,11 +84,42 @@ function parseNoteMarkdown(item) {
   };
 }
 
+function compareNotesByOrder(a, b) {
+  const aHas = typeof a.order === "number" && Number.isFinite(a.order);
+  const bHas = typeof b.order === "number" && Number.isFinite(b.order);
+  if (aHas && bHas) return a.order - b.order;
+  if (aHas) return -1;
+  if (bHas) return 1;
+  return 0;
+}
+
+function getOrderedDayNotes(dateStr) {
+  return store.notesState.notes.filter((n) => n.date === dateStr).sort(compareNotesByOrder);
+}
+
+function getNextNoteOrder(dateStr) {
+  const dayNotes = getOrderedDayNotes(dateStr);
+  let maxOrder = 0;
+  for (const n of dayNotes) {
+    if (typeof n.order === "number" && Number.isFinite(n.order) && n.order > maxOrder) {
+      maxOrder = n.order;
+    }
+  }
+  if (maxOrder === 0 && dayNotes.length > 0) {
+    maxOrder = dayNotes.length * ORDER_STEP;
+  }
+  return maxOrder + ORDER_STEP;
+}
+
 export async function loadNotes() {
   try {
     const index = await commandClient.getNotesIndex();
     const fetched = await Promise.all(index.map((entry) => commandClient.getNote(entry.slug)));
-    return { notes: fetched.filter(Boolean).map(parseNoteMarkdown) };
+    const notes = fetched.filter(Boolean).map(parseNoteMarkdown).sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      return compareNotesByOrder(a, b);
+    });
+    return { notes };
   } catch (err) {
     console.warn("Could not load notes from /api/notes, starting empty.", err);
     return { notes: [] };
@@ -141,6 +177,7 @@ export async function importSemicolonMeetings() {
 
   if (!titles.length) return;
 
+  let nextOrder = getNextNoteOrder(targetDate);
   const createdIds = [];
   for (let idx = 0; idx < titles.length; idx++) {
     const title = titles[idx];
@@ -149,10 +186,12 @@ export async function importSemicolonMeetings() {
       id,
       slug: id,
       date: targetDate,
+      order: nextOrder,
       title,
       html: "",
       updatedAt: "",
     };
+    nextOrder += ORDER_STEP;
     try {
       await createNoteOnServer(note);
       store.notesState.notes.push(note);
@@ -179,6 +218,7 @@ export async function addMeetingNote() {
     id,
     slug: id,
     date: targetDate,
+    order: getNextNoteOrder(targetDate),
     title: "Untitled Meeting",
     html: "",
     updatedAt: "",
@@ -321,8 +361,7 @@ export function renderNotesList() {
     const group = document.createElement("div");
     group.className = "notes-day-group";
 
-    const dayNotes = store.notesState.notes.filter((n) => {
-      if (n.date !== dateStr) return false;
+    const dayNotes = getOrderedDayNotes(dateStr).filter((n) => {
       if (!q) return true;
       const hay = `${n.title} ${stripHtml(n.html || "")}`.toLowerCase();
       return hay.includes(q);
@@ -628,18 +667,42 @@ async function deleteSelectedNote() {
 }
 
 function reorderNoteBefore(sourceId, targetId) {
-  const srcIdx = store.notesState.notes.findIndex((n) => n.id === sourceId);
-  const tgtIdx = store.notesState.notes.findIndex((n) => n.id === targetId);
-  if (srcIdx === -1 || tgtIdx === -1) return;
+  if (sourceId === targetId) return;
+  const moved = store.notesState.notes.find((n) => n.id === sourceId);
+  const target = store.notesState.notes.find((n) => n.id === targetId);
+  if (!moved || !target) return;
 
-  const movedRef = store.notesState.notes[srcIdx];
-  const snapshot = { ...movedRef };
-  const [moved] = store.notesState.notes.splice(srcIdx, 1);
-  const newTgtIdx = store.notesState.notes.findIndex((n) => n.id === targetId);
-  moved.date = store.notesState.notes[newTgtIdx].date;
-  store.notesState.notes.splice(newTgtIdx, 0, moved);
+  const targetDate = target.date;
+  const dayNotes = getOrderedDayNotes(targetDate).filter((n) => n.id !== moved.id);
+  const insertIdx = dayNotes.findIndex((n) => n.id === targetId);
+  if (insertIdx === -1) return;
 
-  patchNoteWithRollback(moved, snapshot);
+  const prev = insertIdx > 0 ? dayNotes[insertIdx - 1] : null;
+  const next = dayNotes[insertIdx];
+  const needsRespace =
+    dayNotes.some((n) => typeof n.order !== "number" || !Number.isFinite(n.order)) ||
+    (prev && Math.abs(next.order - prev.order) < ORDER_EPSILON);
+
+  if (needsRespace) {
+    dayNotes.splice(insertIdx, 0, moved);
+    const patches = [];
+    dayNotes.forEach((n, idx) => {
+      const nextOrder = (idx + 1) * ORDER_STEP;
+      if (n === moved || n.order !== nextOrder || n.date !== targetDate) {
+        const snap = { ...n };
+        n.date = targetDate;
+        n.order = nextOrder;
+        patches.push(patchNoteWithRollback(n, snap));
+      }
+    });
+    void Promise.all(patches);
+  } else {
+    const snapshot = { ...moved };
+    moved.date = targetDate;
+    moved.order = prev ? (prev.order + next.order) / 2 : next.order - ORDER_STEP;
+    patchNoteWithRollback(moved, snapshot);
+  }
+
   renderNotesList();
   if (ui.selectedNoteId === moved.id) {
     renderNoteEditor();
@@ -648,9 +711,10 @@ function reorderNoteBefore(sourceId, targetId) {
 
 function rescheduleSelectedNote(newDate) {
   const note = store.notesState.notes.find((n) => n.id === ui.selectedNoteId);
-  if (!note || !newDate) return;
+  if (!note || !newDate || note.date === newDate) return;
   flushPendingNoteSave();
   const snapshot = { ...note };
+  note.order = getNextNoteOrder(newDate);
   note.date = newDate;
   ensureDateOffsetVisible(newDate);
   patchNoteWithRollback(note, snapshot);
