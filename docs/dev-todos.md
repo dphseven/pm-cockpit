@@ -10,7 +10,7 @@
 
 - Discovery
   - [x] The Linked Problem Tags field in Add/Edit Interview Session doesn't seem very useful. I haven't used it yet on the job. When it has non-whitespace characters, it displays with a white background even in a dark theme. I wonder if it should be a typeahead list for Problem entity items
-  - [ ] There's too much data in the Upcoming cards. They really just need to contain: The person's name, the topic, the interviewer, and status + date. Update them to reflect as follows, with each bullet reflecting a "row"
+  - [x] There's too much data in the Upcoming cards. They really just need to contain: The person's name, the topic, the interviewer, and status + date. Update them to reflect as follows, with each bullet reflecting a "row"
     - Name (title row)
     - Topic
     - PM (in text not pill)

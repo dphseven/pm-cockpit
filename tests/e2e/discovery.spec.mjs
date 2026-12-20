@@ -151,6 +151,11 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     const backlogCard = page.locator(".discovery-backlog-card").first();
     await expect(backlogCard).toContainText("Jordan Lee");
     await expect(backlogCard).toContainText("VP Product Roadmap");
+    await expect(backlogCard.locator(".discovery-backlog-pm")).toBeVisible();
+    await expect(backlogCard.locator(".discovery-badge-persona")).toHaveCount(0);
+    await expect(backlogCard.locator(".discovery-badge-type")).toHaveCount(0);
+    await expect(backlogCard.locator(".discovery-badge-pm")).toHaveCount(0);
+    await expect(backlogCard).not.toContainText("Ask about quarterly roadmap reviews.");
 
     // Click card to edit session in place
     await backlogCard.locator(".discovery-backlog-title").click();

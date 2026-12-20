@@ -655,15 +655,9 @@ function renderInterviewBacklog() {
             <span class="discovery-backlog-title">${escapeHtml(item.title)}</span>
             <button type="button" class="btn btn-xs btn-ghost" data-backlog-action="delete" title="Remove session">✕</button>
           </div>
-          <div class="discovery-backlog-meta">
-            <span class="discovery-badge discovery-badge-persona">${escapeHtml(item.persona)}</span>
-            <span class="discovery-badge discovery-badge-type">${escapeHtml(item.type)}</span>
-            ${item.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(item.pm)}</span>` : ""}
-            ${item.scheduledDate ? `<span>${escapeHtml(formatDisplayDate(item.scheduledDate))}</span>` : ""}
-          </div>
-          ${item.topic ? `<div class="discovery-backlog-notes"><strong>Topic:</strong> ${escapeHtml(item.topic)}</div>` : ""}
-          ${item.notes ? `<div class="discovery-backlog-notes">${sanitizeTodoHtml(plainTextToHtml(item.notes))}</div>` : ""}
-          <div class="discovery-backlog-actions">
+          ${item.topic ? `<div class="discovery-backlog-topic">${escapeHtml(item.topic)}</div>` : ""}
+          ${item.pm ? `<div class="discovery-backlog-pm">PM: ${escapeHtml(item.pm)}</div>` : ""}
+          <div class="discovery-backlog-status-row">
             <button
               type="button"
               class="discovery-status-pill"
@@ -674,6 +668,9 @@ function renderInterviewBacklog() {
               <span class="discovery-status-dot"></span>
               <span class="discovery-status-label">${escapeHtml(item.status)}</span>
             </button>
+            ${item.scheduledDate ? `<span class="discovery-backlog-date">${escapeHtml(formatDisplayDate(item.scheduledDate))}</span>` : ""}
+          </div>
+          <div class="discovery-backlog-actions">
             <div class="discovery-backlog-btn-group">
               <button type="button" class="btn btn-xs btn-ghost" data-backlog-action="prep-note" title="${hasLinkedNote ? "Open linked interview note" : "Create prep note on scheduled date"}">
                 ${hasLinkedNote ? "Open Note" : "Prep Note"}
