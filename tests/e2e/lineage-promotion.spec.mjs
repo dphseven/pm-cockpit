@@ -15,7 +15,7 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     await page.goto("/index.html#/ideas");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
 
     // Default Ideas queue shows idea-sample-1 and Show Promoted (0)
     await expect(page.locator("#ideas-list")).toContainText("Interactive role-permission preview matrix");
@@ -133,7 +133,7 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
   }) => {
     await request.post("/api/dev/reset");
     await page.goto("/index.html#/ideas");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
 
     // 1. Standalone Idea with 0 linked problems
     await page.fill("#ideas-new-title", "Standalone Shortcut Palette");
@@ -189,7 +189,7 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
   }) => {
     await request.post("/api/dev/reset");
     await page.goto("/index.html#/opportunities");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
 
     // Simulate searching in Opportunities before clicking "+ Start Idea"
     await page.fill("#intent-search", "onboarding");

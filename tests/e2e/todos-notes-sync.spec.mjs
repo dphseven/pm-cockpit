@@ -76,7 +76,6 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
     const banner = page.locator("#offline-readonly-banner");
     await expect(banner).not.toHaveClass(/hidden/);
     await expect(page.locator("#offline-readonly-text")).toContainText("Offline / Read-Only");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Offline / Read-Only");
   });
 
   test("Offline / Read-Only banner appears when initial collection GET fails with 500", async ({ page }) => {
@@ -86,6 +85,5 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
 
     await page.goto("/index.html");
     await expect(page.locator("#offline-readonly-banner")).not.toHaveClass(/hidden/);
-    await expect(page.locator("#sync-status-badge")).toHaveText("Offline / Read-Only");
   });
 });

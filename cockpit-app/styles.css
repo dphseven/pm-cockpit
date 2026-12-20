@@ -5170,33 +5170,7 @@ body.cockpit-loading .main-plane {
   overflow: hidden;
 }
 
-/* Persistent Header Sync Status Badge & Command Toast (v2.0) */
-.sync-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.sync-status-badge[data-status="saved"] {
-  color: var(--success, #22c55e);
-  border-color: color-mix(in srgb, var(--success, #22c55e) 35%, var(--border));
-}
-.sync-status-badge[data-status="saving"] {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-.sync-status-badge[data-status="error"],
-.sync-status-badge[data-status="offline"] {
-  color: var(--danger, #ef4444);
-  border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, var(--border));
-}
+/* Command Toast (v2.0) */
 .cockpit-command-toast {
   position: fixed;
   right: 20px;

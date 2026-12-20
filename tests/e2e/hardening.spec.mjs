@@ -12,7 +12,7 @@ test.describe("Phase 3 Command Port Hardening", () => {
     });
 
     await page.goto("/index.html#/intent");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
 
     // Blur inspector title without editing, then switch across views
     await page.locator("#field-title").focus();
@@ -32,7 +32,7 @@ test.describe("Phase 3 Command Port Hardening", () => {
   test("409 Conflict on to-do PATCH rolls back optimistic UI and shows conflict toast", async ({ page, request }) => {
     await request.post("/api/dev/reset");
     await page.goto("/index.html#/todos");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
 
     // Create a to-do first
     const rows = page.locator("#todos-tbody tr:has(.status-cycle)");
@@ -61,7 +61,6 @@ test.describe("Phase 3 Command Port Hardening", () => {
     await statusPill.click();
 
     await expect(page.locator("#cockpit-command-toast")).toContainText("Could not save — reload latest state");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Save Failed (Conflict)");
     // Optimistic cycle ("doing") must roll back to "todo"
     await expect(statusPill).toHaveAttribute("data-status", "todo");
   });
@@ -78,8 +77,10 @@ test.describe("Phase 3 Command Port Hardening", () => {
 
     await page.click("#btn-delete-note");
     await expect(page.locator("#confirm-delete-modal")).not.toHaveClass(/hidden/);
-    await page.click("#btn-confirm-delete-ok");
-    await expect(page.locator("#sync-status-badge")).toHaveText("Saved");
+    await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/api/notes/") && res.request().method() === "DELETE"),
+      page.click("#btn-confirm-delete-ok"),
+    ]);
 
     const res = await request.get("/api/notes");
     const list = await res.json();
