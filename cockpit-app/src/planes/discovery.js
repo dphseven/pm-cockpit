@@ -20,6 +20,14 @@ import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
 export const DISCOVERY_PERSONAS = ["PM", "Engineer", "Business Analyst", "Leader"];
 export const DISCOVERY_TYPES = ["Interview", "Viability/Test", "Telemetry", "Support", "Competitive"];
+export const PERSONA_RELEVANT_TYPES = new Set(["Interview", "Viability/Test", "Support"]);
+
+function syncPersonaFieldVisibility(type, personaInput) {
+  const group = personaInput?.closest(".form-group");
+  if (group) {
+    group.classList.toggle("hidden", !PERSONA_RELEVANT_TYPES.has(type));
+  }
+}
 export const BACKLOG_STATUSES = [
   "Needs Scheduling",
   "Reached Out",
@@ -93,12 +101,18 @@ function parseCsvTags(raw) {
 
 function normalizeEntry(item) {
   const safe = item && typeof item === "object" ? item : {};
+  const type = DISCOVERY_TYPES.includes(safe.type) ? safe.type : "Interview";
+  const persona = DISCOVERY_PERSONAS.includes(safe.persona)
+    ? safe.persona
+    : PERSONA_RELEVANT_TYPES.has(type)
+      ? "PM"
+      : "";
   return {
     id: String(safe.id || `disc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
     title: String(safe.title || "").trim(),
     date: String(safe.date || getLocalDateStr(0)).slice(0, 10),
-    persona: DISCOVERY_PERSONAS.includes(safe.persona) ? safe.persona : "PM",
-    type: DISCOVERY_TYPES.includes(safe.type) ? safe.type : "Interview",
+    persona,
+    type,
     pm: String(safe.pm || "").trim(),
     summary: String(safe.summary || ""),
     rawNotes: String(safe.rawNotes || ""),
@@ -118,12 +132,18 @@ function normalizeEntry(item) {
 
 function normalizeBacklogItem(item) {
   const safe = item && typeof item === "object" ? item : {};
+  const type = DISCOVERY_TYPES.includes(safe.type) ? safe.type : "Interview";
+  const persona = DISCOVERY_PERSONAS.includes(safe.persona)
+    ? safe.persona
+    : PERSONA_RELEVANT_TYPES.has(type)
+      ? "PM"
+      : "";
   return {
     id: String(safe.id || `bk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
     title: String(safe.title || "").trim(),
     topic: String(safe.topic || "").trim(),
-    persona: DISCOVERY_PERSONAS.includes(safe.persona) ? safe.persona : "PM",
-    type: DISCOVERY_TYPES.includes(safe.type) ? safe.type : "Interview",
+    persona,
+    type,
     pm: String(safe.pm || "").trim(),
     status: BACKLOG_STATUSES.includes(safe.status) ? safe.status : "Needs Scheduling",
     scheduledDate: String(safe.scheduledDate || "").slice(0, 10),
@@ -338,8 +358,9 @@ export function buildGeminiStreamPrompt(entries, filters = {}) {
     ? entries
         .map((e, idx) => {
           const problems = (e.linkedProblems || []).length ? e.linkedProblems.join(", ") : "None";
+          const meta = [e.date, e.persona, e.type].filter(Boolean).join(" · ");
           return [
-            `${idx + 1}. **${e.title}** (${e.date} · ${e.persona} · ${e.type})`,
+            `${idx + 1}. **${e.title}** (${meta})`,
             `   - Linked Problems: ${problems}`,
             `   - Key Takeaways: ${e.summary || "(none)"}`,
           ].join("\n");
@@ -422,7 +443,7 @@ export function buildGeminiEntryPrompt(entry) {
     '{"problems":[{"title":"string","summary":"string","tags":["string"],"evidence":"string"}],"opportunities":[{"title":"string","summary":"string","tags":["string"],"evidence":"string"}]}',
     "",
     `Title: ${entry.title}`,
-    `Date: ${entry.date} | Persona: ${entry.persona} | Type: ${entry.type}`,
+    `Date: ${entry.date}${entry.persona ? ` | Persona: ${entry.persona}` : ""} | Type: ${entry.type}`,
     `Linked Problems/Opportunities: ${problems}`,
     `Tags: ${tags}`,
     "",
@@ -559,7 +580,7 @@ function renderDiscoveryStream(filteredEntries) {
             <span class="discovery-card-date">${escapeHtml(formatDisplayDate(entry.date))}</span>
           </div>
           <div class="discovery-badges-row">
-            <span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>
+            ${entry.persona ? `<span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>` : ""}
             <span class="discovery-badge discovery-badge-type">${escapeHtml(entry.type)}</span>
             ${entry.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(entry.pm)}</span>` : ""}
             ${tagsHtml}
@@ -828,7 +849,7 @@ export function openDiscoveryDetail(id) {
   if (titleEl) titleEl.textContent = entry.title;
   if (badgesEl) {
     badgesEl.innerHTML = `
-      <span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>
+      ${entry.persona ? `<span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>` : ""}
       <span class="discovery-badge discovery-badge-type">${escapeHtml(entry.type)}</span>
       ${entry.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(entry.pm)}</span>` : ""}
     `;
@@ -928,8 +949,10 @@ export function openDiscoveryModal(prefill = null) {
   if (sourceNoteIdInput) sourceNoteIdInput.value = prefill?.sourceNoteId || "";
   if (titleInput) titleInput.value = prefill?.title || "";
   if (dateInput) dateInput.value = prefill?.date || getLocalDateStr(0);
+  const resolvedType = DISCOVERY_TYPES.includes(prefill?.type) ? prefill.type : "Interview";
   if (personaInput) personaInput.value = DISCOVERY_PERSONAS.includes(prefill?.persona) ? prefill.persona : "PM";
-  if (typeInput) typeInput.value = DISCOVERY_TYPES.includes(prefill?.type) ? prefill.type : "Interview";
+  if (typeInput) typeInput.value = resolvedType;
+  syncPersonaFieldVisibility(resolvedType, personaInput);
   if (summaryInput) summaryInput.value = prefill?.summary || "";
   if (problemsInput) {
     problemsInput.value = Array.isArray(prefill?.linkedProblems)
@@ -1046,9 +1069,11 @@ export function openBacklogModal(item = null) {
   if (heading) heading.textContent = isEdit ? "Edit Interview Session" : "Add Interview Session";
   if (idInput) idInput.value = isEdit ? item.id : "";
   if (titleInput) titleInput.value = item?.title || "";
+  const resolvedType = DISCOVERY_TYPES.includes(item?.type) ? item.type : "Interview";
   if (personaInput) personaInput.value = DISCOVERY_PERSONAS.includes(item?.persona) ? item.persona : "PM";
   if (topicInput) topicInput.value = item?.topic || "";
-  if (typeInput) typeInput.value = DISCOVERY_TYPES.includes(item?.type) ? item.type : "Interview";
+  if (typeInput) typeInput.value = resolvedType;
+  syncPersonaFieldVisibility(resolvedType, personaInput);
   if (statusInput) statusInput.value = BACKLOG_STATUSES.includes(item?.status) ? item.status : "Needs Scheduling";
   if (dateInput) dateInput.value = item?.scheduledDate || getLocalDateStr(0);
   if (pmInput) {
@@ -1475,9 +1500,18 @@ export function bindDiscoveryEvents() {
     const problemsInput = document.getElementById("discovery-form-problems");
     if (personaInput && DISCOVERY_PERSONAS.includes(item.persona)) personaInput.value = item.persona;
     if (typeInput && DISCOVERY_TYPES.includes(item.type)) typeInput.value = item.type;
+    syncPersonaFieldVisibility(typeInput?.value || "Interview", personaInput);
     if (problemsInput && !problemsInput.value.trim() && Array.isArray(item.linkedProblems) && item.linkedProblems.length) {
       problemsInput.value = item.linkedProblems.join(", ");
     }
+  });
+
+  document.getElementById("discovery-form-type")?.addEventListener("change", (e) => {
+    syncPersonaFieldVisibility(e.target.value, document.getElementById("discovery-form-persona"));
+  });
+
+  document.getElementById("backlog-form-type")?.addEventListener("change", (e) => {
+    syncPersonaFieldVisibility(e.target.value, document.getElementById("backlog-form-persona"));
   });
 
   document.getElementById("discovery-edit-form")?.addEventListener("submit", async (e) => {
@@ -1487,8 +1521,10 @@ export function bindDiscoveryEvents() {
     const sourceNoteId = document.getElementById("discovery-form-source-note-id")?.value.trim();
     const title = document.getElementById("discovery-form-title")?.value.trim();
     const date = document.getElementById("discovery-form-date")?.value.trim() || getLocalDateStr(0);
-    const persona = document.getElementById("discovery-form-persona")?.value || "PM";
     const type = document.getElementById("discovery-form-type")?.value || "Interview";
+    const persona = PERSONA_RELEVANT_TYPES.has(type)
+      ? document.getElementById("discovery-form-persona")?.value || "PM"
+      : "";
     const summary = document.getElementById("discovery-form-summary")?.value.trim() || "";
     const linkedProblems = parseCsvTags(document.getElementById("discovery-form-problems")?.value);
     const pm = document.getElementById("discovery-form-pm")?.value.trim() || "";
@@ -1646,9 +1682,11 @@ export function bindDiscoveryEvents() {
     const id = document.getElementById("backlog-form-id")?.value.trim();
     const title = document.getElementById("backlog-form-title")?.value.trim();
     if (!title) return;
-    const persona = document.getElementById("backlog-form-persona")?.value || "PM";
     const topic = document.getElementById("backlog-form-topic")?.value.trim() || "";
     const type = document.getElementById("backlog-form-type")?.value || "Interview";
+    const persona = PERSONA_RELEVANT_TYPES.has(type)
+      ? document.getElementById("backlog-form-persona")?.value || "PM"
+      : "";
     const status = document.getElementById("backlog-form-status")?.value || "Needs Scheduling";
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const pm = document.getElementById("backlog-form-pm")?.value.trim() || "";

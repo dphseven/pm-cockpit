@@ -448,4 +448,30 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.locator("#backlog-form-problems-chips [data-remove-backlog-problem]").click();
     await expect(page.locator("#backlog-form-problems-chips .idea-problem-chip")).toHaveCount(0);
   });
+
+  test("Customer Persona field hides for Telemetry and Competitive Discovery Types", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html#/discovery");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
+
+    await page.click("#btn-add-discovery");
+    const personaGroup = page.locator("#discovery-form-persona").locator("..");
+    await expect(personaGroup).not.toHaveClass(/hidden/);
+
+    await page.selectOption("#discovery-form-type", "Telemetry");
+    await expect(personaGroup).toHaveClass(/hidden/);
+
+    await page.selectOption("#discovery-form-type", "Competitive");
+    await expect(personaGroup).toHaveClass(/hidden/);
+
+    await page.selectOption("#discovery-form-type", "Telemetry");
+    await page.fill("#discovery-form-title", "Drop-off spike at step 2");
+    await page.fill("#discovery-form-summary", "38% drop-off in funnel telemetry.");
+    await page.click("#btn-save-discovery");
+
+    const card = page.locator(".discovery-card", { hasText: "Drop-off spike at step 2" });
+    await expect(card).toBeVisible();
+    await expect(card.locator(".discovery-badge-type")).toHaveText("Telemetry");
+    await expect(card.locator(".discovery-badge-persona")).toHaveCount(0);
+  });
 });

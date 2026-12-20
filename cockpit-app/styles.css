@@ -4076,7 +4076,7 @@ a.epic-chip-key:hover {
 
 .discovery-form-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
 }
 

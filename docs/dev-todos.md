@@ -16,10 +16,10 @@
     - PM (in text not pill)
     - Status + Date
     - Commands
-  - [ ] Customer Persona field is not relevant to all Discovery Types (most notably Telemetry, but also Competitive perhaps)
+  - [x] Customer Persona field is not relevant to all Discovery Types (most notably Telemetry, but also Competitive perhaps)
 
 - Problems & Opportunities
   - [ ] In each P&O item, there is a [Customer Discovery|Internal Stakeholder] header. If it's an Opportunity, it also declares that in a pill. Refactor this so that each item has as header: [Customer Problem|Customer Opportunity|Internal Problem|Internal Opportunity]. Do a similar refactor in the details view
-  - [ ] 
+  
 
 
