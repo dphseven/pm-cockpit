@@ -176,4 +176,58 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
     await expect(editor.locator("ul > li")).toHaveText("Beta");
     await expect(editor).toContainText("Alpha");
   });
+
+  test("Notes editor supports headings, underline/strikethrough, auto-link paste, and paste sanitization", async ({
+    page,
+    request,
+  }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html#/notes");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
+
+    await page.click("#btn-new-intent");
+    const editor = page.locator("#note-rich-editor");
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+
+    // 1. Headings (#, ##, ###)
+    await page.keyboard.type("# Heading One");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("## Heading Two");
+    await page.keyboard.press("Enter");
+    await expect(editor.locator("h1")).toHaveText("Heading One");
+    await expect(editor.locator("h2")).toHaveText("Heading Two");
+
+    // 2. Underline (Ctrl+U) & Strikethrough (Ctrl+Shift+X)
+    await page.keyboard.press("Control+u");
+    await page.keyboard.type("Underlined");
+    await page.keyboard.press("Control+u");
+    await page.keyboard.type(" ");
+    await page.keyboard.press("Control+Shift+x");
+    await page.keyboard.type("Struck");
+    await page.keyboard.press("Control+Shift+x");
+    await expect(editor.locator("u")).toHaveText("Underlined");
+    await expect(editor.locator("s, strike")).toHaveText("Struck");
+
+    // 3. Auto-link plain pasted URL without selection
+    await editor.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", "https://example.com/docs");
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await expect(editor.locator('a[href="https://example.com/docs"]')).toHaveText("https://example.com/docs");
+
+    // 4. Sanitize pasted HTML (strips disallowed tags/styles, preserves <b>)
+    await editor.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData("text/html", '<span style="color:red">Clean</span> <b>Bold</b><script>alert(1)</script>');
+      dt.setData("text/plain", "Clean Bold");
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await expect(editor).toContainText("Clean Bold");
+    await expect(editor.locator("span")).toHaveCount(0);
+    await expect(editor.locator("script")).toHaveCount(0);
+    await expect(editor.locator("b")).toHaveText("Bold");
+  });
 });

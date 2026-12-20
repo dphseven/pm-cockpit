@@ -6,7 +6,7 @@
 
 - Notes: Lots of normal word processing-oriented behaviors aren't really implemented. Examples follow:
   - [x] When the note starts with a bullet point, it can't be removed via backspace
-  - [ ] There are others I can't find right now. Is there any way to identify the common behaviors and audit what the app does?
+  - [x] There are others I can't find right now. Is there any way to identify the common behaviors and audit what the app does?
 
 - Discovery
   - [ ] The Linked Problem Tags field in Add/Edit Interview Session doesn't seem very useful. I haven't used it yet on the job. When it has non-whitespace characters, it displays with a white background even in a dark theme. I wonder if it should be a typeahead list for Problem entity items

@@ -21,7 +21,27 @@ export function sanitizeTodoHtml(rawHtml) {
   if (!tmp.childNodes || typeof tmp.childNodes[Symbol.iterator] !== "function") {
     return String(rawHtml);
   }
-  const allowedTags = new Set(["B", "STRONG", "I", "EM", "A", "BR", "DIV", "P", "UL", "OL", "LI", "IMG"]);
+  const allowedTags = new Set([
+    "B",
+    "STRONG",
+    "I",
+    "EM",
+    "U",
+    "S",
+    "STRIKE",
+    "DEL",
+    "H1",
+    "H2",
+    "H3",
+    "A",
+    "BR",
+    "DIV",
+    "P",
+    "UL",
+    "OL",
+    "LI",
+    "IMG",
+  ]);
 
   function walk(node) {
     Array.from(node.childNodes).forEach((child) => {
@@ -250,17 +270,67 @@ function isCaretAtStartOfElement(sel, el) {
   return preRange.toString().length === 0 && !preRange.cloneContents().querySelector("img, ul, ol");
 }
 
+function createSafeAnchor(href, content) {
+  const anchor = document.createElement("a");
+  anchor.href = href;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.title = `Ctrl+Click to open ${href}`;
+  anchor.appendChild(content);
+  return anchor;
+}
+
+function insertNodeAndCollapseAfter(sel, range, node) {
+  range.deleteContents();
+  range.insertNode(node);
+  const after = document.createRange();
+  after.setStartAfter(node);
+  after.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(after);
+}
+
 export function attachRichTextBehaviors(editor, onChange, options = {}) {
   const { allowImages = false } = options;
   editor.addEventListener("input", onChange);
 
   editor.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+    const mod = e.ctrlKey || e.metaKey;
+    const keyLower = e.key.toLowerCase();
+    if (mod && !e.shiftKey && keyLower === "b") {
       e.preventDefault();
       document.execCommand("bold");
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+    } else if (mod && !e.shiftKey && keyLower === "i") {
       e.preventDefault();
       document.execCommand("italic");
+    } else if (mod && !e.shiftKey && keyLower === "u") {
+      e.preventDefault();
+      document.execCommand("underline");
+    } else if (mod && e.shiftKey && keyLower === "x") {
+      e.preventDefault();
+      document.execCommand("strikeThrough");
+    } else if (mod && !e.shiftKey && keyLower === "k") {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || !editor.contains(sel.anchorNode)) return;
+      e.preventDefault();
+      const anchorEl = (sel.anchorNode.nodeType === Node.ELEMENT_NODE
+        ? sel.anchorNode
+        : sel.anchorNode.parentElement
+      )?.closest("a");
+      const existingHref = anchorEl && editor.contains(anchorEl) ? anchorEl.getAttribute("href") || "" : "";
+      const entered = window.prompt("Enter URL (https://...):", existingHref || "https://");
+      const url = (entered || "").trim();
+      if (!isSafeUrl(url)) return;
+      if (anchorEl && editor.contains(anchorEl)) {
+        anchorEl.href = url;
+        anchorEl.title = `Ctrl+Click to open ${url}`;
+      } else {
+        const range = sel.getRangeAt(0);
+        const content = sel.isCollapsed ? document.createTextNode(url) : range.extractContents();
+        const anchor = createSafeAnchor(url, content);
+        insertNodeAndCollapseAfter(sel, range, anchor);
+      }
+      onChange();
     } else if (e.key === "Backspace") {
       const sel = window.getSelection();
       const anchor = sel?.anchorNode;
@@ -318,7 +388,9 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
           const lastNl = before.lastIndexOf("\n");
           const linePrefix = before.slice(lastNl + 1);
 
-          if (linePrefix === "-" || linePrefix === "*" || linePrefix === "1.") {
+          const isListPrefix = linePrefix === "-" || linePrefix === "*" || linePrefix === "1.";
+          const headingLevel = linePrefix === "#" ? "h1" : linePrefix === "##" ? "h2" : linePrefix === "###" ? "h3" : "";
+          if (isListPrefix || headingLevel) {
             e.preventDefault();
             const node = sel.anchorNode;
             const prefixStart = sel.anchorOffset - linePrefix.length;
@@ -351,13 +423,27 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
             const insertRange = sel.getRangeAt(0);
             const lineFrag = extractRestOfLine(insertRange, lineContainer);
 
-            const list = document.createElement(linePrefix === "1." ? "ol" : "ul");
-            const li = document.createElement("li");
-            li.appendChild(lineFrag);
-            if (!li.textContent && !li.querySelector("img, br")) {
-              li.appendChild(document.createElement("br"));
+            let insertedEl;
+            let caretTarget;
+            if (isListPrefix) {
+              const list = document.createElement(linePrefix === "1." ? "ol" : "ul");
+              const li = document.createElement("li");
+              li.appendChild(lineFrag);
+              if (!li.textContent && !li.querySelector("img, br")) {
+                li.appendChild(document.createElement("br"));
+              }
+              list.appendChild(li);
+              insertedEl = list;
+              caretTarget = li;
+            } else {
+              const heading = document.createElement(headingLevel);
+              heading.appendChild(lineFrag);
+              if (!heading.textContent && !heading.querySelector("img, br")) {
+                heading.appendChild(document.createElement("br"));
+              }
+              insertedEl = heading;
+              caretTarget = heading;
             }
-            list.appendChild(li);
 
             const blockIsEmptyLine =
               blockEl &&
@@ -366,16 +452,16 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
               !blockEl.querySelector("img, ul, ol");
 
             if (blockIsEmptyLine) {
-              blockEl.replaceWith(list);
+              blockEl.replaceWith(insertedEl);
             } else {
-              insertRange.insertNode(list);
+              insertRange.insertNode(insertedEl);
               if (node.nodeType === Node.TEXT_NODE && node.textContent === "") {
                 node.remove();
               }
             }
 
             const caretRange = document.createRange();
-            caretRange.setStart(li, 0);
+            caretRange.setStart(caretTarget, 0);
             caretRange.collapse(true);
             sel.removeAllRanges();
             sel.addRange(caretRange);
@@ -403,21 +489,38 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
 
     const pasted = (e.clipboardData?.getData("text/plain") || "").trim();
     const selection = window.getSelection();
-    if (isSafeUrl(pasted) && selection && !selection.isCollapsed && editor.contains(selection.anchorNode)) {
+    if (isSafeUrl(pasted) && selection && selection.rangeCount > 0 && editor.contains(selection.anchorNode)) {
       e.preventDefault();
       const range = selection.getRangeAt(0);
-      const anchor = document.createElement("a");
-      anchor.href = pasted;
-      anchor.target = "_blank";
-      anchor.rel = "noopener noreferrer";
-      anchor.title = `Ctrl+Click to open ${pasted}`;
-      anchor.appendChild(range.extractContents());
-      range.insertNode(anchor);
-      selection.removeAllRanges();
-      const after = document.createRange();
-      after.setStartAfter(anchor);
-      after.collapse(true);
-      selection.addRange(after);
+      const content = selection.isCollapsed ? document.createTextNode(pasted) : range.extractContents();
+      const anchor = createSafeAnchor(pasted, content);
+      insertNodeAndCollapseAfter(selection, range, anchor);
+      onChange();
+      return;
+    }
+
+    const html = e.clipboardData?.getData("text/html") || "";
+    if (html && selection && selection.rangeCount > 0 && editor.contains(selection.anchorNode)) {
+      const cleanHtml = sanitizeTodoHtml(html);
+      e.preventDefault();
+      const range = selection.getRangeAt(0);
+      const tmp = document.createElement("div");
+      tmp.innerHTML = cleanHtml;
+      const frag = document.createDocumentFragment();
+      let lastInserted = null;
+      while (tmp.firstChild) {
+        lastInserted = tmp.firstChild;
+        frag.appendChild(lastInserted);
+      }
+      range.deleteContents();
+      range.insertNode(frag);
+      if (lastInserted) {
+        const after = document.createRange();
+        after.setStartAfter(lastInserted);
+        after.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(after);
+      }
       onChange();
     }
   });
