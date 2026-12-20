@@ -155,8 +155,9 @@ function compareTargetDate(a, b) {
 export function getFilteredTodos() {
   return store.todosState.todos
     .filter((t) => {
-      if (ui.todoStatusFilter !== "all" && t.status !== ui.todoStatusFilter) return false;
-      if (ui.todoStatusFilter !== "done" && t.status === "done" && !ui.pendingDoneIds.has(t.id)) {
+      if (ui.todoStatusFilter === "done") {
+        if (t.status !== "done") return false;
+      } else if (t.status === "done" && !ui.pendingDoneIds.has(t.id)) {
         return false;
       }
       if (ui.searchQuery) {

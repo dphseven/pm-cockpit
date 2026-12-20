@@ -240,6 +240,16 @@ function extractRestOfLine(startRange, container) {
   return frag;
 }
 
+function isCaretAtStartOfElement(sel, el) {
+  if (!sel || !sel.isCollapsed || sel.rangeCount === 0) return false;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer)) return false;
+  const preRange = document.createRange();
+  preRange.selectNodeContents(el);
+  preRange.setEnd(range.startContainer, range.startOffset);
+  return preRange.toString().length === 0 && !preRange.cloneContents().querySelector("img, ul, ol");
+}
+
 export function attachRichTextBehaviors(editor, onChange, options = {}) {
   const { allowImages = false } = options;
   editor.addEventListener("input", onChange);
@@ -251,6 +261,45 @@ export function attachRichTextBehaviors(editor, onChange, options = {}) {
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
       e.preventDefault();
       document.execCommand("italic");
+    } else if (e.key === "Backspace") {
+      const sel = window.getSelection();
+      const anchor = sel?.anchorNode;
+      const li = anchor ? (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest("li") : null;
+      if (li && editor.contains(li) && isCaretAtStartOfElement(sel, li)) {
+        const list = li.closest("ul, ol");
+        if (list && editor.contains(list)) {
+          const isNested = Boolean(list.parentElement && list.parentElement !== editor && list.parentElement.closest("ul, ol, li"));
+          if (isNested) {
+            e.preventDefault();
+            document.execCommand("outdent");
+            onChange();
+          } else if (!li.previousElementSibling) {
+            e.preventDefault();
+            const div = document.createElement("div");
+            while (li.firstChild) {
+              div.appendChild(li.firstChild);
+            }
+            if (!div.textContent && !div.querySelector("img, br")) {
+              div.appendChild(document.createElement("br"));
+            }
+            list.parentNode?.insertBefore(div, list);
+            li.remove();
+            if (list.children.length === 0) {
+              list.remove();
+            }
+            const caretRange = document.createRange();
+            if (div.firstChild && div.firstChild.nodeType === Node.TEXT_NODE) {
+              caretRange.setStart(div.firstChild, 0);
+            } else {
+              caretRange.setStart(div, 0);
+            }
+            caretRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(caretRange);
+            onChange();
+          }
+        }
+      }
     } else if (e.key === "Tab") {
       const sel = window.getSelection();
       const anchor = sel?.anchorNode;

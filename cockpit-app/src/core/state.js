@@ -122,7 +122,7 @@ export const ui = {
   activeView: "intent",
   horizonFilter: "all",
   statusFilter: "all",
-  todoStatusFilter: "all",
+  todoStatusFilter: "pending",
   todoSortMode: DEFAULT_VIEW_PREFS.todoSortMode,
   intentCompact: DEFAULT_VIEW_PREFS.intentCompact,
   intentGroupByProduct: DEFAULT_VIEW_PREFS.intentGroupByProduct,

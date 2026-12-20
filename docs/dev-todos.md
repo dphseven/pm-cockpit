@@ -2,10 +2,10 @@
 
 - To-dos
   - [x] The sync-status-badge seems to always be displayed. If that is the case, please remove it; otherwise, tell me when it's displayed
-  - [ ] Simplify the status filter to Pending | Done. Pending should show everything that isn't done
+  - [x] Simplify the status filter to Pending | Done. Pending should show everything that isn't done
 
 - Notes: Lots of normal word processing-oriented behaviors aren't really implemented. Examples follow:
-  - [ ] When the note starts with a bullet point, it can't be removed via backspace
+  - [x] When the note starts with a bullet point, it can't be removed via backspace
   - [ ] There are others I can't find right now. Is there any way to identify the common behaviors and audit what the app does?
 
 - Discovery
