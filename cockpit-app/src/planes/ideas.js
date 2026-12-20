@@ -8,7 +8,8 @@
  */
 
 import { commandClient } from "../core/commandClient.js";
-import { resolveUpstreamLineage } from "../core/lineage.js";
+import { resolveUpstreamLineage, searchLinkableProblems } from "../core/lineage.js";
+export { searchLinkableProblems };
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
@@ -24,23 +25,6 @@ let pendingIdeaSaveId = null;
 
 export function registerIdeasHooks(hooks) {
   ideasHooks = hooks || {};
-}
-
-export function searchLinkableProblems(problems, query = "", linkedIds = []) {
-  const linked = new Set((linkedIds || []).map((id) => String(id)));
-  const q = String(query || "").trim().toLowerCase();
-  const list = (Array.isArray(problems) ? problems : []).filter(
-    (p) => p && p.id && !linked.has(String(p.id))
-  );
-  const filtered = q
-    ? list.filter((p) => {
-        const hay = [p.title, p.type, p.status, ...(p.tags || [])]
-          .join(" ")
-          .toLowerCase();
-        return hay.includes(q);
-      })
-    : list;
-  return filtered.slice(0, 8);
 }
 
 function readRichDescValue(el) {
