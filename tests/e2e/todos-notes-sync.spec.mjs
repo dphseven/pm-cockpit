@@ -12,16 +12,21 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
     await expect(rows).toHaveCount(beforeCount + 1);
     const row = rows.first();
 
+    const waitForTodoPatch = () =>
+      page.waitForResponse(
+        (res) => res.url().includes("/api/collection/todos/items/") && res.request().method() === "PATCH"
+      );
+
     const prioBtn = row.locator(".priority-cycle");
     const initialPrio = (await prioBtn.textContent())?.trim();
-    await prioBtn.click();
+    await Promise.all([waitForTodoPatch(), prioBtn.click()]);
     const nextPrio = (await prioBtn.textContent())?.trim();
     expect(nextPrio).not.toBe(initialPrio);
 
-    await row.locator(".star-toggle").click();
+    await Promise.all([waitForTodoPatch(), row.locator(".star-toggle").click()]);
     await expect(row.locator(".star-toggle")).toHaveClass(/is-starred/);
 
-    await row.locator(".blocked-toggle").click();
+    await Promise.all([waitForTodoPatch(), row.locator(".blocked-toggle").click()]);
     await expect(row.locator(".blocked-toggle")).toHaveClass(/is-blocked/);
 
     await expect
