@@ -1725,6 +1725,17 @@ textarea::placeholder {
   cursor: pointer;
 }
 
+.note-rich-editor h1,
+.note-rich-editor h2,
+.note-rich-editor h3 {
+  margin: 10px 0 4px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.note-rich-editor h1 { font-size: 1.35em; }
+.note-rich-editor h2 { font-size: 1.18em; }
+.note-rich-editor h3 { font-size: 1.05em; }
+
 .note-rich-editor ul,
 .note-rich-editor ol {
   margin: 6px 0;
@@ -3920,10 +3931,33 @@ a.epic-chip-key:hover {
   color: var(--text-muted);
 }
 
+.discovery-backlog-topic {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.discovery-backlog-pm {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.discovery-backlog-status-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.discovery-backlog-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
 .discovery-backlog-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 6px;
   flex-wrap: wrap;
   margin-top: 2px;
@@ -4042,7 +4076,7 @@ a.epic-chip-key:hover {
 
 .discovery-form-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
 }
 
@@ -5170,33 +5204,7 @@ body.cockpit-loading .main-plane {
   overflow: hidden;
 }
 
-/* Persistent Header Sync Status Badge & Command Toast (v2.0) */
-.sync-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.sync-status-badge[data-status="saved"] {
-  color: var(--success, #22c55e);
-  border-color: color-mix(in srgb, var(--success, #22c55e) 35%, var(--border));
-}
-.sync-status-badge[data-status="saving"] {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-.sync-status-badge[data-status="error"],
-.sync-status-badge[data-status="offline"] {
-  color: var(--danger, #ef4444);
-  border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, var(--border));
-}
+/* Command Toast (v2.0) */
 .cockpit-command-toast {
   position: fixed;
   right: 20px;

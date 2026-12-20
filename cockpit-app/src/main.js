@@ -529,17 +529,8 @@ function hasActiveInlineEdit() {
   return Boolean(document.querySelector(".modal:not(.hidden), .modal-backdrop:not(.hidden)"));
 }
 
-function updateSyncBadge(status, detail = {}) {
-  const badge = document.getElementById("sync-status-badge");
+function updateSyncStatus(status) {
   const banner = document.getElementById("offline-readonly-banner");
-  if (badge) {
-    badge.dataset.status = status;
-    if (status === "saving") badge.textContent = "Saving…";
-    else if (status === "saved") badge.textContent = "Saved";
-    else if (status === "error") badge.textContent = detail?.code === "CONFLICT" ? "Save Failed (Conflict)" : "Save Failed";
-    else if (status === "offline") badge.textContent = "Offline / Read-Only";
-    else badge.textContent = "Connecting…";
-  }
   if (banner) {
     banner.classList.toggle("hidden", status !== "offline");
   }
@@ -568,9 +559,9 @@ function showCommandErrorToast(err) {
 async function init() {
   document.body?.classList.add("cockpit-loading");
   setBootState("BOOTING");
-  updateSyncBadge("booting");
+  updateSyncStatus("booting");
   commandClient.setHooks({
-    onSyncStatusChange: updateSyncBadge,
+    onSyncStatusChange: updateSyncStatus,
     onCommandError: showCommandErrorToast,
   });
   wireModuleHooks();
@@ -599,10 +590,10 @@ async function init() {
   await hydrateAllStores();
   if (isApiAvailable() && getBootState() !== "OFFLINE_READONLY") {
     setBootState("READY");
-    updateSyncBadge("saved");
+    updateSyncStatus("saved");
   } else {
     setBootState("OFFLINE_READONLY");
-    updateSyncBadge("offline");
+    updateSyncStatus("offline");
   }
   document.body?.classList.remove("cockpit-loading");
   bindGlobalEvents();
