@@ -323,6 +323,10 @@ test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {
 
     await page.goto("/");
     await page.click('.nav-item[data-view="opportunities"]');
+    await expect(page.locator("#opp-list .opp-card").nth(0).locator(".opp-origin-text")).toHaveText("Customer Problem");
+    await expect(page.locator("#opp-list .opp-card").nth(1).locator(".opp-origin-text")).toHaveText("Customer Opportunity");
+    await expect(page.locator("#opp-list .opp-card .opp-type-badge")).toHaveCount(0);
+    await expect(page.locator("#opp-inspector .opp-origin-text")).toHaveText("Customer Problem");
     await page.selectOption("#opp-type-filter", "Problem");
     await expect(page.locator("#opp-list .opp-card")).toHaveCount(1);
 

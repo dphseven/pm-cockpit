@@ -235,6 +235,12 @@ function renderMetrics(allProblems) {
   setText("opp-new-count", newCount);
 }
 
+function formatProblemHeaderLabel(item) {
+  const scope = item?.origin === "Internal Stakeholder" ? "Internal" : "Customer";
+  const kind = item?.type === "Opportunity" ? "Opportunity" : "Problem";
+  return `${scope} ${kind}`;
+}
+
 function renderProblemCard(item) {
   const isSelected = item.id === ui.selectedProblemId;
   const supportsCount = item.linkedDiscovery.filter((l) => l.relation === "supports").length;
@@ -243,12 +249,13 @@ function renderProblemCard(item) {
     item.origin === "Internal Stakeholder" ? "origin-internal" : "origin-customer";
   const originTextClass =
     item.origin === "Internal Stakeholder" ? "is-internal" : "is-customer";
+  const headerLabel = formatProblemHeaderLabel(item);
 
   return `
     <article class="opp-card ${originClass} ${isSelected ? "is-selected" : ""}" data-opp-id="${escapeHtml(item.id)}" tabindex="0" role="button">
       <div class="opp-card-top">
         <div class="opp-card-title-wrap">
-          <span class="opp-origin-text ${originTextClass}">${escapeHtml(item.origin)}</span>
+          <span class="opp-origin-text ${originTextClass}">${escapeHtml(headerLabel)}</span>
           <h4 class="opp-card-title">${escapeHtml(item.title || "Untitled")}</h4>
         </div>
         <div class="opp-card-meta-stack">
@@ -259,7 +266,6 @@ function renderProblemCard(item) {
           </div>
         </div>
       </div>
-      ${item.type === "Opportunity" ? `<div class="opp-badges"><span class="opp-type-badge is-opportunity">Opportunity</span></div>` : ""}
       ${item.summary ? `<div class="opp-card-summary">${sanitizeTodoHtml(plainTextToHtml(item.summary))}</div>` : ""}
     </article>
   `;
@@ -443,13 +449,15 @@ function renderInspector(selected) {
     </div>
   `;
 
+  const selectedOriginTextClass =
+    selected.origin === "Internal Stakeholder" ? "is-internal" : "is-customer";
+  const selectedHeaderLabel = formatProblemHeaderLabel(selected);
+
   inspectorEl.innerHTML = `
     <div class="opp-inspector-body">
       <div class="opp-inspector-meta">
         <div class="opp-badges">
-          <span class="opp-type-badge ${selected.type === "Opportunity" ? "is-opportunity" : "is-problem"}">${escapeHtml(selected.type)}</span>
           <span class="opp-status-badge ${statusClass(selected.status)}">${escapeHtml(selected.status)}</span>
-          <span class="opp-origin-badge">${escapeHtml(selected.origin)}</span>
         </div>
         <div class="opp-inspector-actions">
           ${
@@ -464,6 +472,7 @@ function renderInspector(selected) {
         </div>
       </div>
 
+      <span class="opp-origin-text ${selectedOriginTextClass}">${escapeHtml(selectedHeaderLabel)}</span>
       <h3 class="opp-inspector-title">${escapeHtml(selected.title || "Untitled")}</h3>
 
       <div class="opp-inspector-section">
