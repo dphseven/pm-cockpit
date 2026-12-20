@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseTimestampMs, resolveUpstreamLineage } from "../../cockpit-app/src/core/lineage.js";
+import { parseTimestampMs, resolveUpstreamLineage, searchLinkableProblems } from "../../cockpit-app/src/core/lineage.js";
 
 describe("core/lineage", () => {
   describe("parseTimestampMs", () => {
@@ -410,6 +410,20 @@ describe("core/lineage", () => {
           "problem:prob-null-2",
         ]
       );
+    });
+  });
+
+  describe("searchLinkableProblems", () => {
+    it("handles non-array problems, null linkedIds, and items without tags", () => {
+      assert.deepEqual(searchLinkableProblems(/** @type {any} */ (null), "q", /** @type {any} */ (null)), []);
+      const items = [
+        null,
+        { id: "", title: "No ID" },
+        { id: "p-1", title: "Alpha Issue", type: "Problem", status: "New" },
+        { id: "p-2", title: "Beta Issue", tags: ["latency"] },
+      ];
+      const res = searchLinkableProblems(/** @type {any} */ (items), "alpha", /** @type {any} */ (null));
+      assert.deepEqual(res.map((p) => p.id), ["p-1"]);
     });
   });
 });

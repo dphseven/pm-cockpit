@@ -503,3 +503,27 @@ export function resolveUpstreamLineage(targetType, targetId, collections = {}) {
 
   return { targetType, targetId: cleanId, nodes };
 }
+
+/**
+ * Searches linkable Problems & Opportunities excluding already-linked IDs.
+ * @param {Record<string, any>[]} problems
+ * @param {string} [query]
+ * @param {string[]} [linkedIds]
+ * @returns {Record<string, any>[]}
+ */
+export function searchLinkableProblems(problems, query = "", linkedIds = []) {
+  const linked = new Set((linkedIds || []).map((id) => String(id)));
+  const q = String(query || "").trim().toLowerCase();
+  const list = (Array.isArray(problems) ? problems : []).filter(
+    (p) => p && p.id && !linked.has(String(p.id))
+  );
+  const filtered = q
+    ? list.filter((p) => {
+        const hay = [p.title, p.type, p.status, ...(p.tags || [])]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      })
+    : list;
+  return filtered.slice(0, 8);
+}

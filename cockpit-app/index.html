@@ -778,7 +778,7 @@
                     type="text"
                     id="idea-detail-problem-search"
                     class="ideas-input"
-                    placeholder="Search problems & opportunities to link..."
+                    placeholder="Link problem or opportunity..."
                     autocomplete="off"
                   />
                   <div id="idea-problem-suggestions" class="idea-problem-suggestions hidden" role="listbox"></div>
@@ -1575,8 +1575,18 @@
             <input type="text" id="backlog-form-pm" placeholder="e.g. Sarah Chen" />
           </div>
           <div class="form-group">
-            <label for="backlog-form-problems">Linked Problem Tags (comma-separated)</label>
-            <input type="text" id="backlog-form-problems" placeholder="e.g. Build Latency" />
+            <label for="backlog-form-problem-search">Linked Problems &amp; Opportunities</label>
+            <div id="backlog-form-problems-chips" class="idea-detail-chips"></div>
+            <div class="idea-problem-picker">
+              <input
+                type="text"
+                id="backlog-form-problem-search"
+                class="ideas-input"
+                placeholder="Link problem or opportunity..."
+                autocomplete="off"
+              />
+              <div id="backlog-problem-suggestions" class="idea-problem-suggestions hidden" role="listbox"></div>
+            </div>
           </div>
         </div>
         <div class="form-group">

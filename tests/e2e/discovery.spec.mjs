@@ -143,7 +143,8 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.fill("#backlog-form-topic", "VP Product Roadmap");
     await page.selectOption("#backlog-form-type", "Interview");
     await page.selectOption("#backlog-form-status", "Needs Scheduling");
-    await page.fill("#backlog-form-problems", "Executive Visibility");
+    await page.locator("#backlog-form-problem-search").fill("onboarding");
+    await page.locator("#backlog-problem-suggestions .idea-problem-suggestion").first().click();
     await page.fill("#backlog-form-notes", "Ask about quarterly roadmap reviews.");
     await page.click("#btn-save-backlog");
 
@@ -184,7 +185,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(page.locator("#discovery-edit-modal")).not.toHaveClass(/hidden/);
     await expect(page.locator("#discovery-form-title")).toHaveValue("Jordan Lee — Quarterly Outcome View");
     await expect(page.locator("#discovery-form-persona")).toHaveValue("Leader");
-    await expect(page.locator("#discovery-form-problems")).toHaveValue("Executive Visibility");
+    await expect(page.locator("#discovery-form-problems")).toHaveValue("prob-sample-1");
     await expect(page.locator("#discovery-form-raw")).toContainText(/We need a single quarterly rollup\./);
 
     await page.fill("#discovery-form-summary", "Leaders want a 1-page quarterly outcome view.");
@@ -364,7 +365,8 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.fill("#backlog-form-title", "Customer A");
     await page.selectOption("#backlog-form-persona", "Engineer");
     await page.fill("#backlog-form-topic", "Export Workflow");
-    await page.fill("#backlog-form-problems", "Manual Reporting");
+    await page.locator("#backlog-form-problem-search").fill("reporting");
+    await page.locator("#backlog-problem-suggestions .idea-problem-suggestion").first().click();
     await page.click("#btn-save-backlog");
     await expect(page.locator("#discovery-backlog-list")).toContainText("Customer A");
 
@@ -405,12 +407,40 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
       .getAttribute("value");
     await page.selectOption("#discovery-form-backlog-select", backlogOptValue);
     await expect(page.locator("#discovery-form-persona")).toHaveValue("Engineer");
-    await expect(page.locator("#discovery-form-problems")).toHaveValue("Manual Reporting");
+    await expect(page.locator("#discovery-form-problems")).toHaveValue("prob-sample-2");
 
     await page.fill("#discovery-form-summary", "Exports take 4 minutes");
     await page.click("#btn-save-discovery");
 
     await expect(page.locator(".discovery-card").first()).toContainText("Customer A Sync");
     await expect(page.locator("#discovery-backlog-list")).not.toContainText("Customer A");
+  });
+
+  test("Add/Edit Interview Session uses Problem entity typeahead picker", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await page.goto("/index.html#/discovery");
+    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
+
+    await page.click("#btn-add-backlog");
+    await expect(page.locator("#discovery-backlog-modal")).not.toHaveClass(/hidden/);
+    await page.fill("#backlog-form-title", "Jamie Rivera");
+
+    const searchInput = page.locator("#backlog-form-problem-search");
+    await searchInput.focus();
+    await expect(page.locator("#backlog-problem-suggestions")).not.toHaveClass(/hidden/);
+    await searchInput.fill("onboarding");
+    await page.locator("#backlog-problem-suggestions .idea-problem-suggestion").first().click();
+
+    await expect(page.locator("#backlog-form-problems-chips .idea-problem-chip")).toHaveCount(1);
+    await expect(page.locator("#backlog-form-problems-chips")).toContainText("Unclear role permissions during workspace onboarding");
+
+    await page.click("#btn-save-backlog");
+    await expect(page.locator("#discovery-backlog-modal")).toHaveClass(/hidden/);
+
+    // Re-open the saved session and verify the linked problem chip persists, then unlink it
+    await page.locator(".discovery-backlog-card", { hasText: "Jamie Rivera" }).locator(".discovery-backlog-title").click();
+    await expect(page.locator("#backlog-form-problems-chips .idea-problem-chip")).toHaveCount(1);
+    await page.locator("#backlog-form-problems-chips [data-remove-backlog-problem]").click();
+    await expect(page.locator("#backlog-form-problems-chips .idea-problem-chip")).toHaveCount(0);
   });
 });

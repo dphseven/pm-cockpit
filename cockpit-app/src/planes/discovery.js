@@ -12,6 +12,7 @@
  */
 
 import { commandClient } from "../core/commandClient.js";
+import { searchLinkableProblems } from "../core/lineage.js";
 import { store, ui } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
@@ -980,6 +981,55 @@ export function openDiscoveryModal(prefill = null) {
   titleInput?.focus();
 }
 
+let backlogModalLinkedProblems = [];
+
+function renderBacklogProblemChips() {
+  const chipsEl = document.getElementById("backlog-form-problems-chips");
+  if (!chipsEl) return;
+  const problemTitleMap = new Map(
+    (store.problemsState?.problems || []).map((p) => [p.id, p.title || p.id])
+  );
+  chipsEl.innerHTML = backlogModalLinkedProblems.length
+    ? backlogModalLinkedProblems
+        .map(
+          (pid) => `
+        <span class="idea-problem-chip">
+          ${escapeHtml(problemTitleMap.get(pid) || pid)}
+          <button type="button" class="idea-chip-remove" data-remove-backlog-problem="${escapeHtml(pid)}" title="Unlink problem" aria-label="Unlink problem">✕</button>
+        </span>`
+        )
+        .join("")
+    : "";
+  chipsEl.classList.toggle("hidden", backlogModalLinkedProblems.length === 0);
+}
+
+function renderBacklogProblemSuggestions(query = "") {
+  const box = document.getElementById("backlog-problem-suggestions");
+  if (!box) return;
+  const matches = searchLinkableProblems(
+    store.problemsState?.problems || [],
+    query,
+    backlogModalLinkedProblems
+  );
+  if (!matches.length) {
+    const allCount = (store.problemsState?.problems || []).length;
+    box.innerHTML = `<div class="idea-problem-suggestion-empty">${
+      allCount === 0
+        ? "No Problems or Opportunities yet."
+        : "No matching unlinked Problems or Opportunities."
+    }</div>`;
+    return;
+  }
+  box.innerHTML = matches
+    .map(
+      (p) => `
+      <button type="button" class="idea-problem-suggestion" data-link-backlog-problem="${escapeHtml(p.id)}" role="option">
+        <span class="idea-problem-suggestion-title">${escapeHtml(p.title || "Untitled")}</span>
+      </button>`
+    )
+    .join("");
+}
+
 export function openBacklogModal(item = null) {
   const modal = document.getElementById("discovery-backlog-modal");
   const heading = document.getElementById("discovery-backlog-modal-title");
@@ -991,7 +1041,8 @@ export function openBacklogModal(item = null) {
   const statusInput = document.getElementById("backlog-form-status");
   const dateInput = document.getElementById("backlog-form-date");
   const pmInput = document.getElementById("backlog-form-pm");
-  const problemsInput = document.getElementById("backlog-form-problems");
+  const problemSearchInput = document.getElementById("backlog-form-problem-search");
+  const suggestionsEl = document.getElementById("backlog-problem-suggestions");
   const notesInput = document.getElementById("backlog-form-notes");
 
   const isEdit = Boolean(item && item.id);
@@ -1007,9 +1058,10 @@ export function openBacklogModal(item = null) {
     const itemPm = typeof item?.pm === "string" ? item.pm.trim() : "";
     pmInput.value = isEdit ? itemPm : itemPm || store.profileState?.name || "";
   }
-  if (problemsInput) {
-    problemsInput.value = Array.isArray(item?.linkedProblems) ? item.linkedProblems.join(", ") : "";
-  }
+  backlogModalLinkedProblems = Array.isArray(item?.linkedProblems) ? [...item.linkedProblems] : [];
+  if (problemSearchInput) problemSearchInput.value = "";
+  suggestionsEl?.classList.add("hidden");
+  renderBacklogProblemChips();
   if (notesInput) notesInput.innerHTML = sanitizeTodoHtml(plainTextToHtml(item?.notes || ""));
 
   modal?.classList.remove("hidden");
@@ -1532,6 +1584,66 @@ export function bindDiscoveryEvents() {
   document.getElementById("discovery-backlog-modal")?.addEventListener("click", (e) => {
     if (e.target.id === "discovery-backlog-modal") e.currentTarget.classList.add("hidden");
   });
+  const backlogSearchEl = document.getElementById("backlog-form-problem-search");
+  const backlogSuggestionsEl = document.getElementById("backlog-problem-suggestions");
+  const backlogChipsEl = document.getElementById("backlog-form-problems-chips");
+
+  if (backlogSearchEl && backlogSuggestionsEl) {
+    backlogSearchEl.addEventListener("focus", () => {
+      renderBacklogProblemSuggestions(backlogSearchEl.value);
+      backlogSuggestionsEl.classList.remove("hidden");
+    });
+    backlogSearchEl.addEventListener("input", () => {
+      renderBacklogProblemSuggestions(backlogSearchEl.value);
+      backlogSuggestionsEl.classList.remove("hidden");
+    });
+    backlogSearchEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        backlogSuggestionsEl.classList.add("hidden");
+      } else if (e.key === "Enter" && !backlogSuggestionsEl.classList.contains("hidden")) {
+        const firstBtn = backlogSuggestionsEl.querySelector("[data-link-backlog-problem]");
+        if (firstBtn) {
+          e.preventDefault();
+          const pid = firstBtn.getAttribute("data-link-backlog-problem");
+          if (pid && !backlogModalLinkedProblems.includes(pid)) {
+            backlogModalLinkedProblems.push(pid);
+            backlogSearchEl.value = "";
+            backlogSuggestionsEl.classList.add("hidden");
+            renderBacklogProblemChips();
+          }
+        }
+      }
+    });
+  }
+
+  backlogSuggestionsEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-link-backlog-problem]");
+    if (!btn) return;
+    const pid = btn.getAttribute("data-link-backlog-problem");
+    if (pid && !backlogModalLinkedProblems.includes(pid)) {
+      backlogModalLinkedProblems.push(pid);
+    }
+    if (backlogSearchEl) backlogSearchEl.value = "";
+    backlogSuggestionsEl.classList.add("hidden");
+    renderBacklogProblemChips();
+  });
+
+  backlogChipsEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove-backlog-problem]");
+    if (!btn) return;
+    const pid = btn.getAttribute("data-remove-backlog-problem");
+    backlogModalLinkedProblems = backlogModalLinkedProblems.filter((id) => id !== pid);
+    renderBacklogProblemChips();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!backlogSuggestionsEl || backlogSuggestionsEl.classList.contains("hidden")) return;
+    const picker = backlogSearchEl?.closest(".idea-problem-picker");
+    if (picker && !picker.contains(e.target)) {
+      backlogSuggestionsEl.classList.add("hidden");
+    }
+  });
+
   document.getElementById("discovery-backlog-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = document.getElementById("backlog-form-id")?.value.trim();
@@ -1543,7 +1655,7 @@ export function bindDiscoveryEvents() {
     const status = document.getElementById("backlog-form-status")?.value || "Needs Scheduling";
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const pm = document.getElementById("backlog-form-pm")?.value.trim() || "";
-    const linkedProblems = parseCsvTags(document.getElementById("backlog-form-problems")?.value);
+    const linkedProblems = [...backlogModalLinkedProblems];
     const notesEl = document.getElementById("backlog-form-notes");
     const cleanNotes = notesEl ? sanitizeTodoHtml(notesEl.innerHTML) : "";
     const notes = stripHtml(cleanNotes).trim() || cleanNotes.includes("<img") ? cleanNotes : "";
