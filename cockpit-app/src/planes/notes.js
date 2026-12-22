@@ -851,13 +851,24 @@ export async function createNoteFromDiscoveryBacklog(backlogItem) {
     ? backlogItem.linkedProblems.join(", ")
     : "None";
 
-  const prepLines = String(backlogItem?.notes || "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const prepHtml = prepLines.length
-    ? `<ul>${prepLines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`
-    : "<p><br></p>";
+  const rawPrepNotes = String(backlogItem?.notes || "").trim();
+  let prepHtml = "<p><br></p>";
+  if (rawPrepNotes) {
+    if (/<\/?[a-z][\s\S]*?>/i.test(rawPrepNotes)) {
+      const sanitizedPrep = sanitizeTodoHtml(rawPrepNotes);
+      if (sanitizedPrep && (stripHtml(sanitizedPrep).trim() || /<img\b/i.test(sanitizedPrep))) {
+        prepHtml = sanitizedPrep;
+      }
+    } else {
+      const prepLines = rawPrepNotes
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (prepLines.length) {
+        prepHtml = `<ul>${prepLines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
+      }
+    }
+  }
 
   const html = sanitizeTodoHtml(
     `<p><strong>Persona:</strong> ${escapeHtml(backlogItem?.persona || "PM")} · <strong>Type:</strong> ${escapeHtml(backlogItem?.type || "Interview")}</p>` +
