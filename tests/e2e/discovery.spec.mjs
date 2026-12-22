@@ -253,7 +253,6 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
 
     await page.click("#btn-note-to-discovery");
     await expect(page.locator("#discovery-edit-modal")).not.toHaveClass(/hidden/);
-
     const rawEditor = page.locator("#discovery-form-raw");
     await expect(rawEditor.locator("strong")).toHaveText("Key Insight:");
     await expect(rawEditor.locator("ul li")).toHaveCount(2);
@@ -267,6 +266,30 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     const detailRaw = page.locator("#discovery-detail-raw");
     await expect(detailRaw.locator("strong")).toHaveText("Key Insight:");
     await expect(detailRaw.locator("ul li")).toHaveCount(2);
+  });
+
+  test("preserves rich-text bullet list from Prep Notes when creating a Prep Note", async ({ page }) => {
+    await page.goto("/");
+    await page.click('.nav-item[data-view="discovery"]');
+    await page.click("#btn-add-backlog");
+    await page.fill("#backlog-form-title", "James Dean");
+    await page.fill("#backlog-form-topic", "General Discovery");
+    await page.selectOption("#backlog-form-status", "Scheduled");
+
+    await page.locator("#backlog-form-notes").evaluate((el) => {
+      el.innerHTML = "<ul><li>Question 1</li><li>Question 2</li><li>Question 3</li></ul>";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.click("#btn-save-backlog");
+
+    const backlogCard = page.locator(".discovery-backlog-card", { hasText: "James Dean" }).first();
+    await backlogCard.locator('button[data-backlog-action="prep-note"]').click();
+    await expect(page.locator("#view-title")).toHaveText("Notes");
+
+    const noteEditor = page.locator("#note-rich-editor");
+    await expect(noteEditor.locator("ul li")).toHaveText(["Question 1", "Question 2", "Question 3"]);
+    await expect(noteEditor).not.toContainText("<ul>");
+    await expect(noteEditor).not.toContainText("<li>");
   });
 
   test("persists discovery note metadata (isDiscovery, backlogId) across page reload", async ({ page }) => {
