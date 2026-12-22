@@ -11,6 +11,7 @@
 
 import { commandClient } from "../core/commandClient.js";
 import { resolveUpstreamLineage } from "../core/lineage.js";
+import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
@@ -579,18 +580,12 @@ export function buildGeminiOpportunitiesPrompt(problems, context = {}) {
         .join("\n\n")
     : "(No matching problems or opportunities currently visible.)";
 
-  return [
-    "You are my Product Discovery synthesis partner. Analyze these visible Problems & Opportunities in aggregate:",
-    "1. **Themes & Clusters**: Group related items into clear overarching themes.",
-    "2. **Duplicates & Overlaps**: Identify overlapping or duplicate Problems/Opportunities that should be consolidated, and suggest a canonical title and summary for each group (preserving all item IDs).",
-    "3. **Top Priorities by Evidence**: Highlight the highest-signal problems and opportunities based on supporting discovery evidence and frequency.",
-    "4. **Gaps & Contradictions**: Note any conflicting evidence, weakly supported items, or missing discovery questions.",
-    "",
-    `Active View Filters: ${filterLine}`,
-    `Visible Problems & Opportunities (${list.length}):`,
-    "",
-    itemsBlock,
-  ].join("\n");
+  const template = resolvePromptTemplate("opportunities", store.promptsState?.templates);
+  return renderPromptTemplate(template.body, {
+    filters: filterLine,
+    count: list.length,
+    items: itemsBlock,
+  });
 }
 
 export function renderOpportunities() {

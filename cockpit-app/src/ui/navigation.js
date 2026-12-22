@@ -27,7 +27,7 @@ export function registerNavigationHooks(hooks) {
 
 export const DEFAULT_VIEW = "todos";
 const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
-const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "dev"];
+const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "prompts", "dev"];
 const VALID_THEMES = ["dark", "light", "navy-emerald", "midnight-teal"];
 let activeSettingsTab = "appearance";
 
@@ -258,4 +258,5 @@ export function renderSettings() {
   if (aboutTeamInput && document.activeElement !== aboutTeamInput) {
     aboutTeamInput.value = store.profileState.team || "";
   }
+  navHooks.renderPromptSettings?.();
 }

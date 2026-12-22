@@ -180,6 +180,15 @@ export function validateCollectionGetResponse(name, data) {
       }
       return data;
     }
+    case "prompts": {
+      if (!isPlainObject(data)) {
+        throw new ContractError(`${ctx}: response must be an object`, ctx);
+      }
+      if (data.templates !== undefined && !isPlainObject(data.templates)) {
+        throw new ContractError(`${ctx}: "templates" must be an object`, ctx, "templates");
+      }
+      return data;
+    }
     case "jira": {
       if (!isPlainObject(data)) {
         throw new ContractError(`${ctx}: response must be an object`, ctx);

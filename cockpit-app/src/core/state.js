@@ -58,6 +58,7 @@ export const store = {
   ideasState: { ideas: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
   profileState: { name: "", sprintEndDate: "" },
+  promptsState: { updatedAt: "", templates: {} },
   piCalendar: [],
 };
 

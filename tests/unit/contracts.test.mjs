@@ -95,6 +95,13 @@ describe("core/contracts", () => {
       assert.throws(() => validateCollectionGetResponse("profile", null), ContractError);
       assert.throws(() => validateCollectionGetResponse("profile", { name: 1 }), ContractError);
       assert.throws(() => validateCollectionGetResponse("prefs", "bad"), ContractError);
+      assert.deepEqual(validateCollectionGetResponse("prompts", { updatedAt: "", templates: {} }), {
+        updatedAt: "",
+        templates: {},
+      });
+      assert.deepEqual(validateCollectionGetResponse("prompts", {}), {});
+      assert.throws(() => validateCollectionGetResponse("prompts", null), ContractError);
+      assert.throws(() => validateCollectionGetResponse("prompts", { templates: "bad" }), ContractError);
       assert.throws(() => validateCollectionGetResponse("jira", null), ContractError);
       assert.throws(() => validateCollectionGetResponse("jira", { config: "bad" }), ContractError);
       assert.throws(() => validateCollectionGetResponse("jira", { issues: "bad" }), ContractError);

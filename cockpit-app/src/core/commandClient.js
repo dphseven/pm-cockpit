@@ -37,7 +37,7 @@ const ITEM_ROUTE_BASES = {
   "intent.items": "api/collection/intent/items",
 };
 
-const SINGLETON_COLLECTIONS = new Set(["discovery", "intent", "profile", "prefs", "jira"]);
+const SINGLETON_COLLECTIONS = new Set(["discovery", "intent", "profile", "prefs", "jira", "prompts"]);
 
 /**
  * Error thrown by `commandClient` on HTTP, network, timeout, or hydration-lock failures.
@@ -346,7 +346,7 @@ export function createCommandClient(options = {}) {
     },
 
     /**
-     * @param {"discovery"|"intent"|"profile"|"prefs"|"jira"} name
+     * @param {"discovery"|"intent"|"profile"|"prefs"|"jira"|"prompts"} name
      * @param {Record<string, any>} payload
      */
     async patchSingleton(name, payload) {
