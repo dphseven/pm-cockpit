@@ -1,5 +1,23 @@
 # PM Cockpit — Release Notes
 
+## `v2.4.0` — Editable LLM Prompts in Settings
+
+**Contract Impact:** `ADDITIVE` (Added `prompts` singleton collection at `GET/PATCH /api/collection/prompts`)
+
+### Summary of Changes
+1. **Extracted Default Prompts (`cockpit-app/src/core/prompts.js`):**
+   - Extracted all four built-in Gemini prompt templates (`discovery-stream`, `discovery-entry`, `opportunities`, `ideas`) into a pure, unit-testable module with `{{placeholder}}` token rendering and override resolution.
+   - Default output matches previous hardcoded prompts byte-for-byte when no override is configured.
+2. **Settings → LLM Prompts (`cockpit-app/src/ui/promptSettings.js`):**
+   - Added a tabbed **LLM Prompts** section under Settings (`#/settings/prompts`) with editable title, monospace markdown textarea, clickable `{{placeholder}}` insertion chips, dirty-tracked **Save Prompt**, and **Reset to default** controls.
+3. **Backend Collection (`dev_server.py` & `mock-data/prompts.json`):**
+   - Added `prompts` singleton collection (`{ updatedAt, templates }`) to `ALLOWED_COLLECTIONS` and `SINGLETON_COLLECTIONS`.
+
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+- Add `"prompts": {"updatedAt": "", "templates": {}}` to `ALLOWED_COLLECTIONS` and `"prompts"` to `SINGLETON_COLLECTIONS` in `pm-cockpit-work/server.py` to persist user-edited prompt templates.
+
+---
+
 ## `v2.3.1` — Rename Ideas to Solutions (UI Copy)
 
 **Contract Impact:** `NONE` (UI-only rename; internal `ideas` collection, `/api/collection/ideas`, `promote-idea`, file names, and DOM IDs remain unchanged)

@@ -10,6 +10,7 @@
 import { commandClient } from "../core/commandClient.js";
 import { resolveUpstreamLineage, searchLinkableProblems } from "../core/lineage.js";
 export { searchLinkableProblems };
+import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
@@ -386,21 +387,14 @@ export function buildGeminiIdeasPrompt(ideas, context = {}) {
         .join("\n\n")
     : "(No Problems or Opportunities linked to the visible solutions.)";
 
-  return [
-    "You are my Product Strategy & Discovery partner.",
-    `Active View Filters: ${filterLine}`,
-    "",
-    `## Proposed Solutions (${list.length})`,
-    ideasBlock,
-    "",
-    `## Linked Problems & Opportunities (${referencedProblemIds.length})`,
-    problemsBlock,
-    "",
-    "Please analyze these proposed solutions against the linked problem(s) and discovery evidence:",
-    "1. Evaluate problem–solution fit and compare which solution(s) best address the root cause",
-    "2. Identify key assumptions, risks, and open questions to validate",
-    "3. Recommend an MVP slice or next concrete steps to move the strongest solution forward",
-  ].join("\n");
+  const template = resolvePromptTemplate("ideas", store.promptsState?.templates);
+  return renderPromptTemplate(template.body, {
+    filters: filterLine,
+    ideasCount: list.length,
+    ideas: ideasBlock,
+    problemsCount: referencedProblemIds.length,
+    problems: problemsBlock,
+  });
 }
 
 export function renderIdeas() {

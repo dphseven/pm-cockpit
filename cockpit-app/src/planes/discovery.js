@@ -13,6 +13,7 @@
 
 import { commandClient } from "../core/commandClient.js";
 import { searchLinkableProblems } from "../core/lineage.js";
+import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
 import { store, ui } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
@@ -368,18 +369,12 @@ export function buildGeminiStreamPrompt(entries, filters = {}) {
         .join("\n\n")
     : "(No matching discovery entries currently visible.)";
 
-  return [
-    "You are my Product Discovery synthesis partner.",
-    `Active View Filters: ${filterLine}`,
-    `Visible Insights (${entries.length}):`,
-    "",
-    itemsBlock,
-    "",
-    "Please synthesize these findings into:",
-    "1. Top recurring customer pain points & patterns",
-    "2. Evidence strength & notable contradictions",
-    "3. Recommended next discovery questions or experiments",
-  ].join("\n");
+  const template = resolvePromptTemplate("discovery-stream", store.promptsState?.templates);
+  return renderPromptTemplate(template.body, {
+    filters: filterLine,
+    count: entries.length,
+    items: itemsBlock,
+  });
 }
 
 export function parseDiscoveryAnalysisPayloads(raw, entry) {
@@ -434,25 +429,16 @@ export function parseDiscoveryAnalysisPayloads(raw, entry) {
 export function buildGeminiEntryPrompt(entry) {
   const problems = (entry.linkedProblems || []).length ? entry.linkedProblems.join(", ") : "None";
   const tags = (entry.tags || []).length ? entry.tags.join(", ") : "None";
-  return [
-    "You are my Product Discovery synthesis partner. Analyze this discovery record and identify:",
-    "1. Any core underlying problems raised by the interviewee.",
-    "2. Any opportunities raised by the interviewee.",
-    "",
-    "Return the response ENTIRELY as minified JSON inside a single ```json codeblock, with no commentary and no extra text outside the codeblock. Use this exact schema:",
-    '{"problems":[{"title":"string","summary":"string","tags":["string"],"evidence":"string"}],"opportunities":[{"title":"string","summary":"string","tags":["string"],"evidence":"string"}]}',
-    "",
-    `Title: ${entry.title}`,
-    `Date: ${entry.date}${entry.persona ? ` | Persona: ${entry.persona}` : ""} | Type: ${entry.type}`,
-    `Linked Problems/Opportunities: ${problems}`,
-    `Tags: ${tags}`,
-    "",
-    "Key Takeaways:",
-    entry.summary || "(none)",
-    "",
-    "Raw Notes:",
-    entry.rawNotes || "(none)",
-  ].join("\n");
+  const meta = `Date: ${entry.date}${entry.persona ? ` | Persona: ${entry.persona}` : ""} | Type: ${entry.type}`;
+  const template = resolvePromptTemplate("discovery-entry", store.promptsState?.templates);
+  return renderPromptTemplate(template.body, {
+    title: entry.title,
+    meta,
+    linkedProblems: problems,
+    tags,
+    summary: entry.summary || "(none)",
+    rawNotes: entry.rawNotes || "(none)",
+  });
 }
 
 function renderPulseAndFilters(metrics) {

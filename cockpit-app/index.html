@@ -932,6 +932,7 @@
           <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="appearance">Appearance</button>
           <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about">About You</button>
           <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="jira">Jira Integration</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="prompts">LLM Prompts</button>
           <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="dev">Developer &amp; Testing</button>
         </div>
 
@@ -1091,6 +1092,16 @@
                   <span class="settings-status-text" id="jira-fetch-error"></span>
                 </div>
               </div>
+            </article>
+          </div>
+
+          <div class="settings-panel" id="settings-panel-prompts" role="tabpanel">
+            <article class="settings-card">
+              <div class="settings-card-header">
+                <h2 class="settings-card-title">LLM Prompts</h2>
+                <p class="settings-card-desc">Customize the prompt title and markdown templates copied to Gemini across Discovery, Problems &amp; Opportunities, and Solutions.</p>
+              </div>
+              <div id="settings-prompts-root" class="prompt-settings-root"></div>
             </article>
           </div>
 

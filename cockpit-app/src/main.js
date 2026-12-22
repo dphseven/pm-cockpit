@@ -33,6 +33,7 @@ import {
   renderSettings,
 } from "./ui/navigation.js";
 import { registerCommandActions, openCmdPalette, renderCmdList } from "./ui/commandPalette.js";
+import { bindPromptSettingsEvents, renderPromptSettings } from "./ui/promptSettings.js";
 import {
   loadState,
   createIntentItem,
@@ -122,6 +123,21 @@ import {
   startIdeaFromProblem,
   openIdeaById,
 } from "./planes/ideas.js";
+
+async function loadPrompts() {
+  try {
+    const parsed = await commandClient.getCollection("prompts");
+    if (parsed && typeof parsed === "object") {
+      return {
+        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+        templates: parsed.templates && typeof parsed.templates === "object" ? parsed.templates : {},
+      };
+    }
+  } catch (err) {
+    console.warn("Could not load LLM prompts:", err);
+  }
+  return { updatedAt: "", templates: {} };
+}
 
 async function loadProfile() {
   try {
@@ -257,6 +273,7 @@ function wireModuleHooks() {
     renderOpportunities,
     renderIdeas,
     renderJira,
+    renderPromptSettings,
     syncRoadmapControls,
     flushPendingIntentSave,
     flushPendingNoteSave,
@@ -487,7 +504,7 @@ function bindGlobalEvents() {
 }
 
 async function hydrateAllStores() {
-  const [, intentState, todosState, notesState, discoveryState, problemsState, ideasState, jiraState, profileState] =
+  const [, intentState, todosState, notesState, discoveryState, problemsState, ideasState, jiraState, profileState, promptsState] =
     await Promise.all([
       loadViewPrefs(),
       loadState(),
@@ -498,6 +515,7 @@ async function hydrateAllStores() {
       loadIdeas(),
       loadJira(),
       loadProfile(),
+      loadPrompts(),
     ]);
   store.state = intentState;
   store.todosState = todosState;
@@ -507,6 +525,7 @@ async function hydrateAllStores() {
   store.ideasState = ideasState;
   store.jiraState = jiraState;
   store.profileState = profileState;
+  store.promptsState = promptsState;
   ui.selectedId = store.state.intents[0] ? store.state.intents[0].id : null;
   ui.selectedNoteId =
     store.notesState.notes.find((n) => n.date === getLocalDateStr(0))?.id ||
@@ -606,6 +625,7 @@ async function init() {
   bindOpportunitiesEvents();
   bindIdeasEvents();
   bindJiraEvents();
+  bindPromptSettingsEvents();
 
   document.getElementById("btn-refresh-shared")?.addEventListener("click", () => {
     refreshSharedTeamBrain();

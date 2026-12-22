@@ -3188,6 +3188,138 @@ a.rm-epic-key:hover {
   color: var(--text-muted);
 }
 
+.settings-status-text[data-tone="ok"] {
+  color: var(--success, #22c55e);
+}
+
+.settings-status-text[data-tone="warn"] {
+  color: var(--warning, #f59e0b);
+}
+
+.settings-status-text[data-tone="error"] {
+  color: var(--danger, #ef4444);
+}
+
+/* Settings → LLM Prompts */
+.prompt-settings-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.prompt-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prompt-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.prompt-subtab:hover {
+  background: var(--bg-card-hover);
+  color: var(--text);
+}
+
+.prompt-subtab.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: rgba(94, 129, 244, 0.35);
+  font-weight: 600;
+}
+
+.prompt-subtab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.prompt-subtab-dot.dirty {
+  background: var(--warning, #f59e0b);
+}
+
+.prompt-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prompt-markdown-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  min-height: 240px;
+  resize: vertical;
+}
+
+.prompt-placeholders-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prompt-placeholders-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.prompt-placeholders-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prompt-placeholder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card-hover);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s;
+}
+
+.prompt-placeholder-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.prompt-placeholder-chip code {
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.prompt-actions-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
 /* Component Epics in Intent Inspector */
 .epic-header-actions {
   display: flex;

@@ -41,9 +41,10 @@ ALLOWED_COLLECTIONS = {
     "jira": {"config": {}, "issues": [], "lastSyncedAt": "", "syncSource": "", "updatedAt": ""},
     "profile": {"name": "", "sprintEndDate": "", "team": "", "updatedAt": ""},
     "prefs": {"updatedAt": ""},
+    "prompts": {"updatedAt": "", "templates": {}},
 }
 
-SINGLETON_COLLECTIONS = {"profile", "prefs", "jira"}
+SINGLETON_COLLECTIONS = {"profile", "prefs", "jira", "prompts"}
 MAX_BACKUPS_PER_FILE = 10
 DATA_LOCK = threading.Lock()
 

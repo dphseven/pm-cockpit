@@ -57,6 +57,7 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 | `intent` | Nested | `personalDataDir` | `{ operatingFocus, updatedAt, intents: [] }` |
 | `profile` | Singleton | `personalDataDir` | `{ name, sprintEndDate, team, updatedAt }` |
 | `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, updatedAt }` |
+| `prompts` | Singleton | `personalDataDir` | `{ updatedAt, templates: { [promptId]: { title?, body? } } }` |
 | `jira` | Singleton | `personalDataDir` | `{ config, issues, lastSyncedAt, syncSource, updatedAt }` |
 
 ---
@@ -97,8 +98,8 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 - **Top-Level Operating Focus:**
   - `PATCH /api/collection/intent` → `200 OK` (updates `operatingFocus`; requires `expectedUpdatedAt`; returns `{ operatingFocus, updatedAt }`).
 
-### D. Singletons (`profile`, `prefs`, `jira`)
-- **`PATCH /api/collection/<name>`** (`profile`, `prefs`, `jira`)
+### D. Singletons (`profile`, `prefs`, `prompts`, `jira`)
+- **`PATCH /api/collection/<name>`** (`profile`, `prefs`, `prompts`, `jira`)
   - Requires `expectedUpdatedAt` (`409` if stale).
   - Merges provided fields onto the existing singleton, sets new `updatedAt`.
   - Returns **`200 OK`** with the updated singleton object.
