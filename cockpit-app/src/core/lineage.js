@@ -194,7 +194,7 @@ function buildMissingIdeaNode(id, isCurrent) {
   return createNode({
     type: "idea",
     id,
-    title: `Missing Idea (${id})`,
+    title: `Missing Solution (${id})`,
     missing: true,
     timestamp: "",
     promotedAt: "",

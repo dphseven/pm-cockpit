@@ -61,7 +61,7 @@ export function normalizeIdeaItem(item) {
   const safe = item && typeof item === "object" ? item : {};
   return {
     id: String(safe.id || `idea-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
-    title: String(safe.title || "").trim() || "Untitled Idea",
+    title: String(safe.title || "").trim() || "Untitled Solution",
     description: String(safe.description || "").trim(),
     status: IDEA_STATUSES.includes(safe.status) ? safe.status : "New",
     problemIds: Array.isArray(safe.problemIds)
@@ -179,7 +179,7 @@ export async function startIdeaFromProblem(problem) {
   flushPendingIdeaSave();
   clearActiveSearch();
   resetIdeasStatusFilter();
-  const seedTitle = problem.title ? `Idea: ${problem.title}` : "Untitled Idea";
+  const seedTitle = problem.title ? `Solution: ${problem.title}` : "Untitled Solution";
   const idea = await addIdea(seedTitle, "", problem.id);
   const titleEl = document.getElementById("idea-detail-title");
   if (titleEl) {
@@ -335,7 +335,7 @@ export function buildGeminiIdeasPrompt(ideas, context = {}) {
     activeFilters.push(`Status: ${context.statusFilter}`);
   }
   if (context.search) activeFilters.push(`Search: "${context.search}"`);
-  const filterLine = activeFilters.length ? activeFilters.join(" | ") : "All Ideas";
+  const filterLine = activeFilters.length ? activeFilters.join(" | ") : "All Solutions";
 
   const referencedProblemIds = [];
   const seenProblemIds = new Set();
@@ -363,7 +363,7 @@ export function buildGeminiIdeasPrompt(ideas, context = {}) {
           ].join("\n");
         })
         .join("\n\n")
-    : "(No matching ideas currently visible.)";
+    : "(No matching solutions currently visible.)";
 
   const problemsBlock = referencedProblemIds.length
     ? referencedProblemIds
@@ -384,22 +384,22 @@ export function buildGeminiIdeasPrompt(ideas, context = {}) {
           ].join("\n");
         })
         .join("\n\n")
-    : "(No Problems or Opportunities linked to the visible ideas.)";
+    : "(No Problems or Opportunities linked to the visible solutions.)";
 
   return [
     "You are my Product Strategy & Discovery partner.",
     `Active View Filters: ${filterLine}`,
     "",
-    `## Candidate Ideas (${list.length})`,
+    `## Proposed Solutions (${list.length})`,
     ideasBlock,
     "",
     `## Linked Problems & Opportunities (${referencedProblemIds.length})`,
     problemsBlock,
     "",
-    "Please analyze these candidate ideas against the linked problem(s) and discovery evidence:",
-    "1. Evaluate problem–solution fit and compare which idea(s) best address the root cause",
+    "Please analyze these proposed solutions against the linked problem(s) and discovery evidence:",
+    "1. Evaluate problem–solution fit and compare which solution(s) best address the root cause",
     "2. Identify key assumptions, risks, and open questions to validate",
-    "3. Recommend an MVP slice or next concrete steps to move the strongest bet forward",
+    "3. Recommend an MVP slice or next concrete steps to move the strongest solution forward",
   ].join("\n");
 }
 
@@ -419,8 +419,8 @@ export function renderIdeas() {
     listEl.innerHTML = `
       <div class="inspector-empty">
         <div class="empty-icon">✧</div>
-        <p><strong>No ideas match your filters</strong></p>
-        <p class="muted">Capture a candidate solution or bet above to link it to Problems and promote to Intent.</p>
+        <p><strong>No solutions match your filters</strong></p>
+        <p class="muted">Capture a proposed solution above to link it to Problems and promote to Intent.</p>
       </div>`;
     renderIdeaDetail();
     return;
@@ -454,9 +454,9 @@ export function renderIdeas() {
               ${idea.description ? `<div class="idea-card-desc">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
             </div>
             <div class="idea-card-actions">
-              <select class="idea-status-select" data-idea-status="${escapeHtml(idea.id)}" aria-label="Idea status">${statusOptions}</select>
+              <select class="idea-status-select" data-idea-status="${escapeHtml(idea.id)}" aria-label="Solution status">${statusOptions}</select>
               ${promoteBtn}
-              <button type="button" class="btn btn-xs btn-ghost" data-idea-delete="${escapeHtml(idea.id)}" title="Delete idea">✕</button>
+              <button type="button" class="btn btn-xs btn-ghost" data-idea-delete="${escapeHtml(idea.id)}" title="Delete solution">✕</button>
             </div>
           </div>
           ${problemBadges || tagBadges ? `<div class="idea-card-meta">${problemBadges}${tagBadges}</div>` : ""}
@@ -651,9 +651,9 @@ export function bindIdeasEvents() {
       const id = delBtn.dataset.ideaDelete;
       const idea = (store.ideasState.ideas || []).find((i) => i.id === id);
       if (!idea) return;
-      const label = (idea.title || "").trim() || "this idea";
+      const label = (idea.title || "").trim() || "this solution";
       openConfirmDeleteModal({
-        title: "Delete Idea",
+        title: "Delete Solution",
         message: `Delete "${label}"? This cannot be undone.`,
         onConfirm: async () => {
           if (pendingIdeaSaveId === id && ideaSaveTimer) {

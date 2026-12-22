@@ -81,7 +81,7 @@ describe("core/lineage", () => {
           {
             type: "idea",
             id: "idea-missing",
-            title: "Missing Idea (idea-missing)",
+            title: "Missing Solution (idea-missing)",
             missing: true,
             timestamp: "",
             timestampMs: null,

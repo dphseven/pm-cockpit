@@ -57,7 +57,7 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
     const nodeTypes = await intentLineage
       .locator(".lineage-node .lineage-type-badge")
       .allInnerTexts();
-    expect(nodeTypes.map((t) => t.trim())).toEqual(["Problem", "Discovery", "Idea", "Intent"]);
+    expect(nodeTypes.map((t) => t.trim())).toEqual(["Problem", "Discovery", "Solution", "Intent"]);
 
     // ZERO-WRITE-ON-READ INVARIANT: inspect historical lineage nodes & toggle filters without emitting mutations
     const mutatingRequests = [];
@@ -71,7 +71,7 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
 
     // Click Promoted Idea in Intent's Lineage Timeline -> opens Ideas view with Show Promoted enabled cleanly
     await intentLineage.locator('[data-lineage-open-type="idea"][data-lineage-open-id="idea-sample-1"]').click();
-    await expect(page.locator("#view-title")).toHaveText("Ideas");
+    await expect(page.locator("#view-title")).toHaveText("Solutions");
     await expect(page.locator("#btn-toggle-show-promoted")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#ideas-list")).toContainText("Interactive role-permission preview matrix");
     await expect(page.locator("#idea-detail-title")).toHaveValue("Interactive role-permission preview matrix");
@@ -197,13 +197,13 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
 
     await page.locator('[data-start-idea="prob-sample-1"]').click();
 
-    await expect(page.locator("#view-title")).toHaveText("Ideas");
+    await expect(page.locator("#view-title")).toHaveText("Solutions");
     await expect(page.locator("#intent-search")).toHaveValue("");
     await expect(page.locator("#ideas-list")).toContainText(
-      "Idea: Unclear role permissions during workspace onboarding"
+      "Solution: Unclear role permissions during workspace onboarding"
     );
     await expect(page.locator("#idea-detail-title")).toHaveValue(
-      "Idea: Unclear role permissions during workspace onboarding"
+      "Solution: Unclear role permissions during workspace onboarding"
     );
   });
 });

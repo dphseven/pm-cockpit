@@ -188,7 +188,7 @@ describe("planes/ideas", () => {
     });
     const created = await startIdeaFromProblem({ id: "prob-42", title: "Slow CI" });
     assert.ok(created);
-    assert.equal(created.title, "Idea: Slow CI");
+    assert.equal(created.title, "Solution: Slow CI");
     assert.deepEqual(created.problemIds, ["prob-42"]);
     assert.equal(ui.selectedIdeaId, created.id);
     assert.equal(ui.ideasStatusFilter, "all");
@@ -747,15 +747,15 @@ describe("planes/ideas", () => {
       assert.equal(ui.searchQuery, "");
       assert.equal(searchEl.value, "");
       assert.equal(ui.selectedIdeaId, created.id);
-      assert.match(listEl.innerHTML, /Idea: Bulk CSV Export/);
-      assert.equal(titleEl.value, "Idea: Bulk CSV Export");
+      assert.match(listEl.innerHTML, /Solution: Bulk CSV Export/);
+      assert.equal(titleEl.value, "Solution: Bulk CSV Export");
 
       ui.searchQuery = "unrelated";
       searchEl.value = "unrelated";
       openIdeaById(created.id);
       assert.equal(ui.searchQuery, "");
       assert.equal(searchEl.value, "");
-      assert.match(listEl.innerHTML, /Idea: Bulk CSV Export/);
+      assert.match(listEl.innerHTML, /Solution: Bulk CSV Export/);
     } finally {
       restore();
     }

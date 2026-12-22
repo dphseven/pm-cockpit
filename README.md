@@ -1,6 +1,6 @@
 # PM Cockpit
 
-A fast, local-first operating plane for Product Managers—bringing your **Intents**, **Roadmap**, **Discovery**, **Problems & Opportunities**, **Ideas**, **To-Dos**, **Meeting Notes**, and **Jira** into one distraction-free workspace.
+A fast, local-first operating plane for Product Managers—bringing your **Intents**, **Roadmap**, **Discovery**, **Problems & Opportunities**, **Solutions**, **To-Dos**, **Meeting Notes**, and **Jira** into one distraction-free workspace.
 
 No accounts, no cloud lock-in, and no build step required.
 
@@ -11,7 +11,7 @@ No accounts, no cloud lock-in, and no build step required.
 - **Intent — Keep Strategy & Execution Aligned**
   - Pin your **Current Operating Focus** front and center so daily decisions stay anchored to what matters most
   - Organize outcomes by quarter, product/theme, SDLC stage, and health status so you can spot risks, blockers, and stalled work early
-  - Trace upstream lineage (**Discovery → Problem/Opportunity → Idea → Intent**) and keep supporting docs, links, and next actions attached to each outcome
+  - Trace upstream lineage (**Discovery → Problem/Opportunity → Solution → Intent**) and keep supporting docs, links, and next actions attached to each outcome
 - **Roadmap — Visualize Delivery Over Time**
   - See how your intents and linked Jira epics line up across PIs, sprints, months, or custom date ranges in a single timeline
   - Group work by product, drill into epic sub-rows when needed, and capture new intents right from the roadmap
@@ -22,9 +22,9 @@ No accounts, no cloud lock-in, and no build step required.
 - **Problems & Opportunities — Focus on the Highest-Value Needs**
   - Review customer frictions and unmet needs in an active-queue-first view sorted by net impact (with a toggle for addressed items)
   - Filter by type, status, origin, or source, edit rich-text summaries, and inspect the underlying discovery evidence supporting—or challenging—each opportunity
-- **Ideas — Shape Solutions & Promote to Intent**
+- **Solutions — Shape Solutions & Promote to Intent**
   - Capture solution hypotheses with rich-text rationale, link them to validated Problems & Opportunities, and track their review status
-  - Atomically promote a ready Idea into an active **Intent** while preserving full upstream lineage across Discovery, Problems, Ideas, and Intents
+  - Atomically promote a ready Solution into an active **Intent** while preserving full upstream lineage across Discovery, Problems, Solutions, and Intents
 - **To-Dos — Triage & Execute Without Clutter**
   - Capture rich-text tasks, cycle status and priority in a single click, and sort by importance and urgency so the right work rises to the top
   - Track target dates, flag blockers, note who requested an item, and let completed tasks tuck away automatically to keep your list calm
@@ -87,8 +87,8 @@ All browser runtime assets live inside `cockpit-app/` so upstream updates never 
 | Shortcut            | Action                                                                 |
 | ------------------- | ---------------------------------------------------------------------- |
 | `Ctrl+K` / `Cmd+K`  | Open Command Palette                                                   |
-| `Ctrl+B` / `Cmd+B`  | Bold text (Notes, To-Dos, Ideas, Problems, Discovery Prep, Jira Desc)  |
-| `Ctrl+I` / `Cmd+I`  | Italic text (Notes, To-Dos, Ideas, Problems, Discovery Prep, Jira Desc)|
+| `Ctrl+B` / `Cmd+B`  | Bold text (Notes, To-Dos, Solutions, Problems, Discovery Prep, Jira Desc)  |
+| `Ctrl+I` / `Cmd+I`  | Italic text (Notes, To-Dos, Solutions, Problems, Discovery Prep, Jira Desc)|
 | `- ` or `* `        | Start a bulleted list                                                  |
 | `1. `               | Start a numbered list                                                  |
 | `Tab` / `Shift+Tab` | Indent / outdent list items                                            |

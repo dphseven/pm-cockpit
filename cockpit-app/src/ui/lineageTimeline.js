@@ -20,6 +20,9 @@ function getTypeLabel(node) {
   if (node?.type === "problem" && node?.subType === "Opportunity") {
     return "Opportunity";
   }
+  if (node?.type === "idea") {
+    return "Solution";
+  }
   return capitalize(node?.type || "");
 }
 
