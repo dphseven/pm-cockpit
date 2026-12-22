@@ -118,7 +118,7 @@ describe("ui/lineageTimeline", () => {
           {
             type: "idea",
             id: "idea-missing",
-            title: "Missing Idea (idea-missing)",
+            title: "Missing Solution (idea-missing)",
             missing: true,
             timestamp: "",
             timestampMs: null,
@@ -143,7 +143,7 @@ describe("ui/lineageTimeline", () => {
       assert.match(html, /<span class="tag">5<\/span>/);
       assert.match(html, /class="lineage-type-badge is-discovery">Discovery<\/span>/);
       assert.match(html, /class="lineage-type-badge is-problem">Opportunity<\/span>/);
-      assert.match(html, /class="lineage-type-badge is-idea">Idea<\/span>/);
+      assert.match(html, /class="lineage-type-badge is-idea">Solution<\/span>/);
       assert.match(html, /class="lineage-type-badge is-intent">Intent<\/span>/);
       assert.match(html, /Jan 10, 2026/);
       assert.match(html, /No date/);
@@ -167,7 +167,7 @@ describe("ui/lineageTimeline", () => {
       assert.match(html, /class="lineage-missing-inline"/);
       assert.match(
         html,
-        /<span class="lineage-missing-pill" title="idea-missing">⚠ Missing idea record<\/span>/
+        /<span class="lineage-missing-pill" title="idea-missing">⚠ Missing solution record<\/span>/
       );
       assert.doesNotMatch(html, /data-lineage-open-id="idea-missing"/);
       assert.doesNotMatch(html, /Stale link note should not display\./);

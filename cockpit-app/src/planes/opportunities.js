@@ -376,7 +376,7 @@ function renderInspector(selected) {
   const linkedIdeasHtml = `
     <div class="opp-inspector-section">
       <div class="opp-section-header">
-        <h4>Linked Ideas</h4>
+        <h4>Linked Solutions</h4>
         <span class="tag">${linkedIdeas.length}</span>
       </div>
       ${
@@ -388,8 +388,8 @@ function renderInspector(selected) {
                     <div class="opp-idea-card">
                       <div class="opp-evidence-top">
                         <span class="tag">${escapeHtml(idea.status || "New")}</span>
-                        <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Ideas">
-                          ${escapeHtml(idea.title || "Untitled Idea")} ↗
+                        <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Solutions">
+                          ${escapeHtml(idea.title || "Untitled Solution")} ↗
                         </button>
                       </div>
                       ${idea.description ? `<div class="opp-evidence-note">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
@@ -398,7 +398,7 @@ function renderInspector(selected) {
                 )
                 .join("")}
             </div>`
-          : `<p class="muted">No ideas linked yet.</p>`
+          : `<p class="muted">No solutions linked yet.</p>`
       }
     </div>
   `;
@@ -465,7 +465,7 @@ function renderInspector(selected) {
               ? `<button type="button" class="btn btn-xs btn-secondary" data-reopen-opp="${escapeHtml(selected.id)}" title="Re-open this addressed problem">Re-open Problem</button>`
               : ""
           }
-          <button type="button" class="btn btn-xs btn-secondary" data-start-idea="${escapeHtml(selected.id)}" title="Start a new Idea linked to this ${escapeHtml(selected.type)}">+ Start Idea</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-start-idea="${escapeHtml(selected.id)}" title="Start a new Solution linked to this ${escapeHtml(selected.type)}">+ Start Solution</button>
           <button type="button" class="btn btn-xs btn-secondary" data-edit-opp="${escapeHtml(selected.id)}" title="Edit this ${escapeHtml(selected.type)}">Edit</button>
           <button type="button" class="btn btn-xs btn-danger" data-delete-opp="${escapeHtml(selected.id)}" title="Delete this ${escapeHtml(selected.type)}">Delete</button>
           <code class="opp-id-chip">${escapeHtml(selected.id)}</code>

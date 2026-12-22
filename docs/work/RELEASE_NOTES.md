@@ -1,5 +1,19 @@
 # PM Cockpit — Release Notes
 
+## `v2.3.1` — Rename Ideas to Solutions (UI Copy)
+
+**Contract Impact:** `NONE` (UI-only rename; internal `ideas` collection, `/api/collection/ideas`, `promote-idea`, file names, and DOM IDs remain unchanged)
+
+### Summary of Changes
+1. **Solutions Plane UI Rename (`cockpit-app/`):**
+   - Renamed all user-facing **Ideas** labels, navigation, command palette entries (`Go to Solutions`), page titles, search placeholders, buttons (`+ Add Solution`, `+ Start Solution`), linked sections (`Linked Solutions`), lineage badges (`Solution`, `Missing Solution (...)`), empty states, confirm dialogs, default titles (`Untitled Solution`, `Solution: <problem>`), and Gemini export prompt text to **Solutions** with solution-focused microcopy.
+   - Kept the Intent SDLC stage label **"Ideation"** unchanged.
+
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+- None.
+
+---
+
 ## `v2.3.0` — Analyze with Gemini, Persistent Note Ordering & Layout Polish
 
 **Contract Impact:** `NONE` (No changes to `PORT_CONTRACT.md`, `/api/env`, collection schemas, or `/proxy` / Jira adapter interfaces)

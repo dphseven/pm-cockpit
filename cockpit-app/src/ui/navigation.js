@@ -94,7 +94,7 @@ export function switchView(viewName, options = {}) {
     notes: "Notes",
     discovery: "Discovery",
     opportunities: "Problems & Opportunities",
-    ideas: "Ideas",
+    ideas: "Solutions",
     jira: "Jira",
     settings: "Settings",
   };
@@ -154,7 +154,7 @@ export function switchView(viewName, options = {}) {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.classList.add("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
-    els.searchInput.placeholder = "Filter ideas by title, rationale, tags...";
+    els.searchInput.placeholder = "Filter solutions by title, rationale, tags...";
     navHooks.renderIdeas?.();
   } else if (targetView === "settings") {
     searchBox?.classList.add("hidden");
