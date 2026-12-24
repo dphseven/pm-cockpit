@@ -25,6 +25,9 @@
    - Updated `BACKLOG_STATUSES` to `New`, `Needs Scheduling`, `Scheduled`, `Notes Captured`, `Analyzed`, `Deferred`, `Canceled`, `Declined` (default: `"New"`).
    - Updated terminal statuses (`TERMINAL_BACKLOG_STATUSES`) to `Analyzed`, `Deferred`, `Canceled`, `Declined`; logging a linked Discovery entry transitions the backlog item to `"Analyzed"` with the 1.2s grace-hide.
    - Mapped legacy statuses on read (`Reached Out` → `Needs Scheduling`, `Completed` → `Analyzed`, `Cancelled` → `Canceled`; unknown → `New`).
+7. **Discovery Backlog `statusNotes` (`cockpit-app/src/planes/discovery.js`, `index.html`, `styles.css`):**
+   - Added optional plain-text `statusNotes` field to `discovery.backlog[]` items (defaults to `""`, trimmed on normalize/save, escaped on render).
+   - Added `#backlog-form-status-notes` directly below Status / Target Date in the Add/Edit Interview Session modal and rendered non-empty notes beneath the status pill on backlog cards.
 
 ### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
 - Update `ALLOWED_COLLECTIONS["prefs"]` to include `"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}` and omit `weeklyTarget`/`quarterlyTarget` from `ALLOWED_COLLECTIONS["discovery"]`.

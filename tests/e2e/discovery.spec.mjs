@@ -143,6 +143,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.fill("#backlog-form-topic", "VP Product Roadmap");
     await page.selectOption("#backlog-form-type", "Interview");
     await page.selectOption("#backlog-form-status", "Needs Scheduling");
+    await page.fill("#backlog-form-status-notes", "Waiting on calendar reply");
     await page.locator("#backlog-form-problem-search").fill("onboarding");
     await page.locator("#backlog-problem-suggestions .idea-problem-suggestion").first().click();
     await page.fill("#backlog-form-notes", "Ask about quarterly roadmap reviews.");
@@ -151,6 +152,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     const backlogCard = page.locator(".discovery-backlog-card").first();
     await expect(backlogCard).toContainText("Jordan Lee");
     await expect(backlogCard).toContainText("VP Product Roadmap");
+    await expect(backlogCard.locator(".discovery-backlog-status-notes")).toHaveText("Waiting on calendar reply");
     await expect(backlogCard.locator(".discovery-backlog-pm")).toBeVisible();
     await expect(backlogCard.locator(".discovery-badge-persona")).toHaveCount(0);
     await expect(backlogCard.locator(".discovery-badge-type")).toHaveCount(0);
@@ -161,9 +163,12 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await backlogCard.locator(".discovery-backlog-title").click();
     await expect(page.locator("#discovery-backlog-modal")).not.toHaveClass(/hidden/);
     await page.fill("#backlog-form-topic", "Quarterly Outcome View");
+    await expect(page.locator("#backlog-form-status-notes")).toHaveValue("Waiting on calendar reply");
+    await page.fill("#backlog-form-status-notes", "Confirmed slot via email");
     await page.click("#btn-save-backlog");
     await expect(page.locator(".discovery-backlog-card")).toHaveCount(1);
     await expect(backlogCard).toContainText("Quarterly Outcome View");
+    await expect(backlogCard.locator(".discovery-backlog-status-notes")).toHaveText("Confirmed slot via email");
 
     const statusPill = backlogCard.locator('[data-backlog-action="cycle-status"]');
     await expect(statusPill).toHaveAttribute("data-status", "Needs Scheduling");

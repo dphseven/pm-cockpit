@@ -158,6 +158,7 @@ function normalizeBacklogItem(item) {
     type,
     pm: String(safe.pm || "").trim(),
     status: normalizeBacklogStatus(safe.status),
+    statusNotes: String(safe.statusNotes || "").trim(),
     scheduledDate: String(safe.scheduledDate || "").slice(0, 10),
     notes: String(safe.notes || ""),
     linkedProblems: Array.isArray(safe.linkedProblems)
@@ -681,6 +682,7 @@ function renderInterviewBacklog() {
             </button>
             ${item.scheduledDate ? `<span class="discovery-backlog-date">${escapeHtml(formatDisplayDate(item.scheduledDate))}</span>` : ""}
           </div>
+          ${item.statusNotes ? `<div class="discovery-backlog-status-notes">${escapeHtml(item.statusNotes)}</div>` : ""}
           <div class="discovery-backlog-actions">
             <div class="discovery-backlog-btn-group">
               <button type="button" class="btn btn-xs btn-ghost" data-backlog-action="prep-note" title="${hasLinkedNote ? "Open linked interview note" : "Create prep note on scheduled date"}">
@@ -1049,6 +1051,7 @@ export function openBacklogModal(item = null) {
   const topicInput = document.getElementById("backlog-form-topic");
   const typeInput = document.getElementById("backlog-form-type");
   const statusInput = document.getElementById("backlog-form-status");
+  const statusNotesInput = document.getElementById("backlog-form-status-notes");
   const dateInput = document.getElementById("backlog-form-date");
   const pmInput = document.getElementById("backlog-form-pm");
   const problemSearchInput = document.getElementById("backlog-form-problem-search");
@@ -1065,6 +1068,7 @@ export function openBacklogModal(item = null) {
   if (typeInput) typeInput.value = resolvedType;
   syncPersonaFieldVisibility(resolvedType, personaInput);
   if (statusInput) statusInput.value = normalizeBacklogStatus(item?.status);
+  if (statusNotesInput) statusNotesInput.value = item?.statusNotes || "";
   if (dateInput) dateInput.value = item?.scheduledDate || getLocalDateStr(0);
   if (pmInput) {
     const itemPm = typeof item?.pm === "string" ? item.pm.trim() : "";
@@ -1678,6 +1682,7 @@ export function bindDiscoveryEvents() {
       ? document.getElementById("backlog-form-persona")?.value || "PM"
       : "";
     const status = document.getElementById("backlog-form-status")?.value || "New";
+    const statusNotes = document.getElementById("backlog-form-status-notes")?.value.trim() || "";
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const pm = document.getElementById("backlog-form-pm")?.value.trim() || "";
     const linkedProblems = [...backlogModalLinkedProblems];
@@ -1696,6 +1701,7 @@ export function bindDiscoveryEvents() {
           type,
           pm,
           status,
+          statusNotes,
           scheduledDate,
           linkedProblems,
           notes,
@@ -1717,6 +1723,7 @@ export function bindDiscoveryEvents() {
         type,
         pm,
         status,
+        statusNotes,
         scheduledDate,
         linkedProblems,
         notes,

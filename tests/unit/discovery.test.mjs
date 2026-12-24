@@ -109,7 +109,7 @@ describe("planes/discovery", () => {
   it("maps legacy backlog statuses on read and defaults unknown values to New", () => {
     const state = normalizeDiscoveryState({
       backlog: [
-        { id: "l1", title: "Old reached out", status: "Reached Out" },
+        { id: "l1", title: "Old reached out", status: "Reached Out", statusNotes: "  Pinged on Slack  " },
         { id: "l2", title: "Old scheduled", status: "Scheduled" },
         { id: "l3", title: "Old completed", status: "Completed" },
         { id: "l4", title: "Old cancelled", status: "Cancelled" },
@@ -122,6 +122,8 @@ describe("planes/discovery", () => {
       state.backlog.map((b) => b.status),
       ["Needs Scheduling", "Scheduled", "Analyzed", "Canceled", "New", "New"]
     );
+    assert.equal(state.backlog[0].statusNotes, "Pinged on Slack");
+    assert.equal(state.backlog[1].statusNotes, "");
   });
 
   it("computeDiscoveryMetrics calculates Mon-Sun weekly cadence and quarterly total", () => {
