@@ -16,6 +16,7 @@ import { searchLinkableProblems } from "../core/lineage.js";
 import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
 import { store, ui, saveViewPrefs } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
+import { markdownToHtml, htmlToMarkdown } from "../core/markdown.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
@@ -712,63 +713,12 @@ export function renderDiscovery() {
   renderInterviewBacklog();
 }
 
-function formatInlineMarkdown(escapedLine) {
-  return escapedLine
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
-}
-
-function formatRawNotesToHtml(rawNotes) {
-  const text = String(rawNotes || "").trim();
-  if (!text) return "<p>No raw notes recorded.</p>";
-  const lines = text.split(/\r?\n/);
-  const parts = [];
-  let listType = null;
-
-  const closeList = () => {
-    if (listType) {
-      parts.push(`</${listType}>`);
-      listType = null;
-    }
-  };
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      closeList();
-      continue;
-    }
-    const ulMatch = /^[-*•]\s+(.+)$/.exec(line);
-    const olMatch = /^\d+\.\s+(.+)$/.exec(line);
-    if (ulMatch) {
-      if (listType !== "ul") {
-        closeList();
-        listType = "ul";
-        parts.push("<ul>");
-      }
-      parts.push(`<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]))}</li>`);
-      continue;
-    }
-    if (olMatch) {
-      if (listType !== "ol") {
-        closeList();
-        listType = "ol";
-        parts.push("<ol>");
-      }
-      parts.push(`<li>${formatInlineMarkdown(escapeHtml(olMatch[1]))}</li>`);
-      continue;
-    }
-    closeList();
-    const labelMatch = /^([A-Za-z][A-Za-z0-9 &/]{1,32}):\s*(.*)$/.exec(line);
-    if (labelMatch && !/^https?$/i.test(labelMatch[1])) {
-      const rest = labelMatch[2] ? ` ${formatInlineMarkdown(escapeHtml(labelMatch[2]))}` : "";
-      parts.push(`<p><strong>${escapeHtml(labelMatch[1])}:</strong>${rest}</p>`);
-    } else {
-      parts.push(`<p>${formatInlineMarkdown(escapeHtml(line))}</p>`);
-    }
-  }
-  closeList();
-  return sanitizeTodoHtml(parts.join(""));
+function formatRawNotesForDisplay(rawNotes, rawHtml) {
+  const safeHtml = rawHtml ? sanitizeTodoHtml(rawHtml) : "";
+  if (safeHtml.includes("<img")) return safeHtml;
+  const fromMarkdown = markdownToHtml(rawNotes);
+  if (fromMarkdown) return fromMarkdown;
+  return safeHtml;
 }
 
 export function getLinkedProblemsAndIdeasForDiscovery(entry, problems = [], ideas = []) {
@@ -912,7 +862,7 @@ export function openDiscoveryDetail(id) {
   }
 
   if (rawEl) {
-    rawEl.innerHTML = entry.rawHtml ? sanitizeTodoHtml(entry.rawHtml) : formatRawNotesToHtml(entry.rawNotes);
+    rawEl.innerHTML = formatRawNotesForDisplay(entry.rawNotes, entry.rawHtml) || "<p>No raw notes recorded.</p>";
   }
   modal?.classList.remove("hidden");
 }
@@ -959,13 +909,7 @@ export function openDiscoveryModal(prefill = null) {
     tagsInput.value = Array.isArray(prefill?.tags) ? prefill.tags.join(", ") : prefill?.tags || "";
   }
   if (rawInput) {
-    if (prefill?.rawHtml) {
-      rawInput.innerHTML = sanitizeTodoHtml(prefill.rawHtml);
-    } else if (prefill?.rawNotes) {
-      rawInput.innerHTML = formatRawNotesToHtml(prefill.rawNotes);
-    } else {
-      rawInput.innerHTML = "";
-    }
+    rawInput.innerHTML = formatRawNotesForDisplay(prefill?.rawNotes, prefill?.rawHtml);
   }
   const backlogGroup = document.getElementById("discovery-form-backlog-group");
   const backlogSelect = document.getElementById("discovery-form-backlog-select");
@@ -1525,8 +1469,8 @@ export function bindDiscoveryEvents() {
     const tags = parseCsvTags(document.getElementById("discovery-form-tags")?.value);
     const rawEl = document.getElementById("discovery-form-raw");
     const sanitizedHtml = sanitizeTodoHtml(rawEl?.innerHTML || "");
-    const rawNotes = stripHtml(sanitizedHtml).trim();
-    const rawHtml = rawNotes || sanitizedHtml.includes("<img") ? sanitizedHtml : "";
+    const rawNotes = htmlToMarkdown(sanitizedHtml);
+    const rawHtml = sanitizedHtml.includes("<img") ? sanitizedHtml : "";
     const errEl = document.getElementById("discovery-form-error");
 
     if (!title) {

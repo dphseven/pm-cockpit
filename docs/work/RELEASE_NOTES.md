@@ -28,6 +28,9 @@
 7. **Discovery Backlog `statusNotes` (`cockpit-app/src/planes/discovery.js`, `index.html`, `styles.css`):**
    - Added optional plain-text `statusNotes` field to `discovery.backlog[]` items (defaults to `""`, trimmed on normalize/save, escaped on render).
    - Added `#backlog-form-status-notes` directly below Status / Target Date in the Add/Edit Interview Session modal and rendered non-empty notes beneath the status pill on backlog cards.
+8. **Markdown ↔ HTML Conversion for Discovery Raw Notes (`cockpit-app/src/core/markdown.js`, `cockpit-app/src/planes/discovery.js`):**
+   - Kept `rawNotes` as Markdown (single source of truth), converting `rawNotes` → HTML on render and `contentEditable` HTML → Markdown on save instead of stripping HTML with `stripHtml()`.
+   - Kept `rawHtml` empty on save unless pasted `<img data-media-id="...">` elements are present, and preserved legacy `rawHtml` fallback when `rawNotes` is empty.
 
 ### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
 - Update `ALLOWED_COLLECTIONS["prefs"]` to include `"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}` and omit `weeklyTarget`/`quarterlyTarget` from `ALLOWED_COLLECTIONS["discovery"]`.
