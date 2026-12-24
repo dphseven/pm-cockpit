@@ -110,7 +110,6 @@ describe("planes/opportunities", () => {
     store.state = { intents: [] };
     ui.problemsTypeFilter = "all";
     ui.problemsStatusFilter = "all";
-    ui.problemsOriginFilter = "all";
     ui.problemsShowAddressed = false;
     ui.selectedProblemId = null;
     ui.searchQuery = "";
@@ -385,11 +384,9 @@ describe("planes/opportunities", () => {
       throw new Error("Should not write on historical read");
     };
 
-    ui.problemsTypeFilter = "Opportunity";
-    ui.problemsOriginFilter = "Internal Stakeholder";
+    ui.problemsTypeFilter = "Internal Opportunity";
     openProblemById("p-add");
     assert.equal(ui.problemsTypeFilter, "all");
-    assert.equal(ui.problemsOriginFilter, "all");
     assert.equal(ui.problemsStatusFilter, "all");
     assert.equal(ui.problemsShowAddressed, true);
     assert.equal(ui.selectedProblemId, "p-add");
@@ -437,16 +434,15 @@ describe("planes/opportunities", () => {
         }),
       ],
       {
-        typeFilter: "Problem",
+        typeFilter: "Customer Problem",
         statusFilter: "Validated",
-        originFilter: "Customer Discovery",
         search: "export",
         discoveryEntries: [
           { id: "disc-9", title: "Acme Call", date: "2026-12-01", persona: "PM" },
         ],
       }
     );
-    assert.match(prompt, /Active View Filters: Type: Problem \| Status: Validated \| Origin: Customer Discovery \| Search: "export"/);
+    assert.match(prompt, /Active View Filters: Type: Customer Problem \| Status: Validated \| Search: "export"/);
     assert.match(prompt, /Visible Problems & Opportunities \(1\):/);
     assert.match(prompt, /1\. \*\*Slow export\*\* \(`prob-42`\) — Problem · Validated · Customer Discovery/);
     assert.match(prompt, /Source: Enterprise Q4/);

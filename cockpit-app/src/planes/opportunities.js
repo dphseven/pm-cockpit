@@ -121,18 +121,16 @@ export function getFilteredProblems(allProblems) {
   const showAddressed = Boolean(ui.problemsShowAddressed);
   const typeFilter = ui.problemsTypeFilter || "all";
   const statusFilter = ui.problemsStatusFilter || "all";
-  const originFilter = ui.problemsOriginFilter || "all";
 
   return list
     .filter((item) => {
-      if (typeFilter !== "all" && item.type !== typeFilter) return false;
+      if (typeFilter !== "all" && formatProblemHeaderLabel(item) !== typeFilter) return false;
       if (statusFilter !== "all") {
         if (item.status !== statusFilter) return false;
       } else if (!query) {
         if (item.status === "Parked") return false;
         if (item.status === "Addressed" && !showAddressed) return false;
       }
-      if (originFilter !== "all" && item.origin !== originFilter) return false;
       if (query) {
         const haystack = [
           item.id,
@@ -197,11 +195,6 @@ function syncFilterControls(allProblems = store.problemsState?.problems || []) {
     statusEl.value = ui.problemsStatusFilter;
     statusEl.classList.toggle("is-active", ui.problemsStatusFilter !== "all");
   }
-  const originEl = document.getElementById("opp-origin-filter");
-  if (originEl) {
-    originEl.value = ui.problemsOriginFilter;
-    originEl.classList.toggle("is-active", ui.problemsOriginFilter !== "all");
-  }
   const toggleAddressedBtn = document.getElementById("btn-toggle-show-addressed");
   if (toggleAddressedBtn) {
     const addressedCount = (Array.isArray(allProblems) ? allProblems : []).filter(
@@ -215,7 +208,6 @@ function syncFilterControls(allProblems = store.problemsState?.problems || []) {
   const hasFilters =
     ui.problemsTypeFilter !== "all" ||
     ui.problemsStatusFilter !== "all" ||
-    ui.problemsOriginFilter !== "all" ||
     Boolean((ui.searchQuery || "").trim());
   document.getElementById("btn-clear-opp-filters")?.classList.toggle("hidden", !hasFilters);
 }
@@ -551,9 +543,6 @@ export function buildGeminiOpportunitiesPrompt(problems, context = {}) {
   } else if (context.showAddressed) {
     activeFilters.push("Status: Open + Addressed");
   }
-  if (context.originFilter && context.originFilter !== "all") {
-    activeFilters.push(`Origin: ${context.originFilter}`);
-  }
   if (context.search) activeFilters.push(`Search: "${context.search}"`);
   const filterLine = activeFilters.length ? activeFilters.join(" | ") : "All open Problems & Opportunities";
 
@@ -613,7 +602,6 @@ export function openProblemById(problemId) {
   if (searchEl) searchEl.value = "";
   const target = (store.problemsState?.problems || []).find((p) => p && p.id === problemId);
   ui.problemsTypeFilter = "all";
-  ui.problemsOriginFilter = "all";
   if (target?.status === "Addressed") {
     ui.problemsStatusFilter = "all";
     ui.problemsShowAddressed = true;
@@ -734,9 +722,10 @@ export function bindOpportunitiesEvents() {
         const created = normalizeProblemItem(await commandClient.createItem("problems", payload));
         problems.unshift(created);
         ui.selectedProblemId = created.id;
-        if (ui.problemsTypeFilter !== "all" && ui.problemsTypeFilter !== created.type) ui.problemsTypeFilter = "all";
+        if (ui.problemsTypeFilter !== "all" && ui.problemsTypeFilter !== formatProblemHeaderLabel(created)) {
+          ui.problemsTypeFilter = "all";
+        }
         if (ui.problemsStatusFilter !== "all" && ui.problemsStatusFilter !== created.status) ui.problemsStatusFilter = "all";
-        if (ui.problemsOriginFilter !== "all" && ui.problemsOriginFilter !== created.origin) ui.problemsOriginFilter = "all";
       } catch (err) {
         if (errEl) errEl.textContent = err?.message || "Could not create item.";
         return;
@@ -757,11 +746,6 @@ export function bindOpportunitiesEvents() {
     renderOpportunities();
   });
 
-  document.getElementById("opp-origin-filter")?.addEventListener("change", (e) => {
-    ui.problemsOriginFilter = e.target.value;
-    renderOpportunities();
-  });
-
   document.getElementById("btn-toggle-show-addressed")?.addEventListener("click", () => {
     ui.problemsShowAddressed = !ui.problemsShowAddressed;
     renderOpportunities();
@@ -770,7 +754,6 @@ export function bindOpportunitiesEvents() {
   document.getElementById("btn-clear-opp-filters")?.addEventListener("click", () => {
     ui.problemsTypeFilter = "all";
     ui.problemsStatusFilter = "all";
-    ui.problemsOriginFilter = "all";
     ui.searchQuery = "";
     const searchInput = document.getElementById("search-input");
     if (searchInput) searchInput.value = "";
@@ -782,7 +765,6 @@ export function bindOpportunitiesEvents() {
     const prompt = buildGeminiOpportunitiesPrompt(filtered, {
       typeFilter: ui.problemsTypeFilter,
       statusFilter: ui.problemsStatusFilter,
-      originFilter: ui.problemsOriginFilter,
       showAddressed: ui.problemsShowAddressed,
       search: ui.searchQuery,
       discoveryEntries: store.discoveryState?.entries || [],

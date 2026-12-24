@@ -180,7 +180,6 @@ export const ui = {
   selectedDiscoveryId: null,
   problemsTypeFilter: "all",
   problemsStatusFilter: "all",
-  problemsOriginFilter: "all",
   problemsShowAddressed: false,
   selectedProblemId: null,
   ideasStatusFilter: "all",
