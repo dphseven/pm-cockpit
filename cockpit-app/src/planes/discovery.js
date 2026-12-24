@@ -385,18 +385,19 @@ export function buildGeminiStreamPrompt(entries, filters = {}) {
 export function parseDiscoveryAnalysisPayloads(raw, entry) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) {
-    return { error: "Paste JSON analysis results first.", items: [] };
+    return { error: "Paste JSON analysis results first.", items: [], summary: "" };
   }
   const cleaned = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
   } catch {
-    return { error: "Invalid JSON. Please check the pasted output.", items: [] };
+    return { error: "Invalid JSON. Please check the pasted output.", items: [], summary: "" };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { error: "Expected a JSON object with problems/opportunities.", items: [] };
+    return { error: "Expected a JSON object with problems/opportunities.", items: [], summary: "" };
   }
+  const summary = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
   const problems = Array.isArray(parsed.problems) ? parsed.problems : [];
   const opportunities = Array.isArray(parsed.opportunities) ? parsed.opportunities : [];
   const validItems = [
@@ -404,8 +405,8 @@ export function parseDiscoveryAnalysisPayloads(raw, entry) {
     ...opportunities.map((o) => (o && typeof o === "object" ? { ...o, type: "Opportunity" } : null)),
   ].filter((item) => item && String(item.title || "").trim());
 
-  if (!validItems.length) {
-    return { error: "No valid problems or opportunities found in JSON.", items: [] };
+  if (!validItems.length && !summary) {
+    return { error: "No valid problems or opportunities found in JSON.", items: [], summary: "" };
   }
 
   const items = validItems.map((item) => ({
@@ -428,7 +429,7 @@ export function parseDiscoveryAnalysisPayloads(raw, entry) {
       : [],
   }));
 
-  return { error: null, items };
+  return { error: null, items, summary };
 }
 
 export function buildGeminiEntryPrompt(entry) {
@@ -1210,7 +1211,7 @@ export function bindDiscoveryEvents() {
     const inputEl = document.getElementById("discovery-analyzed-results");
     const statusEl = document.getElementById("discovery-ingest-status");
     if (!entry || !inputEl) return;
-    const { error, items } = parseDiscoveryAnalysisPayloads(inputEl.value, entry);
+    const { error, items, summary } = parseDiscoveryAnalysisPayloads(inputEl.value, entry);
     if (error) {
       if (statusEl) statusEl.textContent = error;
       return;
@@ -1226,6 +1227,17 @@ export function bindDiscoveryEvents() {
       if (payload.type === "Problem") createdProblems += 1;
       else createdOpportunities += 1;
     }
+
+    let summarySaved = false;
+    if (summary && !String(entry.summary || "").trim()) {
+      summarySaved = await patchDiscoveryEntry(entry, { summary });
+      if (summarySaved) {
+        const summaryEl = document.getElementById("discovery-detail-summary");
+        if (summaryEl) summaryEl.textContent = entry.summary;
+        renderDiscovery();
+      }
+    }
+
     inputEl.value = "";
     renderDiscoveryDetailLinks(entry);
     const linkedBacklog = (store.discoveryState?.backlog || []).find(
@@ -1238,7 +1250,8 @@ export function bindDiscoveryEvents() {
       scheduleCompletedBacklogHide(linkedBacklog.id);
     }
     if (statusEl) {
-      statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies) ✓`;
+      const summaryNote = summarySaved ? " + Key Takeaways" : "";
+      statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies)${summaryNote} ✓`;
     }
     discoveryHooks.onProblemsUpdated?.();
   });

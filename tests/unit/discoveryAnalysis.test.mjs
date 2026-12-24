@@ -24,9 +24,10 @@ describe("discovery analysis prompt & ingestion", () => {
     rawNotes: "Quote: I have to click 5 times to export.",
   };
 
-  it("buildGeminiEntryPrompt requests minified JSON in a codeblock and includes entry details", () => {
+  it("buildGeminiEntryPrompt requests minified JSON with summary in a codeblock and includes entry details", () => {
     const prompt = buildGeminiEntryPrompt(sampleEntry);
     assert.match(prompt, /minified JSON inside a single ```json codeblock/);
+    assert.match(prompt, /"summary":"string"/);
     assert.match(prompt, /Title: Kara Danvers — UI Capabilities/);
     assert.match(prompt, /Linked Problems\/Opportunities: prob-1/);
     assert.match(prompt, /Tags: ui, workflow/);
@@ -51,14 +52,17 @@ describe("discovery analysis prompt & ingestion", () => {
     assert.deepEqual(parseDiscoveryAnalysisPayloads("", sampleEntry), {
       error: "Paste JSON analysis results first.",
       items: [],
+      summary: "",
     });
     assert.deepEqual(parseDiscoveryAnalysisPayloads("   \n\t ", sampleEntry), {
       error: "Paste JSON analysis results first.",
       items: [],
+      summary: "",
     });
     assert.deepEqual(parseDiscoveryAnalysisPayloads(null, sampleEntry), {
       error: "Paste JSON analysis results first.",
       items: [],
+      summary: "",
     });
   });
 
@@ -66,6 +70,7 @@ describe("discovery analysis prompt & ingestion", () => {
     assert.deepEqual(parseDiscoveryAnalysisPayloads("{bad json", sampleEntry), {
       error: "Invalid JSON. Please check the pasted output.",
       items: [],
+      summary: "",
     });
   });
 
@@ -74,18 +79,21 @@ describe("discovery analysis prompt & ingestion", () => {
       assert.deepEqual(parseDiscoveryAnalysisPayloads(raw, sampleEntry), {
         error: "Expected a JSON object with problems/opportunities.",
         items: [],
+        summary: "",
       });
     }
   });
 
-  it("parseDiscoveryAnalysisPayloads rejects objects with no valid problems or opportunities", () => {
+  it("parseDiscoveryAnalysisPayloads rejects objects with no valid problems, opportunities, or summary", () => {
     assert.deepEqual(parseDiscoveryAnalysisPayloads("{}", sampleEntry), {
       error: "No valid problems or opportunities found in JSON.",
       items: [],
+      summary: "",
     });
     assert.deepEqual(
       parseDiscoveryAnalysisPayloads(
         JSON.stringify({
+          summary: "   ",
           problems: [null, "str", { title: "   " }],
           opportunities: "not-an-array",
         }),
@@ -94,14 +102,16 @@ describe("discovery analysis prompt & ingestion", () => {
       {
         error: "No valid problems or opportunities found in JSON.",
         items: [],
+        summary: "",
       }
     );
   });
 
-  it("parseDiscoveryAnalysisPayloads strips ```json codeblock fences and normalizes valid items", () => {
+  it("parseDiscoveryAnalysisPayloads strips ```json codeblock fences and normalizes valid items and summary", () => {
     const raw = [
       "```json",
       JSON.stringify({
+        summary: "  Interviewee needs faster exports.  ",
         problems: [
           {
             title: "  Slow export flow  ",
@@ -122,6 +132,7 @@ describe("discovery analysis prompt & ingestion", () => {
 
     const result = parseDiscoveryAnalysisPayloads(raw, sampleEntry);
     assert.equal(result.error, null);
+    assert.equal(result.summary, "Interviewee needs faster exports.");
     assert.equal(result.items.length, 2);
 
     const [prob, opp] = result.items;
@@ -154,12 +165,21 @@ describe("discovery analysis prompt & ingestion", () => {
     ]);
   });
 
+  it("parseDiscoveryAnalysisPayloads accepts summary-only JSON", () => {
+    const raw = JSON.stringify({ summary: "Main takeaway from the call." });
+    const result = parseDiscoveryAnalysisPayloads(raw, sampleEntry);
+    assert.equal(result.error, null);
+    assert.equal(result.summary, "Main takeaway from the call.");
+    assert.deepEqual(result.items, []);
+  });
+
   it("parseDiscoveryAnalysisPayloads handles missing entry metadata gracefully", () => {
     const raw = JSON.stringify({
       problems: [{ title: "Missing entry context" }],
     });
     const result = parseDiscoveryAnalysisPayloads(raw, null);
     assert.equal(result.error, null);
+    assert.equal(result.summary, "");
     assert.equal(result.items[0].source, "");
     assert.equal(result.items[0].linkedDiscovery[0].discoveryId, "");
   });
