@@ -19,6 +19,7 @@ export function registerCommandActions(actions) {
 }
 
 const COMMANDS = [
+  { label: "Go to This Week", shortcut: "View", action: () => switchView("this-week") },
   { label: "Go to Intent", shortcut: "View", action: () => switchView("intent") },
   { label: "Go to Roadmap", shortcut: "View", action: () => switchView("roadmap") },
   { label: "Go to To-Dos", shortcut: "View", action: () => switchView("todos") },

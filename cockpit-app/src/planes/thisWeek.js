@@ -1,0 +1,399 @@
+/**
+ * @fileoverview "This Week" dashboard plane: Monday-morning 3×3 widget grid showing
+ * starred P0 to-dos, starred meetings for the current week (Mon–Sun), and discovery
+ * backlog items awaiting HITL action (`Needs Scheduling` or `Notes Captured`).
+ *
+ * Guidelines & Agent Considerations:
+ * - Only imports from `../core/*` (enforced by `tests/unit/architecture.test.mjs`).
+ * - Cross-plane navigation uses `registerThisWeekHooks()` (wired in `main.js`).
+ * - Always escape dynamic text with `escapeHtml()` before injecting into `innerHTML`.
+ */
+
+import { store, ui } from "../core/state.js";
+import { escapeHtml, getLocalDateStr } from "../core/utils.js";
+
+const ACTIONABLE_DISCOVERY_STATUSES = new Set(["Needs Scheduling", "Notes Captured"]);
+const RESERVED_SLOTS = [
+  { label: "This Space for Rent", sub: "Reasonable rates. Accepts Jira points." },
+  { label: "Coming Soon™", sub: "Right after we align on the alignment." },
+  { label: "In Discovery", sub: "Asking users what widget goes here." },
+  { label: "TBD", sub: "Awaiting a very important stakeholder nod." },
+  { label: "Empty on Purpose", sub: "Think of it as strategic white space." },
+  { label: "Icebox", sub: "Chilling until next PI planning." },
+];
+
+let thisWeekHooks = {};
+
+export function registerThisWeekHooks(hooks) {
+  thisWeekHooks = hooks || {};
+}
+
+/**
+ * Formats a Date object as local `YYYY-MM-DD`.
+ * @param {Date} date
+ * @returns {string}
+ */
+function toLocalIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns the Monday–Sunday local date bounds (`YYYY-MM-DD`) for the week containing `refDate`.
+ * @param {Date} [refDate]
+ * @returns {{ start: string, end: string, label: string }}
+ */
+export function getCurrentWeekBounds(refDate = new Date()) {
+  const monday = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+  const day = monday.getDay();
+  const offsetToMonday = day === 0 ? -6 : 1 - day;
+  monday.setDate(monday.getDate() + offsetToMonday);
+
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate());
+  sunday.setDate(sunday.getDate() + 6);
+
+  const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return {
+    start: toLocalIsoDate(monday),
+    end: toLocalIsoDate(sunday),
+    label: `${fmt(monday)} – ${fmt(sunday)}`,
+  };
+}
+
+/**
+ * Formats a `YYYY-MM-DD` string as a concise weekday + month/day label (e.g. `Mon, Dec 21`).
+ * @param {string} dateStr
+ * @returns {string}
+ */
+export function formatWeekDateLabel(dateStr) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
+  if (!match) return "";
+  const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+function matchesSearch(query, ...fields) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return fields.some((val) => String(val || "").toLowerCase().includes(q));
+}
+
+function normalizeTodoStatus(todo) {
+  if (todo?.status === "doing") return "doing";
+  if (todo?.status === "done" || todo?.done) return "done";
+  return "todo";
+}
+
+/**
+ * Selects to-dos that are both starred and priority P0, sorted with open items first.
+ * @param {Array<Record<string, any>>} todos
+ * @param {string} [query]
+ */
+export function selectStarredP0Todos(todos, query = "") {
+  const statusRank = { doing: 0, todo: 1, done: 2 };
+  return (Array.isArray(todos) ? todos : [])
+    .filter((t) => Boolean(t?.starred) && t?.priority === "P0")
+    .filter((t) => matchesSearch(query, t.text, t.targetDate, normalizeTodoStatus(t)))
+    .slice()
+    .sort((a, b) => {
+      const sa = statusRank[normalizeTodoStatus(a)];
+      const sb = statusRank[normalizeTodoStatus(b)];
+      if (sa !== sb) return sa - sb;
+      const da = a.targetDate || "9999-12-31";
+      const db = b.targetDate || "9999-12-31";
+      if (da !== db) return da.localeCompare(db);
+      return String(a.text || "").localeCompare(String(b.text || ""));
+    });
+}
+
+/**
+ * Selects starred meeting notes whose `date` falls within the given week bounds.
+ * @param {Array<Record<string, any>>} notes
+ * @param {{ start: string, end: string }} week
+ * @param {string} [query]
+ */
+export function selectKeyMeetingsForWeek(notes, week, query = "") {
+  return (Array.isArray(notes) ? notes : [])
+    .filter((n) => Boolean(n?.starred) && n?.date >= week.start && n?.date <= week.end)
+    .filter((n) => matchesSearch(query, n.title, n.date))
+    .slice()
+    .sort((a, b) => {
+      if (a.date !== b.date) return String(a.date).localeCompare(String(b.date));
+      const aHas = typeof a.order === "number" && Number.isFinite(a.order);
+      const bHas = typeof b.order === "number" && Number.isFinite(b.order);
+      if (aHas && bHas) return a.order - b.order;
+      if (aHas) return -1;
+      if (bHas) return 1;
+      return String(a.title || "").localeCompare(String(b.title || ""));
+    });
+}
+
+/**
+ * Selects discovery backlog items in HITL action statuses (`Needs Scheduling` or `Notes Captured`).
+ * @param {Array<Record<string, any>>} backlog
+ * @param {string} [query]
+ */
+export function selectActionableDiscovery(backlog, query = "") {
+  const rank = { "Notes Captured": 0, "Needs Scheduling": 1 };
+  return (Array.isArray(backlog) ? backlog : [])
+    .filter((item) => ACTIONABLE_DISCOVERY_STATUSES.has(item?.status))
+    .filter((item) => matchesSearch(query, item.title, item.topic, item.persona, item.type, item.status, item.scheduledDate))
+    .slice()
+    .sort((a, b) => {
+      const ra = rank[a.status];
+      const rb = rank[b.status];
+      if (ra !== rb) return ra - rb;
+      const da = a.scheduledDate || "9999-12-31";
+      const db = b.scheduledDate || "9999-12-31";
+      if (da !== db) return da.localeCompare(db);
+      return String(a.title || "").localeCompare(String(b.title || ""));
+    });
+}
+
+function renderTodoStatusLabel(status) {
+  if (status === "doing") return "Doing";
+  if (status === "done") return "Done";
+  return "To Do";
+}
+
+function renderTodosWidget(container, todos, todayStr) {
+  const doneCount = todos.filter((t) => normalizeTodoStatus(t) === "done").length;
+  const totalCount = todos.length;
+  const openCount = totalCount - doneCount;
+  const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+  const metaText =
+    totalCount === 0
+      ? "0 items"
+      : `${openCount} open · ${doneCount}/${totalCount} done`;
+
+  const bodyHtml =
+    totalCount === 0
+      ? `<div class="tw-empty">No starred P0 to-dos right now.</div>`
+      : `
+        <div class="tw-progress" aria-label="${pct}% complete">
+          <div class="tw-progress-bar" style="width:${pct}%"></div>
+        </div>
+        <div class="tw-table-wrap">
+          <table class="tw-table">
+            <thead>
+              <tr>
+                <th class="tw-col-status">Status</th>
+                <th>To-Do</th>
+                <th class="tw-col-date">Target Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${todos
+                .map((todo) => {
+                  const status = normalizeTodoStatus(todo);
+                  const dateLabel = todo.targetDate ? formatWeekDateLabel(todo.targetDate) : "—";
+                  const dateClass =
+                    todo.targetDate && status !== "done"
+                      ? todo.targetDate < todayStr
+                        ? "is-overdue"
+                        : todo.targetDate === todayStr
+                          ? "is-today"
+                          : ""
+                      : "";
+                  return `
+                    <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todos">
+                      <td class="tw-col-status">
+                        <span class="tw-status-badge status-${status}">${renderTodoStatusLabel(status)}</span>
+                      </td>
+                      <td class="tw-cell-title">${escapeHtml(todo.text || "(Untitled to-do)")}</td>
+                      <td class="tw-col-date ${dateClass}">${escapeHtml(dateLabel)}</td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+  container.innerHTML = `
+    <div class="tw-widget-header">
+      <div class="tw-widget-title-wrap">
+        <h2 class="tw-widget-title">To-Dos</h2>
+        <span class="tw-widget-sub">Starred &amp; P0</span>
+      </div>
+      <div class="tw-widget-actions">
+        <span class="tw-widget-count">${escapeHtml(metaText)}</span>
+        <button type="button" class="tw-widget-link" data-tw-action="open-todos">View all →</button>
+      </div>
+    </div>
+    <div class="tw-widget-body">${bodyHtml}</div>
+  `;
+}
+
+function renderMeetingsWidget(container, meetings, week, todayStr) {
+  const count = meetings.length;
+  const bodyHtml =
+    count === 0
+      ? `<div class="tw-empty">No starred meetings scheduled for ${escapeHtml(week.label)}.</div>`
+      : `
+        <div class="tw-table-wrap">
+          <table class="tw-table">
+            <thead>
+              <tr>
+                <th class="tw-col-date-left">Date</th>
+                <th>Title</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${meetings
+                .map((note) => {
+                  const isToday = note.date === todayStr;
+                  const dateLabel = formatWeekDateLabel(note.date) || note.date;
+                  return `
+                    <tr class="tw-row" data-tw-action="open-note" data-note-id="${escapeHtml(note.id)}">
+                      <td class="tw-col-date-left ${isToday ? "is-today" : ""}">
+                        ${escapeHtml(dateLabel)}${isToday ? ' <span class="tw-today-tag">Today</span>' : ""}
+                      </td>
+                      <td class="tw-cell-title">${escapeHtml(note.title || "Untitled Meeting")}</td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+  container.innerHTML = `
+    <div class="tw-widget-header">
+      <div class="tw-widget-title-wrap">
+        <h2 class="tw-widget-title">Key Meetings</h2>
+        <span class="tw-widget-sub">${escapeHtml(week.label)}</span>
+      </div>
+      <div class="tw-widget-actions">
+        <span class="tw-widget-count">${count} ${count === 1 ? "meeting" : "meetings"}</span>
+        <button type="button" class="tw-widget-link" data-tw-action="open-notes">View all →</button>
+      </div>
+    </div>
+    <div class="tw-widget-body">${bodyHtml}</div>
+  `;
+}
+
+function renderDiscoveryWidget(container, items, todayStr) {
+  const count = items.length;
+  const bodyHtml =
+    count === 0
+      ? `<div class="tw-empty">All caught up — no items need scheduling or synthesis.</div>`
+      : `
+        <div class="tw-table-wrap">
+          <table class="tw-table">
+            <thead>
+              <tr>
+                <th class="tw-col-disc-status">Status</th>
+                <th>Discovery Item</th>
+                <th class="tw-col-date">Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items
+                .map((item) => {
+                  const metaParts = [item.persona, item.type, item.topic].filter(Boolean);
+                  const dateLabel = item.scheduledDate ? formatWeekDateLabel(item.scheduledDate) : "—";
+                  const dateClass =
+                    item.scheduledDate && item.scheduledDate < todayStr
+                      ? "is-overdue"
+                      : item.scheduledDate === todayStr
+                        ? "is-today"
+                        : "";
+                  return `
+                    <tr class="tw-row" data-tw-action="open-discovery">
+                      <td class="tw-col-disc-status">
+                        <span class="discovery-status-pill tw-disc-pill" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
+                      </td>
+                      <td class="tw-cell-title">
+                        <div class="tw-disc-title">${escapeHtml(item.title || "Untitled item")}</div>
+                        ${metaParts.length ? `<div class="tw-disc-meta">${escapeHtml(metaParts.join(" · "))}</div>` : ""}
+                      </td>
+                      <td class="tw-col-date ${dateClass}">${escapeHtml(dateLabel)}</td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+  container.innerHTML = `
+    <div class="tw-widget-header">
+      <div class="tw-widget-title-wrap">
+        <h2 class="tw-widget-title">Discovery Requiring Action</h2>
+        <span class="tw-widget-sub">Needs Scheduling &amp; Notes Captured</span>
+      </div>
+      <div class="tw-widget-actions">
+        <span class="tw-widget-count">${count} ${count === 1 ? "item" : "items"}</span>
+        <button type="button" class="tw-widget-link" data-tw-action="open-discovery">View all →</button>
+      </div>
+    </div>
+    <div class="tw-widget-body">${bodyHtml}</div>
+  `;
+}
+
+export function renderThisWeek() {
+  const grid = document.getElementById("this-week-grid");
+  const subtitle = document.getElementById("this-week-range-label");
+  if (!grid) return;
+
+  const week = getCurrentWeekBounds();
+  const todayStr = getLocalDateStr(0);
+  const query = ui.searchQuery || "";
+
+  if (subtitle) {
+    subtitle.textContent = `Week of ${week.label}`;
+  }
+
+  const todos = selectStarredP0Todos(store.todosState?.todos || [], query);
+  const meetings = selectKeyMeetingsForWeek(store.notesState?.notes || [], week, query);
+  const discoveryItems = selectActionableDiscovery(store.discoveryState?.backlog || [], query);
+
+  grid.innerHTML = `
+    <article class="tw-widget" id="tw-widget-todos"></article>
+    <article class="tw-widget" id="tw-widget-meetings"></article>
+    <article class="tw-widget" id="tw-widget-discovery"></article>
+    ${RESERVED_SLOTS.map((slot, i) => `
+      <article class="tw-widget tw-widget-reserved" aria-label="Reserved widget slot ${i + 4}">
+        <div class="tw-reserved-inner">
+          <span class="tw-reserved-label">${escapeHtml(slot.label)}</span>
+          <span class="tw-reserved-sub">${escapeHtml(slot.sub)}</span>
+        </div>
+      </article>
+    `).join("")}
+  `;
+
+  const todosEl = grid.querySelector("#tw-widget-todos");
+  const meetingsEl = grid.querySelector("#tw-widget-meetings");
+  const discoveryEl = grid.querySelector("#tw-widget-discovery");
+  if (todosEl) renderTodosWidget(todosEl, todos, todayStr);
+  if (meetingsEl) renderMeetingsWidget(meetingsEl, meetings, week, todayStr);
+  if (discoveryEl) renderDiscoveryWidget(discoveryEl, discoveryItems, todayStr);
+}
+
+export function bindThisWeekEvents() {
+  const grid = document.getElementById("this-week-grid");
+  if (!grid) return;
+
+  grid.addEventListener("click", (e) => {
+    const target = e.target instanceof Element ? e.target.closest("[data-tw-action]") : null;
+    if (!target) return;
+    const action = target.getAttribute("data-tw-action");
+    if (action === "open-todos") {
+      thisWeekHooks.switchView?.("todos");
+    } else if (action === "open-notes") {
+      thisWeekHooks.switchView?.("notes");
+    } else if (action === "open-note") {
+      const noteId = target.getAttribute("data-note-id");
+      if (noteId) thisWeekHooks.openNoteById?.(noteId);
+    } else if (action === "open-discovery") {
+      thisWeekHooks.switchView?.("discovery");
+    }
+  });
+}

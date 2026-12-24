@@ -16,9 +16,11 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await page.goto("/index.html");
     await adapterResponsePromise;
 
-    await expect(page.locator("#view-title")).toHaveText("To-Dos");
-    await expect(page.locator("#view-todos")).toHaveClass(/active/);
-    await expect(page).toHaveURL(/#\/todos$/);
+    await expect(page.locator("#view-title")).toHaveText("This Week");
+    await expect(page.locator("#view-this-week")).toHaveClass(/active/);
+    await expect(page).toHaveURL(/#\/this-week$/);
+    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(9);
+    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(6);
 
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
     expect(pageErrors, `Page errors: ${pageErrors.join("; ")}`).toEqual([]);
@@ -31,6 +33,7 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await page.goto("/index.html");
 
     const views = [
+      { view: "this-week", title: "This Week" },
       { view: "todos", title: "To-Dos" },
       { view: "notes", title: "Notes" },
       { view: "roadmap", title: "Roadmap" },
@@ -54,7 +57,7 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
 
   test("hash routing preserves view on reload and supports browser back/forward", async ({ page }) => {
     await page.goto("/index.html");
-    await expect(page).toHaveURL(/#\/todos$/);
+    await expect(page).toHaveURL(/#\/this-week$/);
 
     await page.click('.nav-item[data-view="notes"]');
     await expect(page).toHaveURL(/#\/notes$/);
