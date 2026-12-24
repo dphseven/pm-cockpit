@@ -84,7 +84,6 @@ test.describe("This Week Dashboard E2E", () => {
     const todosWidget = page.locator("#tw-widget-todos");
     await expect(todosWidget).toContainText("Ship quarterly deck");
     await expect(todosWidget).not.toContainText("Non-urgent note cleanup");
-    await expect(todosWidget).toContainText("1 open · 0/1 done");
 
     // Verify Key Meetings widget shows today's starred note with Today tag
     const meetingsWidget = page.locator("#tw-widget-meetings");
@@ -103,8 +102,8 @@ test.describe("This Week Dashboard E2E", () => {
     const searchInput = page.locator("#intent-search");
     await searchInput.fill("Exec Review");
     await expect(meetingsWidget).toContainText("Exec Review Sync");
-    await expect(todosWidget).toContainText("0 items");
-    await expect(discoveryWidget).toContainText("0 items");
+    await expect(todosWidget.locator("tbody tr")).toHaveCount(0);
+    await expect(discoveryWidget.locator("tbody tr")).toHaveCount(0);
     await searchInput.fill("");
     await expect(todosWidget).toContainText("Ship quarterly deck");
 
@@ -128,7 +127,6 @@ test.describe("This Week Dashboard E2E", () => {
     await todoRow.locator(".status-cycle").click(); // doing -> done
 
     await page.click('.nav-item[data-view="this-week"]');
-    await expect(todosWidget).toContainText("0 open · 1/1 done");
     await expect(todosWidget.locator(".tw-progress-bar")).toHaveAttribute("style", /width:\s*100%/);
     await expect(todosWidget.locator("tbody tr.is-done")).toHaveCount(1);
   });

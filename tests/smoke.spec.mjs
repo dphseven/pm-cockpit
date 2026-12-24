@@ -343,7 +343,7 @@ test.describe("PM Cockpit Smoke Suite (HTTP Port & /api/env)", () => {
 
     await page.click("#btn-copy-gemini-opps");
     const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
-    expect(clipboardText).toContain("Type: Problem");
+    expect(clipboardText).toContain("Type: Customer Problem");
     expect(clipboardText).toContain("Duplicate export friction");
     expect(clipboardText).not.toContain("Self-serve onboarding checklist");
 

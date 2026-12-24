@@ -206,11 +206,12 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     ]);
     expect(backlogPatch.status()).toBe(200);
     const backlogPatchBody = await backlogPatch.json();
-    expect(backlogPatchBody.status).toBe("Analyzed");
+    expect(backlogPatchBody.discoveryId).toBeTruthy();
+    expect(backlogPatchBody.status).not.toBe("Analyzed");
     await expect(page.locator("#discovery-edit-modal")).toHaveClass(/hidden/);
     await expect(page.locator(".discovery-card").first()).toContainText("Jordan Lee — Quarterly Outcome View");
 
-    // Re-open the linked Note via Notes view (avoids racing the 1.2s grace hide window): View Discovery is shown, Log Discovery is suppressed
+    // Re-open the linked Note via Notes view: View Discovery is shown, Log Discovery is suppressed
     await page.click('.nav-item[data-view="notes"]');
     await expect(page.locator("#view-title")).toHaveText("Notes");
     await page.locator(".note-card", { hasText: "Jordan Lee — Quarterly Outcome View" }).first().click();
@@ -220,6 +221,23 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(page.locator("#view-title")).toHaveText("Discovery");
     await expect(page.locator("#discovery-detail-modal")).not.toHaveClass(/hidden/);
     await expect(page.locator("#discovery-detail-title")).toHaveText("Jordan Lee — Quarterly Outcome View");
+
+    // Ingest Gemini analysis data -> marks linked backlog item Analyzed and hides ingestion UI
+    await page.fill(
+      "#discovery-analyzed-results",
+      JSON.stringify({
+        problems: [{ title: "Fragmented quarterly rollups", summary: "Need 1-page view", tags: ["reporting"], evidence: "single quarterly rollup" }],
+        opportunities: [],
+      })
+    );
+    const [analyzedPatch] = await Promise.all([
+      waitForPatch(page, "/api/collection/discovery/backlog/"),
+      page.click("#btn-ingest-analysis-data"),
+    ]);
+    expect(analyzedPatch.status()).toBe(200);
+    const analyzedPatchBody = await analyzedPatch.json();
+    expect(analyzedPatchBody.status).toBe("Analyzed");
+    await expect(page.locator("#discovery-detail-analysis-wrap")).toHaveClass(/hidden/);
     await page.click("#btn-close-discovery-detail");
 
     // After the 1.2s grace period, the Analyzed item is suppressed from Upcoming
@@ -451,7 +469,8 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.click("#btn-save-discovery");
 
     await expect(page.locator(".discovery-card").first()).toContainText("Customer A Sync");
-    await expect(page.locator("#discovery-backlog-list")).not.toContainText("Customer A");
+    // Linked backlog item remains visible until analysis is ingested
+    await expect(page.locator("#discovery-backlog-list")).toContainText("Customer A");
   });
 
   test("Add/Edit Interview Session uses Problem entity typeahead picker", async ({ page, request }) => {
