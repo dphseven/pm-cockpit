@@ -12,9 +12,9 @@ test.describe("Roadmap Plane E2E", () => {
         title: "Active Alpha Initiative",
         status: "on-track",
         product: "Core Platform",
-        start: "PI 26.8",
-        end: "PI 27.1",
-        epics: [{ key: "PLAT-101", summary: "API Foundation", start: "PI 26.8", end: "PI 26.9" }],
+        start: "2027-01-10",
+        end: "2027-04-15",
+        epics: [{ key: "PLAT-101", summary: "API Foundation", start: "2027-01-15", end: "2027-02-28" }],
       },
     });
     await request.post("/api/collection/intent/items", {
@@ -22,8 +22,8 @@ test.describe("Roadmap Plane E2E", () => {
         title: "Completed Legacy Migration",
         status: "done",
         product: "Reporting",
-        start: "PI 26.8",
-        end: "PI 26.9",
+        start: "2026-11-01",
+        end: "2026-12-20",
       },
     });
 
