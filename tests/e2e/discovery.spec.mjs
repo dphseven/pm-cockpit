@@ -4,7 +4,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
   test.beforeEach(async ({ request }) => {
     await request.post("/api/dev/reset");
     await request.put("/api/collection/discovery", {
-      data: { weeklyTarget: 2, quarterlyTarget: 25, entries: [], backlog: [] },
+      data: { entries: [], backlog: [] },
     });
   });
 

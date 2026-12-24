@@ -20,8 +20,6 @@ import { store } from "../../cockpit-app/src/core/state.js";
 describe("planes/discovery", () => {
   it("normalizeDiscoveryState provides clean defaults and normalizes entries and backlog", () => {
     const state = normalizeDiscoveryState({
-      weeklyTarget: 3,
-      quarterlyTarget: 30,
       entries: [
         {
           id: "d1",
@@ -46,8 +44,8 @@ describe("planes/discovery", () => {
       ],
     });
 
-    assert.equal(state.weeklyTarget, 3);
-    assert.equal(state.quarterlyTarget, 30);
+    assert.equal("weeklyTarget" in state, false);
+    assert.equal("quarterlyTarget" in state, false);
     assert.equal(state.entries.length, 1);
     assert.deepEqual(state.entries[0].linkedProblems, ["Scope Drift", "Manual Sync"]);
     assert.deepEqual(state.entries[0].tags, ["q4", "workflow"]);

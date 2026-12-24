@@ -14,7 +14,7 @@
 import { commandClient } from "../core/commandClient.js";
 import { searchLinkableProblems } from "../core/lineage.js";
 import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
-import { store, ui } from "../core/state.js";
+import { store, ui, saveViewPrefs } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
@@ -162,18 +162,12 @@ function normalizeBacklogItem(item) {
 export function normalizeDiscoveryState(raw) {
   if (Array.isArray(raw)) {
     return {
-      weeklyTarget: DEFAULT_WEEKLY_TARGET,
-      quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
       entries: raw.map(normalizeEntry),
       backlog: [],
     };
   }
   const safe = raw && typeof raw === "object" ? raw : {};
-  const weekly = Number(safe.weeklyTarget);
-  const quarterly = Number(safe.quarterlyTarget);
   return {
-    weeklyTarget: Number.isFinite(weekly) && weekly > 0 ? weekly : DEFAULT_WEEKLY_TARGET,
-    quarterlyTarget: Number.isFinite(quarterly) && quarterly > 0 ? quarterly : DEFAULT_QUARTERLY_TARGET,
     updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
     entries: Array.isArray(safe.entries) ? safe.entries.map(normalizeEntry) : [],
     backlog: Array.isArray(safe.backlog) ? safe.backlog.map(normalizeBacklogItem) : [],
@@ -190,8 +184,6 @@ export async function loadDiscovery() {
     console.warn("Could not load discovery collection, starting empty.", err);
   }
   return {
-    weeklyTarget: DEFAULT_WEEKLY_TARGET,
-    quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
     updatedAt: "",
     entries: [],
     backlog: [],
@@ -697,8 +689,8 @@ export function renderDiscovery() {
   const entries = store.discoveryState?.entries || [];
   const metrics = computeDiscoveryMetrics(
     entries,
-    store.discoveryState?.weeklyTarget,
-    store.discoveryState?.quarterlyTarget
+    ui.discoveryWeeklyTarget,
+    ui.discoveryQuarterlyTarget
   );
   renderPulseAndFilters(metrics);
   const filtered = getFilteredDiscoveryEntries();
@@ -1129,8 +1121,8 @@ export function openGoalModal(period) {
   }
   if (valueInput) {
     const current = isQuarterly
-      ? store.discoveryState?.quarterlyTarget || DEFAULT_QUARTERLY_TARGET
-      : store.discoveryState?.weeklyTarget || DEFAULT_WEEKLY_TARGET;
+      ? ui.discoveryQuarterlyTarget || DEFAULT_QUARTERLY_TARGET
+      : ui.discoveryWeeklyTarget || DEFAULT_WEEKLY_TARGET;
     valueInput.value = String(current);
   }
   modal?.classList.remove("hidden");
@@ -1174,23 +1166,23 @@ export function bindDiscoveryEvents() {
     const period = document.getElementById("discovery-goal-period")?.value;
     const val = parseInt(document.getElementById("discovery-goal-value")?.value || "", 10);
     if (!Number.isFinite(val) || val < 1) return;
-    const prevWeekly = store.discoveryState.weeklyTarget;
-    const prevQuarterly = store.discoveryState.quarterlyTarget;
-    const expectedUpdatedAt = typeof store.discoveryState.updatedAt === "string" ? store.discoveryState.updatedAt : "";
-    const patchFields = period === "quarterly" ? { quarterlyTarget: val } : { weeklyTarget: val };
-    Object.assign(store.discoveryState, patchFields);
+    const prevWeekly = ui.discoveryWeeklyTarget;
+    const prevQuarterly = ui.discoveryQuarterlyTarget;
+    if (period === "quarterly") {
+      ui.discoveryQuarterlyTarget = val;
+    } else {
+      ui.discoveryWeeklyTarget = val;
+    }
     closeGoalModal();
     try {
-      const updated = await commandClient.patchSingleton("discovery", {
-        ...patchFields,
-        expectedUpdatedAt,
-      });
-      if (updated && typeof updated.updatedAt === "string") {
-        store.discoveryState.updatedAt = updated.updatedAt;
+      const updated = await saveViewPrefs();
+      if (!updated) {
+        ui.discoveryWeeklyTarget = prevWeekly;
+        ui.discoveryQuarterlyTarget = prevQuarterly;
       }
     } catch {
-      store.discoveryState.weeklyTarget = prevWeekly;
-      store.discoveryState.quarterlyTarget = prevQuarterly;
+      ui.discoveryWeeklyTarget = prevWeekly;
+      ui.discoveryQuarterlyTarget = prevQuarterly;
     }
     renderDiscovery();
   });

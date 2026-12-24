@@ -53,10 +53,10 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 | `todos` | Array-based | `personalDataDir` | `TodoItem[]` |
 | `problems` | Array-based | `teamBrainDir` | `ProblemItem[]` |
 | `ideas` | Array-based | `personalDataDir` | `IdeaItem[]` |
-| `discovery` | Nested | `teamBrainDir` | `{ weeklyTarget, quarterlyTarget, updatedAt, entries: [], backlog: [] }` |
+| `discovery` | Nested | `teamBrainDir` | `{ updatedAt, entries: [], backlog: [] }` |
 | `intent` | Nested | `personalDataDir` | `{ operatingFocus, updatedAt, intents: [] }` |
 | `profile` | Singleton | `personalDataDir` | `{ name, sprintEndDate, team, updatedAt }` |
-| `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, updatedAt }` |
+| `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, discovery: { weeklyTarget, quarterlyTarget }, updatedAt }` |
 | `prompts` | Singleton | `personalDataDir` | `{ updatedAt, templates: { [promptId]: { title?, body? } } }` |
 | `jira` | Singleton | `personalDataDir` | `{ config, issues, lastSyncedAt, syncSource, updatedAt }` |
 
@@ -87,8 +87,8 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
   - `POST /api/collection/discovery/backlog` → `201 Created` (requires `title`)
   - `PATCH /api/collection/discovery/backlog/<id>` → `200 OK` (requires `expectedUpdatedAt`)
   - `DELETE /api/collection/discovery/backlog/<id>` → `200 OK` (soft-delete)
-- **Top-Level Targets:**
-  - `PATCH /api/collection/discovery` → `200 OK` (updates `weeklyTarget`, `quarterlyTarget`; requires `expectedUpdatedAt`; returns updated `{ weeklyTarget, quarterlyTarget, updatedAt }`).
+- **Top-Level Targets (Deprecated):**
+  - `PATCH /api/collection/discovery` → `200 OK` (deprecated: discovery cadence targets moved to `prefs.discovery` (`{ weeklyTarget, quarterlyTarget }`) and are now saved via `PATCH /api/collection/prefs`. Still supported temporarily for backward compatibility; updates `weeklyTarget`, `quarterlyTarget`, requires `expectedUpdatedAt`, returns updated `{ weeklyTarget, quarterlyTarget, updatedAt }`).
 
 ### C. Nested Collection: `intent`
 - **Items (`intent.intents[]`):**
