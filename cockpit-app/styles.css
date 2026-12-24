@@ -4212,6 +4212,16 @@ a.epic-chip-key:hover {
   margin: 2px 0;
 }
 
+.discovery-raw-notes a {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.discovery-raw-notes a:hover {
+  color: var(--accent-hover);
+}
+
 /* Discovery Forms */
 .discovery-form {
   display: flex;
