@@ -23,6 +23,8 @@ describe("ui/lineageTimeline", () => {
 
     it("falls back to truncated timestamp string when timestampMs is invalid", () => {
       assert.equal(formatLineageDate("2026-04-02T00:00:00Z", Number.NaN), "2026-04-02");
+      assert.equal(formatLineageDate("2026-04-03T00:00:00Z", 1e20), "2026-04-03");
+      assert.equal(formatLineageDate("   ", Number.NaN), "   ");
     });
   });
 
@@ -207,6 +209,22 @@ describe("ui/lineageTimeline", () => {
       assert.match(html, /&lt;script&gt;evil\(\)&lt;\/script&gt;/);
       assert.match(html, /@&lt;svg\/onload=alert\(1\)&gt;/);
     });
+
+    it("handles sparse/missing node fields and non-array nodes gracefully", () => {
+      assert.match(renderLineageTimelineHtml(null), /No upstream evidence linked yet\./);
+      const html = renderLineageTimelineHtml({
+        nodes: [
+          { missing: true },
+          { missing: true, id: "m-1" },
+          { missing: true, type: "problem", id: "p-1", title: "Missing Prob" },
+          { isCurrent: false },
+          { isCurrent: true, id: "curr-1" },
+        ],
+      });
+      assert.match(html, /⚠ Missing linked record/);
+      assert.match(html, /⚠ Missing problem record/);
+      assert.match(html, /Untitled/);
+    });
   });
 
   describe("handleLineageTimelineClick", () => {
@@ -245,12 +263,30 @@ describe("ui/lineageTimeline", () => {
       ]);
     });
 
-    it("returns false for non-matching targets or unknown types", () => {
+    it("returns false for non-matching targets or unknown types and supports getAttribute fallback", () => {
       const nonMatching = { target: { closest: () => null } };
       assert.equal(handleLineageTimelineClick(nonMatching, {}), false);
       assert.equal(handleLineageTimelineClick(null, {}), false);
       assert.equal(handleLineageTimelineClick(makeClickEvent("unknown", "x-1"), {}), false);
       assert.equal(handleLineageTimelineClick(makeClickEvent("discovery", ""), {}), false);
+
+      const viaAttr = {
+        target: {
+          closest: () => ({
+            getAttribute: (name) => (name === "data-lineage-open-type" ? "idea" : "idea-attr-1"),
+          }),
+        },
+      };
+      let opened = "";
+      assert.equal(handleLineageTimelineClick(viaAttr, { openIdeaById: (id) => { opened = id; } }), true);
+      assert.equal(opened, "idea-attr-1");
+
+      const emptyAttr = {
+        target: {
+          closest: () => ({}),
+        },
+      };
+      assert.equal(handleLineageTimelineClick(emptyAttr, {}), false);
     });
   });
 });

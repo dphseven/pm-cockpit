@@ -63,20 +63,36 @@ export function getCurrentWeekBounds(refDate = new Date()) {
 }
 
 /**
+ * Returns true if `dateStr` is a strict, real calendar `YYYY-MM-DD` date.
+ * Rejects malformed suffixes (`"2026-12-22x"`) and rollover dates (`"2026-02-31"`).
+ * @param {unknown} dateStr
+ * @returns {boolean}
+ */
+function isValidIsoDate(dateStr) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
+  if (!match) return false;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const day = Number(match[3]);
+  const d = new Date(y, m - 1, day);
+  return d.getFullYear() === y && d.getMonth() === m - 1 && d.getDate() === day;
+}
+
+/**
  * Formats a `YYYY-MM-DD` string as a concise weekday + month/day label (e.g. `Mon, Dec 21`).
  * @param {string} dateStr
  * @returns {string}
  */
 export function formatWeekDateLabel(dateStr) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || "").trim());
-  if (!match) return "";
-  const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (!isValidIsoDate(dateStr)) return "";
+  const [y, m, day] = String(dateStr).trim().split("-").map(Number);
+  const d = new Date(y, m - 1, day);
   return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
 function matchesSearch(query, ...fields) {
-  if (!query) return true;
-  const q = query.toLowerCase();
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
   return fields.some((val) => String(val || "").toLowerCase().includes(q));
 }
 
@@ -116,7 +132,7 @@ export function selectStarredP0Todos(todos, query = "") {
  */
 export function selectKeyMeetingsForWeek(notes, week, query = "") {
   return (Array.isArray(notes) ? notes : [])
-    .filter((n) => Boolean(n?.starred) && n?.date >= week.start && n?.date <= week.end)
+    .filter((n) => Boolean(n?.starred) && isValidIsoDate(n?.date) && n.date >= week.start && n.date <= week.end)
     .filter((n) => matchesSearch(query, n.title, n.date))
     .slice()
     .sort((a, b) => {
@@ -247,7 +263,7 @@ function renderMeetingsWidget(container, meetings, week, todayStr) {
               ${meetings
                 .map((note) => {
                   const isToday = note.date === todayStr;
-                  const dateLabel = formatWeekDateLabel(note.date) || note.date;
+                  const dateLabel = formatWeekDateLabel(note.date);
                   return `
                     <tr class="tw-row" data-tw-action="open-note" data-note-id="${escapeHtml(note.id)}">
                       <td class="tw-col-date-left ${isToday ? "is-today" : ""}">

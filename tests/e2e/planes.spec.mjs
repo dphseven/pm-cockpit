@@ -209,4 +209,73 @@ test.describe("Plane Workflows & Command Palette", () => {
     await page.goto("/index.html#/roadmap");
     await expect(page.locator("#roadmap-timeline-canvas")).toContainText("Roadmap Timeline Item");
   });
+
+  test("Intent filters by horizon/status, groups by product and stage, and deletes with confirmation", async ({
+    page,
+    request,
+  }) => {
+    await request.post("/api/dev/reset");
+    await request.post("/api/collection/intent/items", {
+      data: {
+        title: "Alpha Growth Initiative",
+        status: "on-track",
+        sdlcStage: "dev-test",
+        product: "Growth",
+        start: "2027-01-15",
+        end: "2027-03-15",
+      },
+    });
+    await request.post("/api/collection/intent/items", {
+      data: {
+        title: "Beta Risk Item",
+        status: "at-risk",
+        sdlcStage: "ideation",
+        product: "Platform",
+        start: "2027-04-15",
+        end: "2027-06-15",
+      },
+    });
+
+    await gotoReady(page, "/index.html#/intent");
+    const list = page.locator("#intent-list");
+    await expect(list).toContainText("Alpha Growth Initiative");
+    await expect(list).toContainText("Beta Risk Item");
+
+    // Status pill filter
+    await page.click('#status-filters .pill[data-status="at-risk"]');
+    await expect(list).toContainText("Beta Risk Item");
+    await expect(list).not.toContainText("Alpha Growth Initiative");
+    await page.click('#status-filters .pill[data-status="all"]');
+
+    // Grouping by Product/Theme and by Stage (mutually exclusive)
+    await page.click("#btn-intent-group-product");
+    await expect(page.locator("#btn-intent-group-product")).toHaveAttribute("aria-pressed", "true");
+    await expect(list).toContainText("Growth");
+    await expect(list).toContainText("Platform");
+
+    await page.click("#btn-intent-group-stage");
+    await expect(page.locator("#btn-intent-group-stage")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#btn-intent-group-product")).toHaveAttribute("aria-pressed", "false");
+    await expect(list).toContainText("Dev/Test");
+    await expect(list).toContainText("Ideation");
+
+    // Compact toggle
+    await page.click("#btn-intent-compact");
+    await expect(page.locator("#btn-intent-compact")).toHaveAttribute("aria-pressed", "true");
+
+    // Delete intent via confirm modal
+    await list.locator(".intent-card", { hasText: "Beta Risk Item" }).click();
+    await page.click("#btn-delete-intent");
+    await expect(page.locator("#btn-confirm-delete-intent")).toBeVisible();
+    await page.click("#btn-confirm-delete-intent");
+    await expect(list).not.toContainText("Beta Risk Item");
+
+    await expect
+      .poll(async () => {
+        const res = await request.get("/api/collection/intent");
+        const data = await res.json();
+        return (data.intents || []).some((i) => i.title === "Beta Risk Item");
+      })
+      .toBe(false);
+  });
 });

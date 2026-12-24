@@ -34,7 +34,20 @@ describe("integrations/jiraAdapter", () => {
     assert.throws(() => buildRequestOptions({}), /token/);
   });
 
-  it("extractPiSpanFromJiraItem extracts PI from fixVersions and labels", () => {
+  it("extractPiSpanFromJiraItem extracts PI from direct start/end, pi field, fixVersions, and labels", () => {
+    assert.deepEqual(
+      extractPiSpanFromJiraItem({ start: "2026-01-01", end: "2026-03-31" }),
+      { start: "2026-01-01", end: "2026-03-31" }
+    );
+    assert.deepEqual(extractPiSpanFromJiraItem({ start: "PI 26.8" }), { start: "PI 26.8", end: "PI 26.8" });
+    assert.deepEqual(extractPiSpanFromJiraItem({ end: "PI 26.9" }), { start: "PI 26.9", end: "PI 26.9" });
+    assert.deepEqual(extractPiSpanFromJiraItem({ pi: "PI 26.7" }), { start: "PI 26.7", end: "PI 26.7" });
+    assert.deepEqual(
+      extractPiSpanFromJiraItem({
+        fixVersions: ["Release 26.6", { name: "PI 26.7" }],
+      }),
+      { start: "PI 26.6", end: "PI 26.7" }
+    );
     const span = extractPiSpanFromJiraItem({
       fields: {
         fixVersions: [{ name: "Release 26.8" }],
@@ -78,6 +91,18 @@ describe("integrations/jiraAdapter", () => {
         url: "https://jira.example.com/browse/PM-1",
       },
     ]);
+
+    const flat = normalizeJiraPayload(
+      [
+        { key: "PM-10", title: "In Review", status: "In Review" },
+        { key: "PM-11", summary: "Closed Item", status: "Closed" },
+        { key: "PM-12", status: "Backlog" },
+      ],
+      "https://jira.example.com"
+    );
+    assert.equal(flat[0].statusCategory, "inprogress");
+    assert.equal(flat[1].statusCategory, "done");
+    assert.equal(flat[2].statusCategory, "todo");
 
     assert.throws(() => normalizeJiraPayload({ unexpected: true }), /Expected a Jira REST response/);
   });
@@ -123,12 +148,12 @@ describe("integrations/jiraAdapter", () => {
     assert.equal(htmlToJiraWiki(""), "");
     assert.equal(htmlToJiraWiki("Plain text"), "Plain text");
     assert.equal(
-      htmlToJiraWiki("<p><b>Goal:</b> ship <i>fast</i></p><ul><li>First</li><li>Second<ul><li>Nested</li></ul></li></ul><ol><li>Step 1</li></ol><p>See <a href=\"https://example.com\">Docs</a></p>"),
-      "*Goal:* ship _fast_\n* First\n* Second\n** Nested\n# Step 1\nSee [Docs|https://example.com]"
+      htmlToJiraWiki("<p><b>Goal:</b> ship <i>fast</i><br/>next</p><ul><li>First</li><li>Second<ul><li>Nested</li></ul></li></ul><ol><li>Step 1</li></ol><p>See <a href=\"https://example.com\">Docs</a> and <a href=\"https://bare.example\">https://bare.example</a></p>"),
+      "*Goal:* ship _fast_\nnext\n* First\n* Second\n** Nested\n# Step 1\nSee [Docs|https://example.com] and https://bare.example"
     );
   });
 
-  it("jiraFetch routes through ENV.jira.proxyUrl with X-Jira-Target header", async () => {
+  it("jiraFetch routes through ENV.jira.proxyUrl with X-Jira-Target header and falls back to direct fetch", async () => {
     const origFetch = globalThis.fetch;
     const seen = [];
     globalThis.fetch = async (url, opts) => {
@@ -141,6 +166,11 @@ describe("integrations/jiraAdapter", () => {
       assert.equal(seen.length, 1);
       assert.equal(seen[0].url, "/mock-jira-proxy");
       assert.match(seen[0].headers["X-Jira-Target"], /^https:\/\/jira\.example\.com\/rest\/api\/2\/search\?/);
+
+      ENV.jira = null;
+      await searchIssues({ baseUrl: "https://jira.example.com", token: "t", jql: "project=PM" });
+      assert.equal(seen.length, 2);
+      assert.match(seen[1].url, /^https:\/\/jira\.example\.com\/rest\/api\/2\/search\?/);
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -171,5 +201,94 @@ describe("integrations/jiraAdapter", () => {
   it("getPiCalendar returns empty array by default", async () => {
     const sprints = await getPiCalendar({ baseUrl: "https://jira.example.com", token: "t" });
     assert.deepEqual(sprints, []);
+    assert.deepEqual(await getPiCalendar(), []);
+  });
+
+  it("handles sparse fields, missing CockpitCore helpers, and transition failure branches", async () => {
+    const savedCore = globalThis.CockpitCore;
+    try {
+      globalThis.CockpitCore = undefined;
+      assert.deepEqual(extractPiSpanFromJiraItem({ start: "  PI 26.8  " }), { start: "PI 26.8", end: "PI 26.8" });
+      assert.deepEqual(extractPiSpanFromJiraItem({ pi: "  " }), { start: "", end: "" });
+      assert.deepEqual(extractPiSpanFromJiraItem({ start: { toString: () => "" } }), { start: "", end: "" });
+      const origWin = globalThis.window;
+      const origFetch = globalThis.fetch;
+      try {
+        delete globalThis.window;
+        assert.deepEqual(extractPiSpanFromJiraItem({ start: "" }), { start: "", end: "" });
+        globalThis.fetch = async (url, opts) => {
+          assert.equal(url, "/p");
+          assert.equal(opts.headers["X-Jira-Target"], "https://j.example/x");
+          return { ok: true, json: async () => ({}) };
+        };
+        globalThis.window = { CockpitEnv: { jira: { proxyUrl: "/p" } } };
+        const { jiraFetch } = await import("../../cockpit-app/src/integrations/jiraAdapter.default.js");
+        await jiraFetch("https://j.example/x", {});
+      } finally {
+        globalThis.window = origWin;
+        globalThis.fetch = origFetch;
+      }
+      assert.deepEqual(extractPiSpanFromJiraItem({ fields: { fixVersions: [{}] }, fixVersions: [{}] }), { start: "", end: "" });
+      assert.deepEqual(extractPiSpanFromJiraItem(null), { start: "", end: "" });
+
+      const sparse = normalizeJiraPayload([
+        { fields: { status: { statusCategory: { key: "done" } } } },
+        { key: "FLAT-1", statusCategory: "done" },
+        {},
+      ]);
+      assert.equal(sparse[0].statusCategory, "done");
+      assert.equal(sparse[0].url, "");
+      assert.equal(sparse[1].statusCategory, "done");
+      assert.equal(sparse[2].assignee, "Unassigned");
+
+      assert.equal(htmlToJiraWiki("<ul><li>Item</li></ul><p>After</p>"), "* Item\nAfter");
+      assert.equal(htmlToJiraWiki("<div><span>No closing li</span><li>Orphan</li></div>"), "No closing li\n* Orphan");
+      assert.equal(htmlToJiraWiki("<div><!--comment--><ul>text</ul></div>"), "text");
+
+      globalThis.CockpitCore = { ENV, normalizeSpanInput };
+      ENV.jira = {
+        fetch: async (url, opts) => {
+          if (opts.method === "GET") {
+            return { ok: false, status: 500, statusText: "Server Error" };
+          }
+          return { ok: false, status: 400, statusText: "Bad Request" };
+        },
+      };
+      await assert.rejects(
+        () => updateIssueStatus({ token: "t" }, { key: "PM-1", newStatus: "Done" }),
+        /HTTP 500 Server Error/
+      );
+
+      let step = 0;
+      ENV.jira = {
+        fetch: async () => {
+          step += 1;
+          if (step === 1) {
+            return { ok: true, json: async () => ({ transitions: [{ id: "9", to: { name: "Done" } }] }) };
+          }
+          return { ok: false, status: 400, statusText: "Bad Request" };
+        },
+      };
+      await assert.rejects(
+        () => updateIssueStatus({ baseUrl: "https://jira.example.com/", token: "t" }, { key: "PM-1", newStatus: "Done" }),
+        /HTTP 400 Bad Request/
+      );
+      ENV.jira = {
+        fetch: async () => ({ ok: true, json: async () => ({}) }),
+      };
+      await assert.rejects(
+        () => updateIssueStatus({ baseUrl: "https://jira.example.com/", token: "t" }, { key: "PM-1", newStatus: "Done" }),
+        /No transition found/
+      );
+      ENV.jira = {
+        fetch: async () => ({ ok: false, status: 400, statusText: "Bad Request" }),
+      };
+      await assert.rejects(
+        () => createIssue({ token: "t" }, { projectKey: "PM", type: "Task", summary: "S", description: "", priority: "P1" }),
+        /HTTP 400 Bad Request/
+      );
+    } finally {
+      globalThis.CockpitCore = savedCore;
+    }
   });
 });

@@ -32,11 +32,11 @@ export function formatLineageDate(timestampStr, timestampMs) {
   }
   const ms = Number(timestampMs);
   if (!Number.isFinite(ms)) {
-    return String(timestampStr).slice(0, 10) || "No date";
+    return String(timestampStr).slice(0, 10);
   }
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) {
-    return String(timestampStr).slice(0, 10) || "No date";
+    return String(timestampStr).slice(0, 10);
   }
   return d.toLocaleDateString("en-US", {
     month: "short",
