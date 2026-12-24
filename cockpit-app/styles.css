@@ -4021,16 +4021,16 @@ a.epic-chip-key:hover {
   flex-shrink: 0;
 }
 
+.discovery-status-pill[data-status="New"] {
+  background: rgba(167, 139, 250, 0.14);
+  border-color: rgba(167, 139, 250, 0.35);
+  color: #a78bfa;
+}
+
 .discovery-status-pill[data-status="Needs Scheduling"] {
   background: var(--amber-soft);
   border-color: rgba(251, 191, 36, 0.35);
   color: var(--amber);
-}
-
-.discovery-status-pill[data-status="Reached Out"] {
-  background: rgba(167, 139, 250, 0.14);
-  border-color: rgba(167, 139, 250, 0.35);
-  color: #a78bfa;
 }
 
 .discovery-status-pill[data-status="Scheduled"] {
@@ -4039,13 +4039,25 @@ a.epic-chip-key:hover {
   color: var(--accent);
 }
 
-.discovery-status-pill[data-status="Completed"] {
+.discovery-status-pill[data-status="Notes Captured"] {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.35);
+  color: #2dd4bf;
+}
+
+.discovery-status-pill[data-status="Analyzed"] {
   background: var(--green-soft);
   border-color: rgba(52, 211, 153, 0.35);
   color: var(--green);
 }
 
-.discovery-status-pill[data-status="Cancelled"] {
+.discovery-status-pill[data-status="Deferred"] {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: var(--text-muted);
+}
+
+.discovery-status-pill[data-status="Canceled"] {
   background: rgba(248, 113, 113, 0.14);
   border-color: rgba(248, 113, 113, 0.35);
   color: #f87171;
@@ -4055,12 +4067,6 @@ a.epic-chip-key:hover {
   background: rgba(251, 146, 60, 0.14);
   border-color: rgba(251, 146, 60, 0.35);
   color: #fb923c;
-}
-
-.discovery-status-pill[data-status="Deferred"] {
-  background: rgba(148, 163, 184, 0.14);
-  border-color: rgba(148, 163, 184, 0.35);
-  color: var(--text-muted);
 }
 
 .discovery-backlog-topic {

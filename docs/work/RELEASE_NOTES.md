@@ -21,6 +21,10 @@
 5. **Solutions Plane UI Rename (`cockpit-app/`):**
    - Renamed all user-facing **Ideas** labels, navigation, command palette entries (`Go to Solutions`), page titles, search placeholders, buttons (`+ Add Solution`, `+ Start Solution`), linked sections (`Linked Solutions`), lineage badges (`Solution`, `Missing Solution (...)`), empty states, confirm dialogs, default titles (`Untitled Solution`, `Solution: <problem>`), and Gemini export prompt text to **Solutions** with solution-focused microcopy.
    - Kept the internal `ideas` collection, `/api/collection/ideas`, `promote-idea`, file names, DOM IDs, and the Intent SDLC stage label **"Ideation"** unchanged.
+6. **Aligned Discovery Backlog Statuses (`cockpit-app/src/planes/discovery.js`, `index.html`, `styles.css`):**
+   - Updated `BACKLOG_STATUSES` to `New`, `Needs Scheduling`, `Scheduled`, `Notes Captured`, `Analyzed`, `Deferred`, `Canceled`, `Declined` (default: `"New"`).
+   - Updated terminal statuses (`TERMINAL_BACKLOG_STATUSES`) to `Analyzed`, `Deferred`, `Canceled`, `Declined`; logging a linked Discovery entry transitions the backlog item to `"Analyzed"` with the 1.2s grace-hide.
+   - Mapped legacy statuses on read (`Reached Out` → `Needs Scheduling`, `Completed` → `Analyzed`, `Cancelled` → `Canceled`; unknown → `New`).
 
 ### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
 - Update `ALLOWED_COLLECTIONS["prefs"]` to include `"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}` and omit `weeklyTarget`/`quarterlyTarget` from `ALLOWED_COLLECTIONS["discovery"]`.

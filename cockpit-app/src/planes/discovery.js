@@ -30,15 +30,26 @@ function syncPersonaFieldVisibility(type, personaInput) {
   }
 }
 export const BACKLOG_STATUSES = [
+  "New",
   "Needs Scheduling",
-  "Reached Out",
   "Scheduled",
-  "Completed",
-  "Cancelled",
-  "Declined",
+  "Notes Captured",
+  "Analyzed",
   "Deferred",
+  "Canceled",
+  "Declined",
 ];
-export const TERMINAL_BACKLOG_STATUSES = new Set(["Completed", "Cancelled", "Declined", "Deferred"]);
+export const TERMINAL_BACKLOG_STATUSES = new Set(["Analyzed", "Deferred", "Canceled", "Declined"]);
+const LEGACY_BACKLOG_STATUS_MAP = {
+  "Reached Out": "Needs Scheduling",
+  Completed: "Analyzed",
+  Cancelled: "Canceled",
+};
+
+function normalizeBacklogStatus(rawStatus) {
+  const mapped = LEGACY_BACKLOG_STATUS_MAP[rawStatus] || rawStatus;
+  return BACKLOG_STATUSES.includes(mapped) ? mapped : "New";
+}
 const BACKLOG_STATUS_DEBOUNCE_MS = 900;
 const DEFAULT_WEEKLY_TARGET = 2;
 const DEFAULT_QUARTERLY_TARGET = 25;
@@ -146,7 +157,7 @@ function normalizeBacklogItem(item) {
     persona,
     type,
     pm: String(safe.pm || "").trim(),
-    status: BACKLOG_STATUSES.includes(safe.status) ? safe.status : "Needs Scheduling",
+    status: normalizeBacklogStatus(safe.status),
     scheduledDate: String(safe.scheduledDate || "").slice(0, 10),
     notes: String(safe.notes || ""),
     linkedProblems: Array.isArray(safe.linkedProblems)
@@ -627,13 +638,14 @@ function renderInterviewBacklog() {
   }
 
   const rank = {
-    "Needs Scheduling": 0,
-    "Reached Out": 1,
+    New: 0,
+    "Needs Scheduling": 1,
     Scheduled: 2,
-    Deferred: 3,
-    Completed: 4,
-    Cancelled: 5,
-    Declined: 6,
+    "Notes Captured": 3,
+    Deferred: 4,
+    Analyzed: 5,
+    Canceled: 6,
+    Declined: 7,
   };
   backlog.sort((a, b) => {
     const r = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
@@ -645,7 +657,7 @@ function renderInterviewBacklog() {
 
   listEl.innerHTML = backlog
     .map((item) => {
-      const isDone = item.status === "Completed";
+      const isDone = item.status === "Analyzed";
       const isTerminal = TERMINAL_BACKLOG_STATUSES.has(item.status);
       const hasLinkedNote = Boolean(item.noteId && discoveryHooks.hasNoteById?.(item.noteId));
       return `
@@ -957,7 +969,7 @@ export function openDiscoveryModal(prefill = null) {
   const backlogSelect = document.getElementById("discovery-form-backlog-select");
   if (backlogGroup && backlogSelect) {
     const unloggedBacklog = !isEdit && !prefill?.backlogId
-      ? (store.discoveryState?.backlog || []).filter((b) => b.status !== "Completed" && !b.discoveryId)
+      ? (store.discoveryState?.backlog || []).filter((b) => b.status !== "Analyzed" && !b.discoveryId)
       : [];
     if (unloggedBacklog.length > 0) {
       backlogSelect.innerHTML =
@@ -1052,7 +1064,7 @@ export function openBacklogModal(item = null) {
   if (topicInput) topicInput.value = item?.topic || "";
   if (typeInput) typeInput.value = resolvedType;
   syncPersonaFieldVisibility(resolvedType, personaInput);
-  if (statusInput) statusInput.value = BACKLOG_STATUSES.includes(item?.status) ? item.status : "Needs Scheduling";
+  if (statusInput) statusInput.value = normalizeBacklogStatus(item?.status);
   if (dateInput) dateInput.value = item?.scheduledDate || getLocalDateStr(0);
   if (pmInput) {
     const itemPm = typeof item?.pm === "string" ? item.pm.trim() : "";
@@ -1329,7 +1341,7 @@ export function bindDiscoveryEvents() {
       statusBtn.dataset.status = nextStatus;
       const labelEl = statusBtn.querySelector(".discovery-status-label");
       if (labelEl) labelEl.textContent = nextStatus;
-      card.classList.toggle("is-completed", nextStatus === "Completed");
+      card.classList.toggle("is-completed", nextStatus === "Analyzed");
       card.classList.toggle("is-terminal", TERMINAL_BACKLOG_STATUSES.has(nextStatus));
 
       scheduleBacklogStatusCommit(item);
@@ -1380,7 +1392,7 @@ export function bindDiscoveryEvents() {
     const id = card?.dataset.backlogId;
     const item = (store.discoveryState?.backlog || []).find((b) => b.id === id);
     if (!item) return;
-    item.status = BACKLOG_STATUSES.includes(sel.value) ? sel.value : "Needs Scheduling";
+    item.status = normalizeBacklogStatus(sel.value);
     scheduleBacklogStatusCommit(item.id);
   });
 
@@ -1575,7 +1587,7 @@ export function bindDiscoveryEvents() {
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
       if (bk) {
-        await patchBacklogItem(bk, { status: "Completed", discoveryId: savedId });
+        await patchBacklogItem(bk, { status: "Analyzed", discoveryId: savedId });
         scheduleCompletedBacklogHide(bk.id);
       }
     }
@@ -1665,7 +1677,7 @@ export function bindDiscoveryEvents() {
     const persona = PERSONA_RELEVANT_TYPES.has(type)
       ? document.getElementById("backlog-form-persona")?.value || "PM"
       : "";
-    const status = document.getElementById("backlog-form-status")?.value || "Needs Scheduling";
+    const status = document.getElementById("backlog-form-status")?.value || "New";
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const pm = document.getElementById("backlog-form-pm")?.value.trim() || "";
     const linkedProblems = [...backlogModalLinkedProblems];
@@ -1689,7 +1701,7 @@ export function bindDiscoveryEvents() {
           notes,
         });
         if (!ok) return;
-        if (status === "Completed") {
+        if (status === "Analyzed") {
           scheduleCompletedBacklogHide(id);
         } else {
           clearCompletedBacklogGrace(id);

@@ -168,11 +168,11 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     const statusPill = backlogCard.locator('[data-backlog-action="cycle-status"]');
     await expect(statusPill).toHaveAttribute("data-status", "Needs Scheduling");
 
-    // Cycle status: Needs Scheduling -> Reached Out -> Scheduled
-    await statusPill.click();
-    await expect(statusPill).toHaveAttribute("data-status", "Reached Out");
+    // Cycle status: Needs Scheduling -> Scheduled -> Notes Captured
     await statusPill.click();
     await expect(statusPill).toHaveAttribute("data-status", "Scheduled");
+    await statusPill.click();
+    await expect(statusPill).toHaveAttribute("data-status", "Notes Captured");
 
     // Create Prep Note on scheduled date -> switches to Notes view & shows Log Discovery button
     await backlogCard.locator('button[data-backlog-action="prep-note"]').click();
@@ -196,8 +196,8 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await page.fill("#discovery-form-summary", "Leaders want a 1-page quarterly outcome view.");
     await page.click("#btn-save-discovery");
 
-    // Backlog item should now be Completed (visible during 1.2s grace window), then auto-hidden
-    await expect(backlogCard.locator('[data-backlog-action="cycle-status"]')).toHaveAttribute("data-status", "Completed");
+    // Backlog item should now be Analyzed (visible during 1.2s grace window), then auto-hidden
+    await expect(backlogCard.locator('[data-backlog-action="cycle-status"]')).toHaveAttribute("data-status", "Analyzed");
     await expect(backlogCard.locator('button[data-backlog-action="prep-note"]')).toHaveText("Open Note");
     await expect(page.locator(".discovery-card").first()).toContainText("Jordan Lee — Quarterly Outcome View");
 
@@ -212,7 +212,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(page.locator("#discovery-detail-title")).toHaveText("Jordan Lee — Quarterly Outcome View");
     await page.click("#btn-close-discovery-detail");
 
-    // After the 1.2s grace period, the Completed item is suppressed from Upcoming
+    // After the 1.2s grace period, the Analyzed item is suppressed from Upcoming
     await expect(page.locator(".discovery-backlog-card")).toHaveCount(0);
     await expect(page.locator("#discovery-backlog-count")).toHaveText("0");
 
