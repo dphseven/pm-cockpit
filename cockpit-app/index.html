@@ -55,7 +55,6 @@
           <span class="nav-icon">◫</span>
           <span class="nav-label">This Week</span>
         </button>
-        <hr class="nav-divider" />
         <button class="nav-item" data-view="todos">
           <span class="nav-icon">☑</span>
           <span class="nav-label">To-Dos</span>
@@ -677,8 +676,10 @@
                 <span>Type</span>
                 <select id="opp-type-filter" class="opp-filter-select" aria-label="Filter by type">
                   <option value="all">All</option>
-                  <option value="Problem">Problem</option>
-                  <option value="Opportunity">Opportunity</option>
+                  <option value="Customer Problem">Customer Problem</option>
+                  <option value="Customer Opportunity">Customer Opportunity</option>
+                  <option value="Internal Problem">Internal Problem</option>
+                  <option value="Internal Opportunity">Internal Opportunity</option>
                 </select>
               </label>
               <label class="opp-filter-field">
@@ -689,14 +690,6 @@
                   <option value="Validated">Validated</option>
                   <option value="Addressed">Addressed</option>
                   <option value="Parked">Parked</option>
-                </select>
-              </label>
-              <label class="opp-filter-field">
-                <span>Origin</span>
-                <select id="opp-origin-filter" class="opp-filter-select" aria-label="Filter by origin">
-                  <option value="all">All</option>
-                  <option value="Customer Discovery">Customer Discovery</option>
-                  <option value="Internal Stakeholder">Internal Stakeholder</option>
                 </select>
               </label>
             </div>
@@ -710,10 +703,6 @@
                   <span class="tag" id="opp-stream-count">0</span>
                 </div>
                 <div class="discovery-stream-actions">
-                  <button type="button" class="btn btn-secondary btn-sm queue-history-toggle"
-                    id="btn-toggle-show-addressed" aria-pressed="false">Show Addressed (0)</button>
-                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-opp-filters">Clear
-                    filters</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-opps"
                     title="Copy visible problems &amp; opportunities as a Gemini prompt and open Gemini">✦ Analyze with
                     Gemini</button>
@@ -1382,7 +1371,7 @@
         <div id="discovery-detail-problems" class="discovery-chips-row"></div>
       </div>
       <div class="discovery-drawer-section" id="discovery-detail-ideas-wrap">
-        <h4>Linked Ideas</h4>
+        <h4>Linked Solutions</h4>
         <div id="discovery-detail-ideas" class="opp-evidence-list"></div>
       </div>
       <div class="discovery-drawer-section" id="discovery-detail-tags-wrap">

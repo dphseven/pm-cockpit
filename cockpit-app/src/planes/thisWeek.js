@@ -177,13 +177,7 @@ function renderTodoStatusLabel(status) {
 function renderTodosWidget(container, todos, todayStr) {
   const doneCount = todos.filter((t) => normalizeTodoStatus(t) === "done").length;
   const totalCount = todos.length;
-  const openCount = totalCount - doneCount;
   const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
-
-  const metaText =
-    totalCount === 0
-      ? "0 items"
-      : `${openCount} open · ${doneCount}/${totalCount} done`;
 
   const bodyHtml =
     totalCount === 0
@@ -234,10 +228,8 @@ function renderTodosWidget(container, todos, todayStr) {
     <div class="tw-widget-header">
       <div class="tw-widget-title-wrap">
         <h2 class="tw-widget-title">To-Dos</h2>
-        <span class="tw-widget-sub">Starred &amp; P0</span>
       </div>
       <div class="tw-widget-actions">
-        <span class="tw-widget-count">${escapeHtml(metaText)}</span>
         <button type="button" class="tw-widget-link" data-tw-action="open-todos">View all →</button>
       </div>
     </div>
@@ -283,10 +275,8 @@ function renderMeetingsWidget(container, meetings, week, todayStr) {
     <div class="tw-widget-header">
       <div class="tw-widget-title-wrap">
         <h2 class="tw-widget-title">Key Meetings</h2>
-        <span class="tw-widget-sub">${escapeHtml(week.label)}</span>
       </div>
       <div class="tw-widget-actions">
-        <span class="tw-widget-count">${count} ${count === 1 ? "meeting" : "meetings"}</span>
         <button type="button" class="tw-widget-link" data-tw-action="open-notes">View all →</button>
       </div>
     </div>
@@ -343,10 +333,8 @@ function renderDiscoveryWidget(container, items, todayStr) {
     <div class="tw-widget-header">
       <div class="tw-widget-title-wrap">
         <h2 class="tw-widget-title">Discovery Requiring Action</h2>
-        <span class="tw-widget-sub">Needs Scheduling &amp; Notes Captured</span>
       </div>
       <div class="tw-widget-actions">
-        <span class="tw-widget-count">${count} ${count === 1 ? "item" : "items"}</span>
         <button type="button" class="tw-widget-link" data-tw-action="open-discovery">View all →</button>
       </div>
     </div>

@@ -110,7 +110,6 @@ describe("planes/opportunities", () => {
     store.state = { intents: [] };
     ui.problemsTypeFilter = "all";
     ui.problemsStatusFilter = "all";
-    ui.problemsOriginFilter = "all";
     ui.problemsShowAddressed = false;
     ui.selectedProblemId = null;
     ui.searchQuery = "";
@@ -191,48 +190,6 @@ describe("planes/opportunities", () => {
       getFilteredProblems(allProblems).map((p) => p.id),
       ["p-add"]
     );
-  });
-
-  it("Show Addressed (N) toggle updates count/aria-pressed and toggles with zero network writes", () => {
-    store.problemsState = {
-      problems: [
-        normalizeProblemItem({ id: "p-1", title: "Open", status: "New" }),
-        normalizeProblemItem({ id: "p-2", title: "Done 1", status: "Addressed", linkedIntentIds: ["int-1"] }),
-        normalizeProblemItem({ id: "p-3", title: "Done 2", status: "Addressed", linkedIntentIds: ["int-2"] }),
-      ],
-    };
-
-    const toggleBtn = createMockElement("btn-toggle-show-addressed");
-    const listEl = createMockElement("opp-list");
-    const inspectorEl = createMockElement("opp-inspector");
-    let fetchCalls = 0;
-    globalThis.fetch = async () => {
-      fetchCalls += 1;
-      throw new Error("Should not fetch on toggle");
-    };
-
-    const restore = withMockDom({
-      "btn-toggle-show-addressed": toggleBtn,
-      "opp-list": listEl,
-      "opp-inspector": inspectorEl,
-    });
-    try {
-      bindOpportunitiesEvents();
-      renderOpportunities();
-      assert.equal(toggleBtn.textContent, "Show Addressed (2)");
-      assert.equal(toggleBtn.classList.contains("active"), false);
-      assert.equal(toggleBtn.getAttribute("aria-pressed"), "false");
-      assert.doesNotMatch(listEl.innerHTML, /data-opp-id="p-2"/);
-
-      toggleBtn.dispatch("click");
-      assert.equal(ui.problemsShowAddressed, true);
-      assert.equal(toggleBtn.classList.contains("active"), true);
-      assert.equal(toggleBtn.getAttribute("aria-pressed"), "true");
-      assert.match(listEl.innerHTML, /data-opp-id="p-2"/);
-      assert.equal(fetchCalls, 0);
-    } finally {
-      restore();
-    }
   });
 
   it("renderOpportunities renders Re-open Problem, Linked Intents, and Lineage Timeline and handles clicks with zero writes", () => {
@@ -385,16 +342,12 @@ describe("planes/opportunities", () => {
       throw new Error("Should not write on historical read");
     };
 
-    ui.problemsTypeFilter = "Opportunity";
-    ui.problemsOriginFilter = "Internal Stakeholder";
+    ui.problemsTypeFilter = "Internal Opportunity";
     openProblemById("p-add");
     assert.equal(ui.problemsTypeFilter, "all");
-    assert.equal(ui.problemsOriginFilter, "all");
-    assert.equal(ui.problemsStatusFilter, "all");
-    assert.equal(ui.problemsShowAddressed, true);
+    assert.equal(ui.problemsStatusFilter, "Addressed");
     assert.equal(ui.selectedProblemId, "p-add");
 
-    ui.problemsShowAddressed = false;
     ui.searchQuery = "stale-filter";
     const searchEl = createMockElement("intent-search", { value: "stale-filter" });
     const restore = withMockDom({ "intent-search": searchEl });
@@ -437,16 +390,15 @@ describe("planes/opportunities", () => {
         }),
       ],
       {
-        typeFilter: "Problem",
+        typeFilter: "Customer Problem",
         statusFilter: "Validated",
-        originFilter: "Customer Discovery",
         search: "export",
         discoveryEntries: [
           { id: "disc-9", title: "Acme Call", date: "2026-12-01", persona: "PM" },
         ],
       }
     );
-    assert.match(prompt, /Active View Filters: Type: Problem \| Status: Validated \| Origin: Customer Discovery \| Search: "export"/);
+    assert.match(prompt, /Active View Filters: Type: Customer Problem \| Status: Validated \| Search: "export"/);
     assert.match(prompt, /Visible Problems & Opportunities \(1\):/);
     assert.match(prompt, /1\. \*\*Slow export\*\* \(`prob-42`\) — Problem · Validated · Customer Discovery/);
     assert.match(prompt, /Source: Enterprise Q4/);

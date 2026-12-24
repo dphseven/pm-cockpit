@@ -385,18 +385,19 @@ export function buildGeminiStreamPrompt(entries, filters = {}) {
 export function parseDiscoveryAnalysisPayloads(raw, entry) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) {
-    return { error: "Paste JSON analysis results first.", items: [] };
+    return { error: "Paste JSON analysis results first.", items: [], summary: "" };
   }
   const cleaned = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
   } catch {
-    return { error: "Invalid JSON. Please check the pasted output.", items: [] };
+    return { error: "Invalid JSON. Please check the pasted output.", items: [], summary: "" };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { error: "Expected a JSON object with problems/opportunities.", items: [] };
+    return { error: "Expected a JSON object with problems/opportunities.", items: [], summary: "" };
   }
+  const summary = typeof parsed.summary === "string" ? parsed.summary.trim() : "";
   const problems = Array.isArray(parsed.problems) ? parsed.problems : [];
   const opportunities = Array.isArray(parsed.opportunities) ? parsed.opportunities : [];
   const validItems = [
@@ -404,8 +405,8 @@ export function parseDiscoveryAnalysisPayloads(raw, entry) {
     ...opportunities.map((o) => (o && typeof o === "object" ? { ...o, type: "Opportunity" } : null)),
   ].filter((item) => item && String(item.title || "").trim());
 
-  if (!validItems.length) {
-    return { error: "No valid problems or opportunities found in JSON.", items: [] };
+  if (!validItems.length && !summary) {
+    return { error: "No valid problems or opportunities found in JSON.", items: [], summary: "" };
   }
 
   const items = validItems.map((item) => ({
@@ -428,7 +429,7 @@ export function parseDiscoveryAnalysisPayloads(raw, entry) {
       : [],
   }));
 
-  return { error: null, items };
+  return { error: null, items, summary };
 }
 
 export function buildGeminiEntryPrompt(entry) {
@@ -770,34 +771,36 @@ export function getLinkedProblemsAndIdeasForDiscovery(entry, problems = [], idea
   };
 }
 
-export function openDiscoveryDetail(id) {
-  const entry = (store.discoveryState?.entries || []).find((e) => e.id === id);
-  if (!entry) return;
-  ui.selectedDiscoveryId = entry.id;
+export function isDiscoveryEntryAnalyzed(entry, backlog = [], problems = []) {
+  if (!entry || !entry.id) return false;
+  const linkedBacklog = (Array.isArray(backlog) ? backlog : []).find(
+    (b) => b && ((entry.backlogId && b.id === entry.backlogId) || b.discoveryId === entry.id)
+  );
+  if (linkedBacklog?.status === "Analyzed") return true;
+  return (Array.isArray(problems) ? problems : []).some(
+    (p) =>
+      p &&
+      Array.isArray(p.linkedDiscovery) &&
+      p.linkedDiscovery.some((l) => l && l.discoveryId === entry.id)
+  );
+}
 
-  const modal = document.getElementById("discovery-detail-modal");
-  const titleEl = document.getElementById("discovery-detail-title");
-  const badgesEl = document.getElementById("discovery-detail-badges");
-  const metaEl = document.getElementById("discovery-detail-meta");
-  const summaryEl = document.getElementById("discovery-detail-summary");
+function syncDiscoveryDetailAnalysisVisibility(entry) {
+  const analysisWrap = document.getElementById("discovery-detail-analysis-wrap");
+  if (!analysisWrap) return;
+  const analyzed = isDiscoveryEntryAnalyzed(
+    entry,
+    store.discoveryState?.backlog || [],
+    store.problemsState?.problems || []
+  );
+  analysisWrap.classList.toggle("hidden", analyzed);
+}
+
+function renderDiscoveryDetailLinks(entry) {
   const problemsWrap = document.getElementById("discovery-detail-problems-wrap");
   const problemsEl = document.getElementById("discovery-detail-problems");
   const ideasWrap = document.getElementById("discovery-detail-ideas-wrap");
   const ideasEl = document.getElementById("discovery-detail-ideas");
-  const tagsWrap = document.getElementById("discovery-detail-tags-wrap");
-  const tagsEl = document.getElementById("discovery-detail-tags");
-  const rawEl = document.getElementById("discovery-detail-raw");
-
-  if (titleEl) titleEl.textContent = entry.title;
-  if (badgesEl) {
-    badgesEl.innerHTML = `
-      ${entry.persona ? `<span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>` : ""}
-      <span class="discovery-badge discovery-badge-type">${escapeHtml(entry.type)}</span>
-      ${entry.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(entry.pm)}</span>` : ""}
-    `;
-  }
-  if (metaEl) metaEl.textContent = `Logged ${formatDisplayDate(entry.date)}`;
-  if (summaryEl) summaryEl.textContent = entry.summary || "No summary provided.";
 
   const { matchedProblems, unmatchedProblemTags, linkedIdeas } =
     getLinkedProblemsAndIdeasForDiscovery(
@@ -844,8 +847,8 @@ export function openDiscoveryDetail(id) {
           <div class="opp-idea-card">
             <div class="opp-evidence-top">
               <span class="tag">${escapeHtml(idea.status || "New")}</span>
-              <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Ideas">
-                ${escapeHtml(idea.title || "Untitled Idea")} ↗
+              <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Solutions">
+                ${escapeHtml(idea.title || "Untitled Solution")} ↗
               </button>
             </div>
             ${idea.description ? `<div class="opp-evidence-note">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
@@ -854,6 +857,35 @@ export function openDiscoveryDetail(id) {
       )
       .join("");
   }
+}
+
+export function openDiscoveryDetail(id) {
+  const entry = (store.discoveryState?.entries || []).find((e) => e.id === id);
+  if (!entry) return;
+  ui.selectedDiscoveryId = entry.id;
+
+  const modal = document.getElementById("discovery-detail-modal");
+  const titleEl = document.getElementById("discovery-detail-title");
+  const badgesEl = document.getElementById("discovery-detail-badges");
+  const metaEl = document.getElementById("discovery-detail-meta");
+  const summaryEl = document.getElementById("discovery-detail-summary");
+  const tagsWrap = document.getElementById("discovery-detail-tags-wrap");
+  const tagsEl = document.getElementById("discovery-detail-tags");
+  const rawEl = document.getElementById("discovery-detail-raw");
+
+  if (titleEl) titleEl.textContent = entry.title;
+  if (badgesEl) {
+    badgesEl.innerHTML = `
+      ${entry.persona ? `<span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>` : ""}
+      <span class="discovery-badge discovery-badge-type">${escapeHtml(entry.type)}</span>
+      ${entry.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(entry.pm)}</span>` : ""}
+    `;
+  }
+  if (metaEl) metaEl.textContent = `Logged ${formatDisplayDate(entry.date)}`;
+  if (summaryEl) summaryEl.textContent = entry.summary || "No summary provided.";
+
+  renderDiscoveryDetailLinks(entry);
+  syncDiscoveryDetailAnalysisVisibility(entry);
 
   const tags = entry.tags || [];
   if (tagsWrap && tagsEl) {
@@ -1033,6 +1065,9 @@ export function openDiscoveryFromNote({ note, text, html }) {
   discoveryHooks.switchToDiscovery?.();
   const backlog = store.discoveryState?.backlog || [];
   const linkedBacklog = backlog.find((b) => b.id === note.backlogId || b.noteId === note.id) || null;
+  if (linkedBacklog && linkedBacklog.status !== "Notes Captured" && linkedBacklog.status !== "Analyzed") {
+    void patchBacklogItem(linkedBacklog, { status: "Notes Captured" }).then(() => renderDiscovery());
+  }
   const cleanTitle = linkedBacklog
     ? linkedBacklog.topic
       ? `${linkedBacklog.title} — ${linkedBacklog.topic}`
@@ -1202,7 +1237,7 @@ export function bindDiscoveryEvents() {
     const inputEl = document.getElementById("discovery-analyzed-results");
     const statusEl = document.getElementById("discovery-ingest-status");
     if (!entry || !inputEl) return;
-    const { error, items } = parseDiscoveryAnalysisPayloads(inputEl.value, entry);
+    const { error, items, summary } = parseDiscoveryAnalysisPayloads(inputEl.value, entry);
     if (error) {
       if (statusEl) statusEl.textContent = error;
       return;
@@ -1218,9 +1253,32 @@ export function bindDiscoveryEvents() {
       if (payload.type === "Problem") createdProblems += 1;
       else createdOpportunities += 1;
     }
+
+    let summarySaved = false;
+    if (summary && !String(entry.summary || "").trim()) {
+      summarySaved = await patchDiscoveryEntry(entry, { summary });
+      if (summarySaved) {
+        const summaryEl = document.getElementById("discovery-detail-summary");
+        if (summaryEl) summaryEl.textContent = entry.summary;
+        renderDiscovery();
+      }
+    }
+
     inputEl.value = "";
+    renderDiscoveryDetailLinks(entry);
+    const linkedBacklog = (store.discoveryState?.backlog || []).find(
+      (b) => (entry.backlogId && b.id === entry.backlogId) || b.discoveryId === entry.id
+    );
+    if (linkedBacklog && linkedBacklog.status !== "Analyzed") {
+      await patchBacklogItem(linkedBacklog, { status: "Analyzed", discoveryId: entry.id });
+      pendingCompletedBacklogIds.add(linkedBacklog.id);
+      renderDiscovery();
+      scheduleCompletedBacklogHide(linkedBacklog.id);
+    }
+    syncDiscoveryDetailAnalysisVisibility(entry);
     if (statusEl) {
-      statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies) ✓`;
+      const summaryNote = summarySaved ? " + Key Takeaways" : "";
+      statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies)${summaryNote} ✓`;
     }
     discoveryHooks.onProblemsUpdated?.();
   });
@@ -1532,22 +1590,16 @@ export function bindDiscoveryEvents() {
       discoveryHooks.linkNoteToDiscovery?.(sourceNoteId, savedId);
     }
 
-    let completedBacklogId = "";
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
-      if (bk) {
-        await patchBacklogItem(bk, { status: "Analyzed", discoveryId: savedId });
-        completedBacklogId = bk.id;
-        pendingCompletedBacklogIds.add(completedBacklogId);
+      if (bk && bk.discoveryId !== savedId) {
+        await patchBacklogItem(bk, { discoveryId: savedId });
       }
     }
 
     store.discoveryState.entries = entries;
     document.getElementById("discovery-edit-modal")?.classList.add("hidden");
     renderDiscovery();
-    if (completedBacklogId) {
-      scheduleCompletedBacklogHide(completedBacklogId);
-    }
   });
 
   // Backlog Add/Edit modal
