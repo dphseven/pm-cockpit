@@ -333,11 +333,14 @@ describe("This Week dashboard", () => {
 
       renderThisWeek();
 
-      assert.match(todosEl.innerHTML, /0 items/);
+      assert.doesNotMatch(todosEl.innerHTML, /tw-widget-sub/);
+      assert.doesNotMatch(todosEl.innerHTML, /tw-widget-count/);
       assert.match(todosEl.innerHTML, /No starred P0 to-dos right now\./);
-      assert.match(meetingsEl.innerHTML, /0 meetings/);
+      assert.doesNotMatch(meetingsEl.innerHTML, /tw-widget-sub/);
+      assert.doesNotMatch(meetingsEl.innerHTML, /tw-widget-count/);
       assert.match(meetingsEl.innerHTML, /No starred meetings scheduled for/);
-      assert.match(discoveryEl.innerHTML, /0 items/);
+      assert.doesNotMatch(discoveryEl.innerHTML, /tw-widget-sub/);
+      assert.doesNotMatch(discoveryEl.innerHTML, /tw-widget-count/);
       assert.match(discoveryEl.innerHTML, /All caught up/);
       assert.match(grid.innerHTML, /This Space for Rent/);
       assert.match(grid.innerHTML, /Icebox/);
@@ -414,7 +417,8 @@ describe("This Week dashboard", () => {
       renderThisWeek();
 
       // To-Dos assertions
-      assert.match(todosEl.innerHTML, /4 open · 1\/5 done/);
+      assert.doesNotMatch(todosEl.innerHTML, /Starred &amp; P0/);
+      assert.doesNotMatch(todosEl.innerHTML, /open ·/);
       assert.match(todosEl.innerHTML, /width:20%/);
       assert.match(todosEl.innerHTML, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
       assert.match(todosEl.innerHTML, /\(Untitled to-do\)/);
@@ -425,13 +429,13 @@ describe("This Week dashboard", () => {
       assert.match(todosEl.innerHTML, />To Do</);
       assert.match(todosEl.innerHTML, />Done</);
 
-      // Key Meetings assertions (singular count + Today pill + escaping)
-      assert.match(meetingsEl.innerHTML, /1 meeting</);
+      // Key Meetings assertions (Today pill + escaping)
+      assert.doesNotMatch(meetingsEl.innerHTML, /tw-widget-count/);
       assert.match(meetingsEl.innerHTML, /tw-today-tag">Today/);
       assert.match(meetingsEl.innerHTML, /&lt;b&gt;Standup&lt;\/b&gt;/);
 
-      // Discovery assertions (singular count + meta + escaping + overdue)
-      assert.match(discoveryEl.innerHTML, /1 item</);
+      // Discovery assertions (meta + escaping + overdue)
+      assert.doesNotMatch(discoveryEl.innerHTML, /tw-widget-count/);
       assert.match(discoveryEl.innerHTML, /&lt;img src=x&gt;/);
       assert.match(discoveryEl.innerHTML, /PM · Interview · Search/);
       assert.match(discoveryEl.innerHTML, /is-overdue/);
@@ -456,10 +460,8 @@ describe("This Week dashboard", () => {
 
       renderThisWeek();
 
-      assert.match(meetingsEl.innerHTML, /2 meetings/);
       assert.match(meetingsEl.innerHTML, /Untitled Meeting/);
       assert.doesNotMatch(meetingsEl.innerHTML, /Malformed/);
-      assert.match(discoveryEl.innerHTML, /3 items/);
       assert.match(discoveryEl.innerHTML, /Untitled item/);
       assert.match(discoveryEl.innerHTML, /is-today/);
       assert.doesNotMatch(discoveryEl.innerHTML, /tw-disc-meta/);

@@ -770,34 +770,11 @@ export function getLinkedProblemsAndIdeasForDiscovery(entry, problems = [], idea
   };
 }
 
-export function openDiscoveryDetail(id) {
-  const entry = (store.discoveryState?.entries || []).find((e) => e.id === id);
-  if (!entry) return;
-  ui.selectedDiscoveryId = entry.id;
-
-  const modal = document.getElementById("discovery-detail-modal");
-  const titleEl = document.getElementById("discovery-detail-title");
-  const badgesEl = document.getElementById("discovery-detail-badges");
-  const metaEl = document.getElementById("discovery-detail-meta");
-  const summaryEl = document.getElementById("discovery-detail-summary");
+function renderDiscoveryDetailLinks(entry) {
   const problemsWrap = document.getElementById("discovery-detail-problems-wrap");
   const problemsEl = document.getElementById("discovery-detail-problems");
   const ideasWrap = document.getElementById("discovery-detail-ideas-wrap");
   const ideasEl = document.getElementById("discovery-detail-ideas");
-  const tagsWrap = document.getElementById("discovery-detail-tags-wrap");
-  const tagsEl = document.getElementById("discovery-detail-tags");
-  const rawEl = document.getElementById("discovery-detail-raw");
-
-  if (titleEl) titleEl.textContent = entry.title;
-  if (badgesEl) {
-    badgesEl.innerHTML = `
-      ${entry.persona ? `<span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>` : ""}
-      <span class="discovery-badge discovery-badge-type">${escapeHtml(entry.type)}</span>
-      ${entry.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(entry.pm)}</span>` : ""}
-    `;
-  }
-  if (metaEl) metaEl.textContent = `Logged ${formatDisplayDate(entry.date)}`;
-  if (summaryEl) summaryEl.textContent = entry.summary || "No summary provided.";
 
   const { matchedProblems, unmatchedProblemTags, linkedIdeas } =
     getLinkedProblemsAndIdeasForDiscovery(
@@ -854,6 +831,34 @@ export function openDiscoveryDetail(id) {
       )
       .join("");
   }
+}
+
+export function openDiscoveryDetail(id) {
+  const entry = (store.discoveryState?.entries || []).find((e) => e.id === id);
+  if (!entry) return;
+  ui.selectedDiscoveryId = entry.id;
+
+  const modal = document.getElementById("discovery-detail-modal");
+  const titleEl = document.getElementById("discovery-detail-title");
+  const badgesEl = document.getElementById("discovery-detail-badges");
+  const metaEl = document.getElementById("discovery-detail-meta");
+  const summaryEl = document.getElementById("discovery-detail-summary");
+  const tagsWrap = document.getElementById("discovery-detail-tags-wrap");
+  const tagsEl = document.getElementById("discovery-detail-tags");
+  const rawEl = document.getElementById("discovery-detail-raw");
+
+  if (titleEl) titleEl.textContent = entry.title;
+  if (badgesEl) {
+    badgesEl.innerHTML = `
+      ${entry.persona ? `<span class="discovery-badge discovery-badge-persona">${escapeHtml(entry.persona)}</span>` : ""}
+      <span class="discovery-badge discovery-badge-type">${escapeHtml(entry.type)}</span>
+      ${entry.pm ? `<span class="discovery-badge discovery-badge-pm" title="Attached PM">PM: ${escapeHtml(entry.pm)}</span>` : ""}
+    `;
+  }
+  if (metaEl) metaEl.textContent = `Logged ${formatDisplayDate(entry.date)}`;
+  if (summaryEl) summaryEl.textContent = entry.summary || "No summary provided.";
+
+  renderDiscoveryDetailLinks(entry);
 
   const tags = entry.tags || [];
   if (tagsWrap && tagsEl) {
@@ -1219,6 +1224,7 @@ export function bindDiscoveryEvents() {
       else createdOpportunities += 1;
     }
     inputEl.value = "";
+    renderDiscoveryDetailLinks(entry);
     if (statusEl) {
       statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies) ✓`;
     }
