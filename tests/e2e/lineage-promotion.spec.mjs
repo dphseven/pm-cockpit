@@ -39,7 +39,6 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
     // Linked Problem prob-sample-1 is automatically hidden from default Problems queue
     await page.click('.nav-item[data-view="opportunities"]');
     await expect(page.locator("#opp-list")).not.toContainText("Unclear role permissions during workspace onboarding");
-    await expect(page.locator("#btn-toggle-show-addressed")).toHaveText("Show Addressed (2)");
 
     // Open newly promoted Intent and inspect chronological Upstream Lineage
     await page.click('.nav-item[data-view="intent"]');
@@ -76,12 +75,12 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
     await expect(page.locator("#ideas-list")).toContainText("Interactive role-permission preview matrix");
     await expect(page.locator("#idea-detail-title")).toHaveValue("Interactive role-permission preview matrix");
 
-    // Click Problem in Idea's Lineage Timeline -> opens Problems view with Show Addressed enabled cleanly
+    // Click Problem in Idea's Lineage Timeline -> opens Problems view filtered to Addressed cleanly
     await page
       .locator('#idea-detail-lineage [data-lineage-open-type="problem"][data-lineage-open-id="prob-sample-1"]')
       .click();
     await expect(page.locator("#view-title")).toHaveText("Problems & Opportunities");
-    await expect(page.locator("#btn-toggle-show-addressed")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#opp-status-filter")).toHaveValue("Addressed");
     await expect(page.locator("#opp-list")).toContainText("Unclear role permissions during workspace onboarding");
     await expect(page.locator("#opp-inspector")).toContainText("Addressed");
     await expect(page.locator("#opp-inspector")).toContainText("Interactive role-permission preview matrix");
@@ -94,19 +93,19 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
     await expect(page.locator("#discovery-detail-title")).toHaveText("Onboarding friction interview with new admin");
     await page.click("#btn-close-discovery-detail");
 
-    // Toggle history buttons back off and on with zero writes
+    // Toggle history filter back off with zero writes
     await page.click('.nav-item[data-view="ideas"]');
     await page.click("#btn-toggle-show-promoted");
     await expect(page.locator("#btn-toggle-show-promoted")).toHaveAttribute("aria-pressed", "false");
     await page.click('.nav-item[data-view="opportunities"]');
-    await page.click("#btn-toggle-show-addressed");
-    await expect(page.locator("#btn-toggle-show-addressed")).toHaveAttribute("aria-pressed", "false");
+    await page.selectOption("#opp-status-filter", "all");
+    await expect(page.locator("#opp-status-filter")).toHaveValue("all");
 
     expect(mutatingRequests).toEqual([]);
     page.off("request", trackMutation);
 
     // Re-open Addressed Problem -> transitions to Validated and returns to active queue while preserving linked Intent
-    await page.click("#btn-toggle-show-addressed");
+    await page.selectOption("#opp-status-filter", "Addressed");
     await page.locator('.opp-card[data-opp-id="prob-sample-1"]').click();
     const [reopenResp] = await Promise.all([
       page.waitForResponse(
@@ -117,9 +116,8 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
       page.locator('[data-reopen-opp="prob-sample-1"]').click(),
     ]);
     expect(reopenResp.status()).toBe(200);
-    await page.click("#btn-toggle-show-addressed"); // hide addressed again
+    await page.selectOption("#opp-status-filter", "all"); // return to Open Items
     await expect(page.locator("#opp-list")).toContainText("Unclear role permissions during workspace onboarding");
-    await expect(page.locator("#btn-toggle-show-addressed")).toHaveText("Show Addressed (1)");
     await expect(page.locator("#opp-inspector")).toContainText("Validated");
     await expect(page.locator("#opp-inspector")).toContainText("Interactive role-permission preview matrix");
 

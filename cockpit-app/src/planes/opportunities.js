@@ -184,7 +184,7 @@ function formatShortDate(iso) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function syncFilterControls(allProblems = store.problemsState?.problems || []) {
+function syncFilterControls() {
   const typeEl = document.getElementById("opp-type-filter");
   if (typeEl) {
     typeEl.value = ui.problemsTypeFilter;
@@ -195,21 +195,6 @@ function syncFilterControls(allProblems = store.problemsState?.problems || []) {
     statusEl.value = ui.problemsStatusFilter;
     statusEl.classList.toggle("is-active", ui.problemsStatusFilter !== "all");
   }
-  const toggleAddressedBtn = document.getElementById("btn-toggle-show-addressed");
-  if (toggleAddressedBtn) {
-    const addressedCount = (Array.isArray(allProblems) ? allProblems : []).filter(
-      (p) => p && p.status === "Addressed"
-    ).length;
-    const active = Boolean(ui.problemsShowAddressed);
-    toggleAddressedBtn.textContent = `Show Addressed (${addressedCount})`;
-    toggleAddressedBtn.classList.toggle("active", active);
-    toggleAddressedBtn.setAttribute("aria-pressed", active ? "true" : "false");
-  }
-  const hasFilters =
-    ui.problemsTypeFilter !== "all" ||
-    ui.problemsStatusFilter !== "all" ||
-    Boolean((ui.searchQuery || "").trim());
-  document.getElementById("btn-clear-opp-filters")?.classList.toggle("hidden", !hasFilters);
 }
 
 function renderMetrics(allProblems) {
@@ -583,7 +568,7 @@ export function renderOpportunities() {
     : [];
 
   renderMetrics(allProblems);
-  syncFilterControls(allProblems);
+  syncFilterControls();
 
   const filtered = getFilteredProblems(allProblems);
   if (!filtered.some((p) => p.id === ui.selectedProblemId)) {
@@ -603,8 +588,7 @@ export function openProblemById(problemId) {
   const target = (store.problemsState?.problems || []).find((p) => p && p.id === problemId);
   ui.problemsTypeFilter = "all";
   if (target?.status === "Addressed") {
-    ui.problemsStatusFilter = "all";
-    ui.problemsShowAddressed = true;
+    ui.problemsStatusFilter = "Addressed";
   } else if (target?.status === "Parked") {
     ui.problemsStatusFilter = "Parked";
   } else {
@@ -743,20 +727,6 @@ export function bindOpportunitiesEvents() {
 
   document.getElementById("opp-status-filter")?.addEventListener("change", (e) => {
     ui.problemsStatusFilter = e.target.value;
-    renderOpportunities();
-  });
-
-  document.getElementById("btn-toggle-show-addressed")?.addEventListener("click", () => {
-    ui.problemsShowAddressed = !ui.problemsShowAddressed;
-    renderOpportunities();
-  });
-
-  document.getElementById("btn-clear-opp-filters")?.addEventListener("click", () => {
-    ui.problemsTypeFilter = "all";
-    ui.problemsStatusFilter = "all";
-    ui.searchQuery = "";
-    const searchInput = document.getElementById("search-input");
-    if (searchInput) searchInput.value = "";
     renderOpportunities();
   });
 
