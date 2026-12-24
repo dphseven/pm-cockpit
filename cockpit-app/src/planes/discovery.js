@@ -821,8 +821,8 @@ function renderDiscoveryDetailLinks(entry) {
           <div class="opp-idea-card">
             <div class="opp-evidence-top">
               <span class="tag">${escapeHtml(idea.status || "New")}</span>
-              <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Ideas">
-                ${escapeHtml(idea.title || "Untitled Idea")} ↗
+              <button type="button" class="opp-disc-jump-btn" data-open-idea-id="${escapeHtml(idea.id)}" title="Open in Solutions">
+                ${escapeHtml(idea.title || "Untitled Solution")} ↗
               </button>
             </div>
             ${idea.description ? `<div class="opp-evidence-note">${sanitizeTodoHtml(plainTextToHtml(idea.description))}</div>` : ""}
