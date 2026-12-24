@@ -37,7 +37,6 @@ import { bindPromptSettingsEvents, renderPromptSettings } from "./ui/promptSetti
 import {
   loadState,
   createIntentItem,
-  patchOperatingFocus,
   exportJsonFile,
   normalizeImportedJson,
   openRawJsonModal,
@@ -370,16 +369,6 @@ function wireModuleHooks() {
 function bindGlobalEvents() {
   els.navItems.forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
-  });
-
-  let focusTimer = null;
-  els.focusInput.addEventListener("input", () => {
-    store.state.operatingFocus = els.focusInput.value;
-    if (focusTimer) clearTimeout(focusTimer);
-    focusTimer = setTimeout(() => {
-      focusTimer = null;
-      patchOperatingFocus(els.focusInput.value);
-    }, 450);
   });
 
   els.searchInput.addEventListener("input", () => {

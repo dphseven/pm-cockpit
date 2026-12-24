@@ -3,7 +3,7 @@
  * search/horizon/status filtering, JSON export, import normalization, and Raw JSON modal.
  *
  * Guidelines & Agent Considerations:
- * - `normalizeImportedJson()` accepts both `{ operatingFocus, intents }` and a legacy
+ * - `normalizeImportedJson()` accepts both `{ intents }` and a legacy
  *   plain array `[...]` of intents—preserve this compatibility when changing schema.
  * - All mutations go through `commandClient` with `expectedUpdatedAt` + rollback on `PATCH`
  *   failure and server-confirmed `POST`/`DELETE`.
@@ -36,7 +36,6 @@ export async function loadState() {
     const parsed = await commandClient.getCollection("intent");
     if (parsed && Array.isArray(parsed.intents)) {
       return {
-        operatingFocus: typeof parsed.operatingFocus === "string" ? parsed.operatingFocus : "",
         updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
         intents: parsed.intents.map(normalizeIntentItem),
       };
@@ -44,7 +43,7 @@ export async function loadState() {
   } catch (err) {
     console.warn("Could not load intent collection, starting empty.", err);
   }
-  return { operatingFocus: "", updatedAt: "", intents: [] };
+  return { updatedAt: "", intents: [] };
 }
 
 export async function createIntentItem(payload) {
@@ -91,26 +90,6 @@ export async function deleteIntentItem(id) {
   }
 }
 
-export async function patchOperatingFocus(operatingFocus) {
-  const prev = store.state.operatingFocus;
-  const expectedUpdatedAt = typeof store.state.updatedAt === "string" ? store.state.updatedAt : "";
-  store.state.operatingFocus = operatingFocus;
-  try {
-    const updated = await commandClient.patchSingleton("intent", {
-      operatingFocus,
-      expectedUpdatedAt,
-    });
-    if (updated && typeof updated.updatedAt === "string") {
-      store.state.updatedAt = updated.updatedAt;
-    }
-    return true;
-  } catch {
-    store.state.operatingFocus = prev;
-    if (els.focusInput) els.focusInput.value = prev;
-    return false;
-  }
-}
-
 export function getFilteredIntents() {
   return store.state.intents
     .filter((item) => {
@@ -149,7 +128,6 @@ export function exportJsonFile() {
 export function normalizeImportedJson(parsed) {
   if (Array.isArray(parsed)) {
     return {
-      operatingFocus: store.state.operatingFocus || "",
       updatedAt: store.state.updatedAt || "",
       intents: parsed.map((item, idx) => ({
         id: item.id || `int-imp-${Date.now()}-${idx}`,
@@ -181,7 +159,6 @@ export function normalizeImportedJson(parsed) {
   }
   if (parsed && Array.isArray(parsed.intents)) {
     return {
-      operatingFocus: parsed.operatingFocus || "",
       updatedAt: parsed.updatedAt || store.state.updatedAt || "",
       intents: parsed.intents.map(normalizeIntentItem),
     };
@@ -198,9 +175,6 @@ export function openRawJsonModal() {
 export async function applyRawJson() {
   try {
     const parsed = normalizeImportedJson(JSON.parse(els.rawJsonTextarea.value));
-    if (parsed.operatingFocus !== store.state.operatingFocus) {
-      await patchOperatingFocus(parsed.operatingFocus);
-    }
     const existingById = new Map(store.state.intents.map((i) => [i.id, i]));
     const nextIds = new Set(parsed.intents.map((i) => i.id));
     for (const oldItem of [...store.state.intents]) {

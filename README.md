@@ -9,7 +9,6 @@ No accounts, no cloud lock-in, and no build step required.
 ## Features
 
 - **Intent — Keep Strategy & Execution Aligned**
-  - Pin your **Current Operating Focus** front and center so daily decisions stay anchored to what matters most
   - Organize outcomes by quarter, product/theme, SDLC stage, and health status so you can spot risks, blockers, and stalled work early
   - Trace upstream lineage (**Discovery → Problem/Opportunity → Solution → Intent**) and keep supporting docs, links, and next actions attached to each outcome
 - **Roadmap — Visualize Delivery Over Time**

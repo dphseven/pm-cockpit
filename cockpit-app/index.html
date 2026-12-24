@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,24 +13,37 @@
         if (t === "light" || t === "dark" || t === "navy-emerald" || t === "midnight-teal") {
           document.documentElement.setAttribute("data-theme", t);
         }
-      } catch (e) {}
+      } catch (e) { }
     })();
   </script>
   <style>
-    html { background: #0d1017; }
-    html[data-theme="light"] { background: #f5f7fb; }
-    html[data-theme="navy-emerald"] { background: #07111f; }
-    html[data-theme="midnight-teal"] { background: #091322; }
+    html {
+      background: #0d1017;
+    }
+
+    html[data-theme="light"] {
+      background: #f5f7fb;
+    }
+
+    html[data-theme="navy-emerald"] {
+      background: #07111f;
+    }
+
+    html[data-theme="midnight-teal"] {
+      background: #091322;
+    }
   </style>
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body class="cockpit-loading">
   <div class="app-shell">
     <!-- Left Navigation Rail -->
     <aside class="sidebar" aria-label="Primary Navigation">
       <div class="brand">
         <svg class="brand-logo" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-          <polygon fill="currentColor" points="24.51,5.86 23.85,8.62 20.19,13.63 24.95,24.61 23.32,26.55 17.02,17.41 11.79,22.76 13.47,28.21 12.38,29.51 9.48,24.87 8.94,24.41 8.40,23.96 3.32,21.91 4.41,20.61 10.07,21.32 14.43,15.24 4.34,10.62 5.97,8.68 17.60,11.46 21.91,6.99" />
+          <polygon fill="currentColor"
+            points="24.51,5.86 23.85,8.62 20.19,13.63 24.95,24.61 23.32,26.55 17.02,17.41 11.79,22.76 13.47,28.21 12.38,29.51 9.48,24.87 8.94,24.41 8.40,23.96 3.32,21.91 4.41,20.61 10.07,21.32 14.43,15.24 4.34,10.62 5.97,8.68 17.60,11.46 21.91,6.99" />
         </svg>
         <div class="brand-text">
           <span class="brand-name">PM Cockpit</span>
@@ -75,7 +89,8 @@
 
       <div class="sidebar-footer">
         <hr class="nav-divider" />
-        <div class="segmented-control segmented-control-sm sidebar-theme-toggle" id="sidebar-theme-group" role="group" aria-label="Theme">
+        <div class="segmented-control segmented-control-sm sidebar-theme-toggle" id="sidebar-theme-group" role="group"
+          aria-label="Theme">
           <button type="button" class="seg-btn" data-theme-choice="dark">☾ Dark</button>
           <button type="button" class="seg-btn" data-theme-choice="light">☀ Light</button>
         </div>
@@ -84,7 +99,8 @@
           <span class="nav-label">Settings</span>
         </button>
 
-        <button type="button" class="folder-status-pill" id="btn-connect-folder" title="Sync directly with a local data folder">
+        <button type="button" class="folder-status-pill" id="btn-connect-folder"
+          title="Sync directly with a local data folder">
           <span class="folder-status-dot" aria-hidden="true"></span>
           <span class="folder-status-text" id="sidebar-folder-status">Local only · Connect folder</span>
         </button>
@@ -101,14 +117,11 @@
         </div>
         <div class="topbar-actions">
           <div class="search-box">
-            <input
-              type="search"
-              id="intent-search"
-              placeholder="Filter intents, docs, next actions..."
-              aria-label="Filter intents"
-            />
+            <input type="search" id="intent-search" placeholder="Filter intents, docs, next actions..."
+              aria-label="Filter intents" />
           </div>
-          <button class="btn btn-secondary hidden" id="btn-refresh-shared" title="Refresh shared Discovery & Problems">↻ Refresh</button>
+          <button class="btn btn-secondary hidden" id="btn-refresh-shared" title="Refresh shared Discovery & Problems">↻
+            Refresh</button>
           <button class="btn btn-secondary hidden" id="btn-import-meetings-open">Import Meetings</button>
           <button class="btn btn-primary" id="btn-new-intent">+ New Intent</button>
         </div>
@@ -118,7 +131,8 @@
       <div class="folder-reconnect-banner hidden" id="offline-readonly-banner" role="alert">
         <div class="folder-reconnect-msg">
           <span class="folder-status-dot" aria-hidden="true"></span>
-          <span id="offline-readonly-text">Offline / Read-Only — Writes Paused. Reconnect to local server before editing.</span>
+          <span id="offline-readonly-text">Offline / Read-Only — Writes Paused. Reconnect to local server before
+            editing.</span>
         </div>
         <div class="folder-reconnect-actions">
           <button type="button" class="btn btn-xs btn-primary" id="btn-retry-connection">Retry Connection</button>
@@ -127,22 +141,6 @@
 
       <!-- INTENT VIEW -->
       <section class="view-section active" id="view-intent">
-        <!-- North Star / Operating Focus Strip -->
-        <div class="focus-banner">
-          <div class="focus-banner-label">
-            <span class="pulse-dot"></span>
-            CURRENT OPERATING FOCUS
-          </div>
-          <div class="focus-banner-content">
-            <input
-              type="text"
-              id="operating-focus-input"
-              class="focus-input"
-              placeholder="What is the #1 outcome you are driving right now?"
-            />
-          </div>
-        </div>
-
         <!-- Summary Metrics & Horizon Filters -->
         <div class="controls-bar">
           <div class="segmented-control" id="horizon-filters" role="tablist" aria-label="Time Horizon">
@@ -163,8 +161,10 @@
           </div>
 
           <div class="intent-right-toggles">
-            <button type="button" class="pill" id="btn-intent-group-product" aria-pressed="false" title="Group intents by Product/Theme">By Product/Theme</button>
-            <button type="button" class="pill" id="btn-intent-group-stage" aria-pressed="false" title="Group intents by SDLC Stage">By Stage</button>
+            <button type="button" class="pill" id="btn-intent-group-product" aria-pressed="false"
+              title="Group intents by Product/Theme">By Product/Theme</button>
+            <button type="button" class="pill" id="btn-intent-group-stage" aria-pressed="false"
+              title="Group intents by SDLC Stage">By Stage</button>
             <button type="button" class="pill" id="btn-intent-compact" aria-pressed="false">Compact</button>
           </div>
         </div>
@@ -195,11 +195,13 @@
               <div class="form-row">
                 <div class="form-group">
                   <label for="field-title">Intent / Outcome</label>
-                  <input type="text" id="field-title" required placeholder="e.g. Unblock Billing API v2 migration sign-off" />
+                  <input type="text" id="field-title" required
+                    placeholder="e.g. Unblock Billing API v2 migration sign-off" />
                 </div>
                 <div class="form-group">
                   <label for="field-product">Product/Theme</label>
-                  <input type="text" id="field-product" list="product-datalist" placeholder="e.g. Authoring, Workflow SDK" autocomplete="off" />
+                  <input type="text" id="field-product" list="product-datalist"
+                    placeholder="e.g. Authoring, Workflow SDK" autocomplete="off" />
                   <datalist id="product-datalist"></datalist>
                 </div>
               </div>
@@ -264,15 +266,9 @@
 
               <div class="form-group">
                 <label for="field-scope">Scope</label>
-                <div
-                  id="field-scope"
-                  class="intent-rich-editor"
-                  contenteditable="true"
-                  role="textbox"
-                  aria-multiline="true"
-                  aria-label="Scope"
-                  data-placeholder="In scope / out of scope, milestones, key deliverables..."
-                ></div>
+                <div id="field-scope" class="intent-rich-editor" contenteditable="true" role="textbox"
+                  aria-multiline="true" aria-label="Scope"
+                  data-placeholder="In scope / out of scope, milestones, key deliverables..."></div>
               </div>
 
               <div class="form-group">
@@ -289,7 +285,8 @@
                   </div>
                 </div>
                 <div class="epic-assign-popover hidden" id="epic-assign-popover">
-                  <input type="text" id="epic-assign-search" placeholder="Search epics by key or summary..." autocomplete="off" />
+                  <input type="text" id="epic-assign-search" placeholder="Search epics by key or summary..."
+                    autocomplete="off" />
                   <div class="epic-assign-list" id="epic-assign-list"></div>
                 </div>
                 <div class="epics-list" id="field-epics-list"></div>
@@ -317,13 +314,17 @@
       <section class="view-section" id="view-roadmap">
         <div class="controls-bar roadmap-toolbar">
           <div class="segmented-control" id="roadmap-tl-spans" role="tablist" aria-label="Roadmap Timespan">
-            <button type="button" class="seg-btn" data-span="now-next" title="Current PI plus the following PI">Now and Next</button>
+            <button type="button" class="seg-btn" data-span="now-next" title="Current PI plus the following PI">Now and
+              Next</button>
             <button type="button" class="seg-btn" data-span="short-term" title="Next 6 months">Short-Term</button>
-            <button type="button" class="seg-btn active" data-span="long-term" title="Next 18 months (6 quarters)">Long-Term</button>
+            <button type="button" class="seg-btn active" data-span="long-term"
+              title="Next 18 months (6 quarters)">Long-Term</button>
             <div class="roadmap-custom-anchor" id="roadmap-custom-anchor">
               <button type="button" class="seg-btn" data-span="custom" id="btn-rm-tl-custom">Custom ▾</button>
-              <div class="roadmap-custom-bar roadmap-custom-popover hidden" id="roadmap-custom-bar" role="dialog" aria-label="Custom Roadmap Timeframe">
-                <div class="segmented-control segmented-control-sm" id="roadmap-custom-mode" role="tablist" aria-label="Custom Range Mode">
+              <div class="roadmap-custom-bar roadmap-custom-popover hidden" id="roadmap-custom-bar" role="dialog"
+                aria-label="Custom Roadmap Timeframe">
+                <div class="segmented-control segmented-control-sm" id="roadmap-custom-mode" role="tablist"
+                  aria-label="Custom Range Mode">
                   <button type="button" class="seg-btn active" data-mode="pi">By PI</button>
                   <button type="button" class="seg-btn" data-mode="sprint">By Sprint</button>
                   <button type="button" class="seg-btn" data-mode="month">By Month</button>
@@ -355,15 +356,19 @@
             </div>
           </div>
           <div class="roadmap-shift-btns">
-            <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-prev" title="Previous period">‹</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-prev"
+              title="Previous period">‹</button>
             <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-today">Today</button>
             <button type="button" class="btn btn-xs btn-secondary" id="btn-rm-tl-next" title="Next period">›</button>
           </div>
           <div class="roadmap-right-toggles">
-            <button type="button" class="pill" id="btn-rm-tl-group-product" aria-pressed="false" title="Group roadmap by Product/Theme">By Product/Theme</button>
-            <button type="button" class="pill" id="btn-rm-tl-epics" aria-pressed="false" title="Expand or collapse epic sub-rows">Epics</button>
+            <button type="button" class="pill" id="btn-rm-tl-group-product" aria-pressed="false"
+              title="Group roadmap by Product/Theme">By Product/Theme</button>
+            <button type="button" class="pill" id="btn-rm-tl-epics" aria-pressed="false"
+              title="Expand or collapse epic sub-rows">Epics</button>
             <button type="button" class="pill" id="btn-rm-tl-compressed" aria-pressed="false">Compact</button>
-            <button type="button" class="pill roadmap-done-toggle active" id="btn-rm-tl-done" aria-pressed="true">Show Done</button>
+            <button type="button" class="pill roadmap-done-toggle active" id="btn-rm-tl-done" aria-pressed="true">Show
+              Done</button>
             <div class="roadmap-custom-anchor" id="roadmap-add-anchor">
               <button type="button" class="btn btn-xs btn-primary" id="btn-rm-add">+ Add</button>
               <form class="roadmap-add-popover hidden" id="roadmap-add-popover" aria-label="Add Roadmap Intent">
@@ -401,8 +406,10 @@
       <section class="view-section" id="view-todos">
         <div class="controls-bar todos-controls">
           <div class="segmented-control" id="todo-sort-mode" role="tablist" aria-label="To-Do Sort">
-            <button class="seg-btn active" data-todo-sort="importance" title="Sort by Starred, Priority, then Target Date">Importance</button>
-            <button class="seg-btn" data-todo-sort="urgency" title="Sort by Target Date, Starred, then Priority">Urgency</button>
+            <button class="seg-btn active" data-todo-sort="importance"
+              title="Sort by Starred, Priority, then Target Date">Importance</button>
+            <button class="seg-btn" data-todo-sort="urgency"
+              title="Sort by Target Date, Starred, then Priority">Urgency</button>
           </div>
 
           <div class="segmented-control" id="todo-status-filters" role="tablist" aria-label="To-Do Status">
@@ -438,7 +445,8 @@
         <div class="notes-workspace">
           <div class="notes-list-pane" id="notes-list-pane">
             <div class="notes-list-controls">
-              <button type="button" class="btn btn-xs btn-secondary notes-load-btn" id="btn-notes-today" title="Jump to Today">Go to Today</button>
+              <button type="button" class="btn btn-xs btn-secondary notes-load-btn" id="btn-notes-today"
+                title="Jump to Today">Go to Today</button>
             </div>
             <div class="notes-days-container" id="notes-days-container">
               <!-- Rendered by app.js -->
@@ -447,48 +455,47 @@
 
           <section class="notes-editor-pane" id="notes-editor-pane" aria-label="Meeting Notes Editor">
             <div class="inspector-empty" id="notes-editor-empty">
-              <p class="muted">Select a meeting on the left, click <strong>Import Meetings</strong>, or press <strong>+ New Meeting</strong>.</p>
+              <p class="muted">Select a meeting on the left, click <strong>Import Meetings</strong>, or press <strong>+
+                  New Meeting</strong>.</p>
             </div>
 
             <div class="notes-editor-active hidden" id="notes-editor-active">
               <div class="notes-editor-header">
-                <input
-                  type="text"
-                  id="note-title-input"
-                  class="note-title-input"
-                  placeholder="Meeting title..."
-                />
+                <input type="text" id="note-title-input" class="note-title-input" placeholder="Meeting title..." />
                 <div class="notes-editor-meta">
                   <span class="note-date-badge" id="note-date-badge"></span>
                   <div class="reschedule-wrap">
-                    <button type="button" class="btn btn-xs btn-ghost" id="btn-reschedule-note" title="Move meeting to another day">
+                    <button type="button" class="btn btn-xs btn-ghost" id="btn-reschedule-note"
+                      title="Move meeting to another day">
                       Reschedule
                     </button>
                     <input type="date" id="note-reschedule-date" class="reschedule-date-hidden" tabindex="-1" />
                   </div>
-                  <button type="button" class="btn btn-xs btn-secondary" id="btn-process-todos" title="Pull @todo items into To-Dos">
+                  <button type="button" class="btn btn-xs btn-secondary" id="btn-process-todos"
+                    title="Pull @todo items into To-Dos">
                     Add To-Dos
                   </button>
-                  <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-convert-to-discovery" title="Convert this note into a Discovery note">
+                  <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-convert-to-discovery"
+                    title="Convert this note into a Discovery note">
                     ✦ Convert to Discovery
                   </button>
-                  <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-note-to-discovery" title="Log this discovery note as a Discovery insight">
+                  <button type="button" class="btn btn-xs btn-secondary hidden" id="btn-note-to-discovery"
+                    title="Log this discovery note as a Discovery insight">
                     ✦ Log Discovery
                   </button>
-                  <button type="button" class="todo-source-link hidden" id="btn-note-view-discovery" title="Open logged Discovery insight">
+                  <button type="button" class="todo-source-link hidden" id="btn-note-view-discovery"
+                    title="Open logged Discovery insight">
                     ↳ View Discovery
                   </button>
                   <span class="save-feedback" id="notes-save-feedback"></span>
-                  <button type="button" class="btn btn-xs btn-danger-ghost" id="btn-delete-note" title="Delete meeting">Delete</button>
+                  <button type="button" class="btn btn-xs btn-danger-ghost" id="btn-delete-note"
+                    title="Delete meeting">Delete</button>
                 </div>
               </div>
 
-              <div
-                id="note-rich-editor"
-                class="note-rich-editor"
-                contenteditable="true"
-                data-placeholder="Take meeting notes... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists, Tab to indent, @todo to tag tasks)"
-              ></div>
+              <div id="note-rich-editor" class="note-rich-editor" contenteditable="true"
+                data-placeholder="Take meeting notes... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists, Tab to indent, @todo to tag tasks)">
+              </div>
             </div>
           </section>
         </div>
@@ -500,7 +507,8 @@
           <!-- Top Discovery Pulse & Filter Bar -->
           <div class="discovery-pulse-bar">
             <div class="discovery-pulse-metrics">
-              <div class="discovery-metric-card is-clickable" id="discovery-weekly-card" role="button" tabindex="0" title="Click to set weekly goal">
+              <div class="discovery-metric-card is-clickable" id="discovery-weekly-card" role="button" tabindex="0"
+                title="Click to set weekly goal">
                 <span class="discovery-metric-label">This Week</span>
                 <div class="discovery-metric-value-row">
                   <strong id="discovery-weekly-count">0</strong>
@@ -511,7 +519,8 @@
                   <div class="discovery-progress-fill" id="discovery-weekly-progress" style="width: 0%"></div>
                 </div>
               </div>
-              <div class="discovery-metric-card is-clickable" id="discovery-quarter-card" role="button" tabindex="0" title="Click to set quarterly goal">
+              <div class="discovery-metric-card is-clickable" id="discovery-quarter-card" role="button" tabindex="0"
+                title="Click to set quarterly goal">
                 <span class="discovery-metric-label" id="discovery-quarter-label">This Quarter</span>
                 <div class="discovery-metric-value-row">
                   <strong id="discovery-quarter-count">0</strong>
@@ -566,12 +575,15 @@
                   <span class="tag" id="discovery-stream-count">0</span>
                   <span class="discovery-problem-filter-chip hidden" id="discovery-problem-filter-chip">
                     <span id="discovery-problem-filter-label"></span>
-                    <button type="button" class="btn-chip-clear" id="btn-clear-discovery-problem" title="Clear problem filter">✕</button>
+                    <button type="button" class="btn-chip-clear" id="btn-clear-discovery-problem"
+                      title="Clear problem filter">✕</button>
                   </span>
                 </div>
                 <div class="discovery-stream-actions">
-                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-discovery-filters">Clear Filters</button>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-stream" title="Copy synthesis prompt for visible items to clipboard">
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-discovery-filters">Clear
+                    Filters</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-stream"
+                    title="Copy synthesis prompt for visible items to clipboard">
                     ✦ Copy Prompt for Gemini
                   </button>
                   <button type="button" class="btn btn-primary btn-sm" id="btn-add-discovery">+ Log Discovery</button>
@@ -591,10 +603,12 @@
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-add-backlog">+ Session</button>
                 </div>
                 <div class="discovery-backlog-header-actions">
-                  <select id="discovery-backlog-pm-filter" class="discovery-backlog-status-filter" aria-label="Filter upcoming sessions by PM">
+                  <select id="discovery-backlog-pm-filter" class="discovery-backlog-status-filter"
+                    aria-label="Filter upcoming sessions by PM">
                     <option value="all">All PMs</option>
                   </select>
-                  <select id="discovery-backlog-status-filter" class="discovery-backlog-status-filter" aria-label="Filter upcoming sessions by status">
+                  <select id="discovery-backlog-status-filter" class="discovery-backlog-status-filter"
+                    aria-label="Filter upcoming sessions by status">
                     <option value="active">Open</option>
                     <option value="all">All</option>
                     <option value="New">New</option>
@@ -680,9 +694,13 @@
                   <span class="tag" id="opp-stream-count">0</span>
                 </div>
                 <div class="discovery-stream-actions">
-                  <button type="button" class="btn btn-secondary btn-sm queue-history-toggle" id="btn-toggle-show-addressed" aria-pressed="false">Show Addressed (0)</button>
-                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-opp-filters">Clear filters</button>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-opps" title="Copy visible problems &amp; opportunities as a Gemini prompt and open Gemini">✦ Analyze with Gemini</button>
+                  <button type="button" class="btn btn-secondary btn-sm queue-history-toggle"
+                    id="btn-toggle-show-addressed" aria-pressed="false">Show Addressed (0)</button>
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-clear-opp-filters">Clear
+                    filters</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-opps"
+                    title="Copy visible problems &amp; opportunities as a Gemini prompt and open Gemini">✦ Analyze with
+                    Gemini</button>
                   <button type="button" class="btn btn-primary btn-sm" id="btn-add-opp">+ Problem / Opportunity</button>
                 </div>
               </div>
@@ -705,12 +723,15 @@
         <div class="ideas-workspace">
           <div class="ideas-main-col">
             <form id="ideas-add-form" class="ideas-add-form">
-              <input type="text" id="ideas-new-title" class="ideas-input" placeholder="Capture a proposed solution..." required />
-              <input type="text" id="ideas-new-desc" class="ideas-input" placeholder="Short hypothesis, rationale, or target problem (optional)" />
+              <input type="text" id="ideas-new-title" class="ideas-input" placeholder="Capture a proposed solution..."
+                required />
+              <input type="text" id="ideas-new-desc" class="ideas-input"
+                placeholder="Short hypothesis, rationale, or target problem (optional)" />
               <button type="submit" class="btn btn-primary">+ Add Solution</button>
             </form>
             <div class="ideas-toolbar">
-              <div class="segmented-control segmented-control-sm" id="ideas-status-filters" role="group" aria-label="Solution Status">
+              <div class="segmented-control segmented-control-sm" id="ideas-status-filters" role="group"
+                aria-label="Solution Status">
                 <button type="button" class="seg-btn active" data-idea-status-filter="all">All</button>
                 <button type="button" class="seg-btn" data-idea-status-filter="New">New</button>
                 <button type="button" class="seg-btn" data-idea-status-filter="Exploring">Exploring</button>
@@ -718,13 +739,10 @@
                 <button type="button" class="seg-btn" data-idea-status-filter="Promoted">Promoted</button>
                 <button type="button" class="seg-btn" data-idea-status-filter="Archived">Archived</button>
               </div>
-              <button type="button" class="btn btn-secondary btn-sm queue-history-toggle" id="btn-toggle-show-promoted" aria-pressed="false">Show Promoted (0)</button>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                id="btn-copy-gemini-ideas"
-                title="Copy visible solutions, linked problems, and discovery context as a Gemini prompt"
-              >
+              <button type="button" class="btn btn-secondary btn-sm queue-history-toggle" id="btn-toggle-show-promoted"
+                aria-pressed="false">Show Promoted (0)</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-ideas"
+                title="Copy visible solutions, linked problems, and discovery context as a Gemini prompt">
                 ✦ Copy Prompt for Gemini
               </button>
             </div>
@@ -735,7 +753,8 @@
             <div id="ideas-detail-empty" class="inspector-empty">
               <div class="empty-icon">✧</div>
               <p><strong>No solution selected</strong></p>
-              <p class="muted">Select a solution on the left to edit its title, hypothesis, linked problems, and tags.</p>
+              <p class="muted">Select a solution on the left to edit its title, hypothesis, linked problems, and tags.
+              </p>
             </div>
 
             <div id="ideas-detail-content" class="ideas-detail-content hidden">
@@ -760,28 +779,19 @@
 
               <div class="idea-detail-section">
                 <label class="idea-detail-label" for="idea-detail-desc">Rationale / Description</label>
-                <div
-                  id="idea-detail-desc"
-                  class="intent-rich-editor ideas-rich-editor"
-                  contenteditable="true"
-                  role="textbox"
-                  aria-multiline="true"
-                  aria-label="Rationale / Description"
-                  data-placeholder="Proposed approach, solution hypothesis, or expected impact... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
-                ></div>
+                <div id="idea-detail-desc" class="intent-rich-editor ideas-rich-editor" contenteditable="true"
+                  role="textbox" aria-multiline="true" aria-label="Rationale / Description"
+                  data-placeholder="Proposed approach, solution hypothesis, or expected impact... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)">
+                </div>
               </div>
 
               <div class="idea-detail-section">
-                <label class="idea-detail-label" for="idea-detail-problem-search">Linked Problems &amp; Opportunities</label>
+                <label class="idea-detail-label" for="idea-detail-problem-search">Linked Problems &amp;
+                  Opportunities</label>
                 <div id="idea-detail-problems" class="idea-detail-chips"></div>
                 <div class="idea-problem-picker">
-                  <input
-                    type="text"
-                    id="idea-detail-problem-search"
-                    class="ideas-input"
-                    placeholder="Link problem or opportunity..."
-                    autocomplete="off"
-                  />
+                  <input type="text" id="idea-detail-problem-search" class="ideas-input"
+                    placeholder="Link problem or opportunity..." autocomplete="off" />
                   <div id="idea-problem-suggestions" class="idea-problem-suggestions hidden" role="listbox"></div>
                 </div>
               </div>
@@ -790,7 +800,8 @@
                 <label class="idea-detail-label" for="idea-detail-tag-input">Tags</label>
                 <div id="idea-detail-tags" class="idea-detail-chips"></div>
                 <form id="idea-detail-tag-form" class="idea-tag-add-row">
-                  <input type="text" id="idea-detail-tag-input" class="ideas-input" placeholder="Add tag and press Enter..." />
+                  <input type="text" id="idea-detail-tag-input" class="ideas-input"
+                    placeholder="Add tag and press Enter..." />
                   <button type="submit" class="btn btn-xs btn-secondary">Add</button>
                 </form>
               </div>
@@ -808,7 +819,8 @@
           <!-- Row 1, Col 1: Current PI Epics -->
           <article class="jira-cell jira-widget">
             <div class="jira-cell-header">
-              <span class="jira-cell-title">Current PI Epics <span class="muted" id="jira-current-pi-label"></span></span>
+              <span class="jira-cell-title">Current PI Epics <span class="muted"
+                  id="jira-current-pi-label"></span></span>
               <span class="tag" id="jira-current-pi-count">0</span>
             </div>
             <div class="jira-widget-body" id="jira-widget-current-pi"></div>
@@ -930,11 +942,16 @@
       <!-- SETTINGS VIEW -->
       <section class="view-section" id="view-settings">
         <div class="settings-tabs" role="tablist" aria-label="Settings Sections">
-          <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="appearance">Appearance</button>
-          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about">About You</button>
-          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="jira">Jira Integration</button>
-          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="prompts">LLM Prompts</button>
-          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="dev">Developer &amp; Testing</button>
+          <button type="button" class="settings-tab active" role="tab" aria-selected="true"
+            data-settings-tab="appearance">Appearance</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about">About
+            You</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="jira">Jira
+            Integration</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="prompts">LLM
+            Prompts</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="dev">Developer
+            &amp; Testing</button>
         </div>
 
         <div class="settings-canvas">
@@ -969,8 +986,10 @@
                   <div class="settings-row-hint">Group intent cards under collapsible Product/Theme headers.</div>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Intent By Product/Theme">
-                  <button type="button" class="seg-btn" data-pref-key="intentGroupByProduct" data-pref-val="false">Off</button>
-                  <button type="button" class="seg-btn" data-pref-key="intentGroupByProduct" data-pref-val="true">On</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByProduct"
+                    data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByProduct"
+                    data-pref-val="true">On</button>
                 </div>
               </div>
               <div class="settings-row">
@@ -979,8 +998,10 @@
                   <div class="settings-row-hint">Group intent cards chronologically by SDLC Stage.</div>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Intent By Stage">
-                  <button type="button" class="seg-btn" data-pref-key="intentGroupByStage" data-pref-val="false">Off</button>
-                  <button type="button" class="seg-btn" data-pref-key="intentGroupByStage" data-pref-val="true">On</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByStage"
+                    data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="intentGroupByStage"
+                    data-pref-val="true">On</button>
                 </div>
               </div>
               <div class="settings-row">
@@ -1006,8 +1027,10 @@
                   <div class="settings-row-hint">Group roadmap rows under Product/Theme swimlanes.</div>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Roadmap By Product/Theme">
-                  <button type="button" class="seg-btn" data-pref-key="roadmapGroupByProduct" data-pref-val="false">Off</button>
-                  <button type="button" class="seg-btn" data-pref-key="roadmapGroupByProduct" data-pref-val="true">On</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapGroupByProduct"
+                    data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapGroupByProduct"
+                    data-pref-val="true">On</button>
                 </div>
               </div>
               <div class="settings-row">
@@ -1016,8 +1039,10 @@
                   <div class="settings-row-hint">Use condensed row heights on the roadmap timeline.</div>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Roadmap Compact">
-                  <button type="button" class="seg-btn" data-pref-key="roadmapCompressed" data-pref-val="false">Off</button>
-                  <button type="button" class="seg-btn" data-pref-key="roadmapCompressed" data-pref-val="true">On</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapCompressed"
+                    data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapCompressed"
+                    data-pref-val="true">On</button>
                 </div>
               </div>
               <div class="settings-row">
@@ -1026,7 +1051,8 @@
                   <div class="settings-row-hint">Include completed intents on the roadmap timeline.</div>
                 </div>
                 <div class="segmented-control" role="group" aria-label="Roadmap Show Done">
-                  <button type="button" class="seg-btn" data-pref-key="roadmapShowDone" data-pref-val="false">Off</button>
+                  <button type="button" class="seg-btn" data-pref-key="roadmapShowDone"
+                    data-pref-val="false">Off</button>
                   <button type="button" class="seg-btn" data-pref-key="roadmapShowDone" data-pref-val="true">On</button>
                 </div>
               </div>
@@ -1037,7 +1063,8 @@
             <article class="settings-card">
               <div class="settings-card-header">
                 <h2 class="settings-card-title">About You</h2>
-                <p class="settings-card-desc">Set your default PM info used across new intents and discovery sessions.</p>
+                <p class="settings-card-desc">Set your default PM info used across new intents and discovery sessions.
+                </p>
               </div>
               <div class="settings-form-grid">
                 <div class="form-group">
@@ -1059,7 +1086,8 @@
             <article class="settings-card" id="settings-jira-card">
               <div class="settings-card-header">
                 <h2 class="settings-card-title">Jira Integration</h2>
-                <p class="settings-card-desc">Configure direct browser sync or import a <code>jira.json</code> export.</p>
+                <p class="settings-card-desc">Configure direct browser sync or import a <code>jira.json</code> export.
+                </p>
               </div>
               <div class="jira-adapter-banner hidden" id="jira-settings-adapter-banner" role="status"></div>
               <div class="settings-form-grid">
@@ -1077,7 +1105,8 @@
                   <div class="form-group">
                     <label for="jira-jql">JQL Query</label>
                     <input type="text" id="jira-jql" placeholder="assignee = currentUser() ORDER BY updated DESC" />
-                    <span class="settings-row-hint">Used by Sync Jira to fetch up to 50 issues for all Jira widgets. Filter by project, sprint, or <code>statusCategory != Done</code> to exclude old tickets.</span>
+                    <span class="settings-row-hint">Used by Sync Jira to fetch up to 50 issues for all Jira widgets.
+                      Filter by project, sprint, or <code>statusCategory != Done</code> to exclude old tickets.</span>
                   </div>
                   <div class="form-group">
                     <label for="jira-token">API Token / PAT</label>
@@ -1086,8 +1115,10 @@
                 </div>
                 <div class="settings-actions-row">
                   <div class="settings-inline-btns">
-                    <button type="button" class="btn btn-primary btn-sm" id="btn-jira-fetch">Save &amp; Fetch Now</button>
-                    <button type="button" class="btn btn-secondary btn-sm" id="btn-jira-import-file">Import jira.json</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-jira-fetch">Save &amp; Fetch
+                      Now</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-jira-import-file">Import
+                      jira.json</button>
                     <input type="file" id="jira-file-input" accept=".json,application/json" hidden />
                   </div>
                   <span class="settings-status-text" id="jira-fetch-error"></span>
@@ -1100,7 +1131,8 @@
             <article class="settings-card">
               <div class="settings-card-header">
                 <h2 class="settings-card-title">LLM Prompts</h2>
-                <p class="settings-card-desc">Customize the prompt title and markdown templates copied to Gemini across Discovery, Problems &amp; Opportunities, and Solutions.</p>
+                <p class="settings-card-desc">Customize the prompt title and markdown templates copied to Gemini across
+                  Discovery, Problems &amp; Opportunities, and Solutions.</p>
               </div>
               <div id="settings-prompts-root" class="prompt-settings-root"></div>
             </article>
@@ -1118,7 +1150,8 @@
                   <div class="settings-row-hint">Clear cached Jira issues from local storage.</div>
                 </div>
                 <div class="settings-inline-btns">
-                  <button type="button" class="btn btn-sm btn-danger-ghost" id="btn-jira-cmd-clear">Clear Cached Issues</button>
+                  <button type="button" class="btn btn-sm btn-danger-ghost" id="btn-jira-cmd-clear">Clear Cached
+                    Issues</button>
                 </div>
               </div>
             </article>
@@ -1148,8 +1181,10 @@
             <label for="jira-create-priority-btn">Priority</label>
             <input type="hidden" id="jira-create-priority" value="Medium" />
             <div class="jira-prio-select" id="jira-prio-select">
-              <button type="button" class="jira-prio-trigger" id="jira-create-priority-btn" aria-haspopup="listbox" aria-expanded="false"></button>
-              <ul class="jira-prio-menu hidden" id="jira-create-priority-menu" role="listbox" aria-label="Priority"></ul>
+              <button type="button" class="jira-prio-trigger" id="jira-create-priority-btn" aria-haspopup="listbox"
+                aria-expanded="false"></button>
+              <ul class="jira-prio-menu hidden" id="jira-create-priority-menu" role="listbox" aria-label="Priority">
+              </ul>
             </div>
           </div>
         </div>
@@ -1159,15 +1194,10 @@
         </div>
         <div class="form-group">
           <label for="jira-create-desc" id="jira-create-desc-label">Description</label>
-          <div
-            id="jira-create-desc"
-            class="intent-rich-editor"
-            contenteditable="true"
-            role="textbox"
-            aria-multiline="true"
-            aria-labelledby="jira-create-desc-label"
-            data-placeholder="Acceptance criteria, context, links... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
-          ></div>
+          <div id="jira-create-desc" class="intent-rich-editor" contenteditable="true" role="textbox"
+            aria-multiline="true" aria-labelledby="jira-create-desc-label"
+            data-placeholder="Acceptance criteria, context, links... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)">
+          </div>
         </div>
         <div class="modal-footer">
           <span class="error-text" id="jira-create-status"></span>
@@ -1232,12 +1262,8 @@
       </p>
       <div class="form-group">
         <label for="notes-import-input">Meetings</label>
-        <textarea
-          id="notes-import-input"
-          class="notes-import-textarea"
-          rows="4"
-          placeholder="Standup; 1:1 with Alex; Billing Review"
-        ></textarea>
+        <textarea id="notes-import-input" class="notes-import-textarea" rows="4"
+          placeholder="Standup; 1:1 with Alex; Billing Review"></textarea>
       </div>
       <div class="form-group" style="max-width: 180px;">
         <label for="notes-import-date">Date</label>
@@ -1277,13 +1303,8 @@
   <!-- Command Palette Modal -->
   <div class="modal-backdrop hidden" id="cmd-modal">
     <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="Command Palette">
-      <input
-        type="text"
-        id="cmd-input"
-        class="cmd-input"
-        placeholder="Type a command... (e.g. new, export, today, theme)"
-        autocomplete="off"
-      />
+      <input type="text" id="cmd-input" class="cmd-input"
+        placeholder="Type a command... (e.g. new, export, today, theme)" autocomplete="off" />
       <ul class="cmd-list" id="cmd-list"></ul>
     </div>
   </div>
@@ -1326,10 +1347,12 @@
       <div class="discovery-drawer-header">
         <div class="discovery-drawer-badges" id="discovery-detail-badges"></div>
         <div class="discovery-drawer-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-detail">✦ Analyze with Gemini</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-gemini-detail">✦ Analyze with
+            Gemini</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-discovery-detail">Edit</button>
           <button type="button" class="btn btn-danger btn-sm" id="btn-delete-discovery-detail">Delete</button>
-          <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-detail" aria-label="Close detail">✕</button>
+          <button type="button" class="btn btn-xs btn-ghost" id="btn-close-discovery-detail"
+            aria-label="Close detail">✕</button>
         </div>
       </div>
       <h2 id="discovery-detail-title" class="discovery-drawer-title"></h2>
@@ -1353,10 +1376,12 @@
       <div class="discovery-drawer-section" id="discovery-detail-analysis-wrap">
         <h4>Analyzed Results</h4>
         <div class="form-group" style="margin-bottom: 0;">
-          <textarea id="discovery-analyzed-results" rows="4" placeholder="Paste minified JSON from Gemini..."></textarea>
+          <textarea id="discovery-analyzed-results" rows="4"
+            placeholder="Paste minified JSON from Gemini..."></textarea>
         </div>
         <div class="settings-actions-row" style="margin-top: 8px; display: flex; align-items: center; gap: 10px;">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-ingest-analysis-data">Ingest Analysis Data</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ingest-analysis-data">Ingest Analysis
+            Data</button>
           <span class="settings-status-text" id="discovery-ingest-status" role="status"></span>
         </div>
       </div>
@@ -1386,7 +1411,8 @@
         </div>
         <div class="form-group">
           <label for="discovery-form-title">Title</label>
-          <input type="text" id="discovery-form-title" required placeholder="e.g. PMs spend 30m/week reconciling sprint scope" />
+          <input type="text" id="discovery-form-title" required
+            placeholder="e.g. PMs spend 30m/week reconciling sprint scope" />
         </div>
         <div class="discovery-form-grid-3">
           <div class="form-group">
@@ -1433,15 +1459,10 @@
         </div>
         <div class="form-group">
           <label for="discovery-form-raw" id="discovery-form-raw-label">Raw Notes</label>
-          <div
-            id="discovery-form-raw"
-            class="note-rich-editor discovery-form-raw-editor"
-            contenteditable="true"
-            role="textbox"
-            aria-multiline="true"
-            aria-labelledby="discovery-form-raw-label"
-            data-placeholder="Quotes, observations, context, links... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists, Tab to indent)"
-          ></div>
+          <div id="discovery-form-raw" class="note-rich-editor discovery-form-raw-editor" contenteditable="true"
+            role="textbox" aria-multiline="true" aria-labelledby="discovery-form-raw-label"
+            data-placeholder="Quotes, observations, context, links... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists, Tab to indent)">
+          </div>
         </div>
         <div class="modal-footer">
           <span class="error-text" id="discovery-form-error"></span>
@@ -1498,15 +1519,10 @@
         </div>
         <div class="form-group">
           <label for="opp-form-summary" id="opp-form-summary-label">Summary / Framing</label>
-          <div
-            id="opp-form-summary"
-            class="intent-rich-editor"
-            contenteditable="true"
-            role="textbox"
-            aria-multiline="true"
-            aria-labelledby="opp-form-summary-label"
-            data-placeholder="Who experiences this, how often, and why it matters... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
-          ></div>
+          <div id="opp-form-summary" class="intent-rich-editor" contenteditable="true" role="textbox"
+            aria-multiline="true" aria-labelledby="opp-form-summary-label"
+            data-placeholder="Who experiences this, how often, and why it matters... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)">
+          </div>
         </div>
         <div class="form-group">
           <label for="opp-form-tags">Tags (comma-separated, optional)</label>
@@ -1584,7 +1600,8 @@
         </div>
         <div class="form-group">
           <label for="backlog-form-status-notes">Status Notes</label>
-          <input type="text" id="backlog-form-status-notes" placeholder="e.g. Waiting on calendar reply, deferred until Q2..." />
+          <input type="text" id="backlog-form-status-notes"
+            placeholder="e.g. Waiting on calendar reply, deferred until Q2..." />
         </div>
         <div class="discovery-form-grid-2">
           <div class="form-group">
@@ -1595,28 +1612,17 @@
             <label for="backlog-form-problem-search">Linked Problems &amp; Opportunities</label>
             <div id="backlog-form-problems-chips" class="idea-detail-chips"></div>
             <div class="idea-problem-picker">
-              <input
-                type="text"
-                id="backlog-form-problem-search"
-                class="ideas-input"
-                placeholder="Link problem or opportunity..."
-                autocomplete="off"
-              />
+              <input type="text" id="backlog-form-problem-search" class="ideas-input"
+                placeholder="Link problem or opportunity..." autocomplete="off" />
               <div id="backlog-problem-suggestions" class="idea-problem-suggestions hidden" role="listbox"></div>
             </div>
           </div>
         </div>
         <div class="form-group">
           <label for="backlog-form-notes" id="backlog-form-notes-label">Prep Notes</label>
-          <div
-            id="backlog-form-notes"
-            class="intent-rich-editor"
-            contenteditable="true"
-            role="textbox"
-            aria-multiline="true"
-            aria-labelledby="backlog-form-notes-label"
-            data-placeholder="Questions to ask, context... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"
-          ></div>
+          <div id="backlog-form-notes" class="intent-rich-editor" contenteditable="true" role="textbox"
+            aria-multiline="true" aria-labelledby="backlog-form-notes-label"
+            data-placeholder="Questions to ask, context... (Ctrl+B bold, Ctrl+I italic, - or 1. for lists)"></div>
         </div>
         <div class="modal-footer">
           <span></span>
@@ -1694,13 +1700,16 @@
   </div>
 
   <!-- Media Lightbox Modal -->
-  <div class="modal-backdrop media-lightbox-backdrop hidden" id="media-lightbox-modal" role="dialog" aria-modal="true" aria-label="Image Preview">
+  <div class="modal-backdrop media-lightbox-backdrop hidden" id="media-lightbox-modal" role="dialog" aria-modal="true"
+    aria-label="Image Preview">
     <div class="media-lightbox-content">
-      <button type="button" class="btn btn-xs btn-ghost media-lightbox-close" id="btn-close-media-lightbox" aria-label="Close preview">✕</button>
+      <button type="button" class="btn btn-xs btn-ghost media-lightbox-close" id="btn-close-media-lightbox"
+        aria-label="Close preview">✕</button>
       <img id="media-lightbox-img" src="" alt="Expanded note image" />
     </div>
   </div>
 
   <script defer src="app.js"></script>
 </body>
+
 </html>

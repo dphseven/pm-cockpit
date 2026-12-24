@@ -50,7 +50,7 @@ export function setBootState(next) {
 }
 
 export const store = {
-  state: { operatingFocus: "", intents: [] },
+  state: { intents: [] },
   todosState: { todos: [] },
   notesState: { notes: [] },
   discoveryState: { entries: [], backlog: [] },
@@ -221,7 +221,6 @@ export const els = {
   btnNewPrimary: document.getElementById("btn-new-intent"),
   btnImportMeetingsOpen: document.getElementById("btn-import-meetings-open"),
   importMeetingsModal: document.getElementById("import-meetings-modal"),
-  focusInput: document.getElementById("operating-focus-input"),
   searchInput: document.getElementById("intent-search"),
   horizonBtns: document.querySelectorAll("#horizon-filters .seg-btn"),
   statusBtns: document.querySelectorAll("#status-filters .pill"),

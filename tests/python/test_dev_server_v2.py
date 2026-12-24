@@ -127,13 +127,12 @@ class DevServerV2Tests(unittest.TestCase):
 
         s4, intent = self.request("POST", "/api/collection/intent/items", {"title": "Harden Port"})
         self.assertEqual(s4, 201)
-        s5, focus = self.request(
+        s5, _ = self.request(
             "PATCH",
             "/api/collection/intent",
             {"expectedUpdatedAt": "", "operatingFocus": "Zero data loss"},
         )
-        self.assertEqual(s5, 200)
-        self.assertEqual(focus["operatingFocus"], "Zero data loss")
+        self.assertEqual(s5, 404)
 
         # Cleanup soft-deletes
         self.assertEqual(self.request("DELETE", f"/api/collection/discovery/entries/{entry['id']}")[0], 200)

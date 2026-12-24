@@ -260,7 +260,7 @@ export async function promoteIdeaToIntent(ideaId) {
       ideas[ideaIdx] = normalizeIdeaItem(result.idea);
     }
     if (result.intent && typeof result.intent === "object") {
-      if (!store.state) store.state = { operatingFocus: "", intents: [] };
+      if (!store.state) store.state = { intents: [] };
       if (!Array.isArray(store.state.intents)) store.state.intents = [];
       if (!store.state.intents.some((it) => it && it.id === result.intent.id)) {
         store.state.intents.unshift(result.intent);

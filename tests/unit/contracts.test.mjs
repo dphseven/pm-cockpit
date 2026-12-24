@@ -66,7 +66,7 @@ describe("core/contracts", () => {
         backlog: [{ id: "b1", title: "Lead" }],
       };
       assert.deepEqual(validateCollectionGetResponse("discovery", disc), disc);
-      const intent = { operatingFocus: "Ship", intents: [{ id: "in1", title: "V2" }] };
+      const intent = { intents: [{ id: "in1", title: "V2" }] };
       assert.deepEqual(validateCollectionGetResponse("intent", intent), intent);
       assert.deepEqual(validateCollectionGetResponse("profile", { name: "PM", team: "Core" }), {
         name: "PM",
