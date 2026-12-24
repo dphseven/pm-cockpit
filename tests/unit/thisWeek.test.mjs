@@ -127,6 +127,8 @@ describe("This Week dashboard", () => {
       assert.equal(formatWeekDateLabel(null), "");
       assert.equal(formatWeekDateLabel("not-a-date"), "");
       assert.equal(formatWeekDateLabel("2026/12/24"), "");
+      assert.equal(formatWeekDateLabel("2026-12-24x"), "");
+      assert.equal(formatWeekDateLabel("2026-02-31"), "");
     });
   });
 
@@ -178,10 +180,11 @@ describe("This Week dashboard", () => {
         { id: "1", text: "Finalize roadmap deck", starred: true, priority: "P0", status: "doing", targetDate: "2026-12-24" },
         { id: "2", text: undefined, starred: true, priority: "P0", status: "todo", targetDate: "" },
       ];
-      assert.deepEqual(selectStarredP0Todos(todos, "DECK").map((t) => t.id), ["1"]);
+      assert.deepEqual(selectStarredP0Todos(todos, "  DECK  ").map((t) => t.id), ["1"]);
       assert.deepEqual(selectStarredP0Todos(todos, "2026-12-24").map((t) => t.id), ["1"]);
       assert.deepEqual(selectStarredP0Todos(todos, "doing").map((t) => t.id), ["1"]);
       assert.deepEqual(selectStarredP0Todos(todos, "missing"), []);
+      assert.equal(selectStarredP0Todos(todos, "   ").length, 2);
     });
   });
 
@@ -197,6 +200,8 @@ describe("This Week dashboard", () => {
             { id: "1", title: "Before", date: "2026-12-20", starred: true },
             { id: "2", title: "After", date: "2026-12-28", starred: true },
             { id: "3", title: "Unstarred", date: "2026-12-22", starred: false },
+            { id: "4", title: "Malformed", date: "2026-12-22x", starred: true },
+            { id: "5", title: "Rollover", date: "2026-02-31", starred: true },
           ],
           week
         ),
@@ -431,13 +436,13 @@ describe("This Week dashboard", () => {
       assert.match(discoveryEl.innerHTML, /PM · Interview · Search/);
       assert.match(discoveryEl.innerHTML, /is-overdue/);
 
-      // Compute actual week dates so notes fall inside current Mon–Sun week (including malformed suffix fallback)
+      // Compute actual week dates so notes fall inside current Mon–Sun week
       const week = getCurrentWeekBounds();
-      const rawFallbackDate = `${week.start}x`;
       store.notesState = {
         notes: [
-          { id: "n2", title: "", date: rawFallbackDate, starred: true },
+          { id: "n2", title: "", date: week.start, starred: true },
           { id: "n3", title: "Weekly Wrap", date: week.end, starred: true },
+          { id: "n4", title: "Malformed", date: `${week.start}x`, starred: true },
         ],
       };
       // Ensure non-today fallback label branch is exercised
@@ -453,7 +458,7 @@ describe("This Week dashboard", () => {
 
       assert.match(meetingsEl.innerHTML, /2 meetings/);
       assert.match(meetingsEl.innerHTML, /Untitled Meeting/);
-      assert.ok(meetingsEl.innerHTML.includes(rawFallbackDate));
+      assert.doesNotMatch(meetingsEl.innerHTML, /Malformed/);
       assert.match(discoveryEl.innerHTML, /3 items/);
       assert.match(discoveryEl.innerHTML, /Untitled item/);
       assert.match(discoveryEl.innerHTML, /is-today/);
