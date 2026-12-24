@@ -771,6 +771,31 @@ export function getLinkedProblemsAndIdeasForDiscovery(entry, problems = [], idea
   };
 }
 
+export function isDiscoveryEntryAnalyzed(entry, backlog = [], problems = []) {
+  if (!entry || !entry.id) return false;
+  const linkedBacklog = (Array.isArray(backlog) ? backlog : []).find(
+    (b) => b && ((entry.backlogId && b.id === entry.backlogId) || b.discoveryId === entry.id)
+  );
+  if (linkedBacklog?.status === "Analyzed") return true;
+  return (Array.isArray(problems) ? problems : []).some(
+    (p) =>
+      p &&
+      Array.isArray(p.linkedDiscovery) &&
+      p.linkedDiscovery.some((l) => l && l.discoveryId === entry.id)
+  );
+}
+
+function syncDiscoveryDetailAnalysisVisibility(entry) {
+  const analysisWrap = document.getElementById("discovery-detail-analysis-wrap");
+  if (!analysisWrap) return;
+  const analyzed = isDiscoveryEntryAnalyzed(
+    entry,
+    store.discoveryState?.backlog || [],
+    store.problemsState?.problems || []
+  );
+  analysisWrap.classList.toggle("hidden", analyzed);
+}
+
 function renderDiscoveryDetailLinks(entry) {
   const problemsWrap = document.getElementById("discovery-detail-problems-wrap");
   const problemsEl = document.getElementById("discovery-detail-problems");
@@ -860,6 +885,7 @@ export function openDiscoveryDetail(id) {
   if (summaryEl) summaryEl.textContent = entry.summary || "No summary provided.";
 
   renderDiscoveryDetailLinks(entry);
+  syncDiscoveryDetailAnalysisVisibility(entry);
 
   const tags = entry.tags || [];
   if (tagsWrap && tagsEl) {
@@ -1249,6 +1275,7 @@ export function bindDiscoveryEvents() {
       renderDiscovery();
       scheduleCompletedBacklogHide(linkedBacklog.id);
     }
+    syncDiscoveryDetailAnalysisVisibility(entry);
     if (statusEl) {
       const summaryNote = summarySaved ? " + Key Takeaways" : "";
       statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies)${summaryNote} ✓`;

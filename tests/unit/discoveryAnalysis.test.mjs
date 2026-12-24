@@ -8,6 +8,7 @@ globalThis.document = globalThis.document || {
 
 const {
   buildGeminiEntryPrompt,
+  isDiscoveryEntryAnalyzed,
   parseDiscoveryAnalysisPayloads,
 } = await import("../../cockpit-app/src/planes/discovery.js");
 
@@ -182,5 +183,28 @@ describe("discovery analysis prompt & ingestion", () => {
     assert.equal(result.summary, "");
     assert.equal(result.items[0].source, "");
     assert.equal(result.items[0].linkedDiscovery[0].discoveryId, "");
+  });
+
+  it("isDiscoveryEntryAnalyzed detects Analyzed backlog items and linked problems", () => {
+    const entry = { id: "disc-1", backlogId: "bl-1" };
+    assert.equal(isDiscoveryEntryAnalyzed(null, [], []), false);
+    assert.equal(isDiscoveryEntryAnalyzed(entry, [{ id: "bl-1", status: "Ready for Analysis" }], []), false);
+    assert.equal(isDiscoveryEntryAnalyzed(entry, [{ id: "bl-1", status: "Analyzed" }], []), true);
+    assert.equal(
+      isDiscoveryEntryAnalyzed({ id: "disc-2" }, [{ id: "bl-2", discoveryId: "disc-2", status: "Analyzed" }], []),
+      true
+    );
+    assert.equal(
+      isDiscoveryEntryAnalyzed({ id: "disc-3" }, [], [
+        { id: "prob-1", linkedDiscovery: [{ discoveryId: "disc-3", relation: "supports", note: "" }] },
+      ]),
+      true
+    );
+    assert.equal(
+      isDiscoveryEntryAnalyzed({ id: "disc-4" }, [], [
+        { id: "prob-1", linkedDiscovery: [{ discoveryId: "other", relation: "supports", note: "" }] },
+      ]),
+      false
+    );
   });
 });
