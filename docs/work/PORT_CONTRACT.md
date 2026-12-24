@@ -53,10 +53,10 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 | `todos` | Array-based | `personalDataDir` | `TodoItem[]` |
 | `problems` | Array-based | `teamBrainDir` | `ProblemItem[]` |
 | `ideas` | Array-based | `personalDataDir` | `IdeaItem[]` |
-| `discovery` | Nested | `teamBrainDir` | `{ weeklyTarget, quarterlyTarget, updatedAt, entries: [], backlog: [] }` |
+| `discovery` | Nested | `teamBrainDir` | `{ updatedAt, entries: [], backlog: [] }` |
 | `intent` | Nested | `personalDataDir` | `{ operatingFocus, updatedAt, intents: [] }` |
 | `profile` | Singleton | `personalDataDir` | `{ name, sprintEndDate, team, updatedAt }` |
-| `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, updatedAt }` |
+| `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, discovery: { weeklyTarget, quarterlyTarget }, updatedAt }` |
 | `prompts` | Singleton | `personalDataDir` | `{ updatedAt, templates: { [promptId]: { title?, body? } } }` |
 | `jira` | Singleton | `personalDataDir` | `{ config, issues, lastSyncedAt, syncSource, updatedAt }` |
 
@@ -87,8 +87,8 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
   - `POST /api/collection/discovery/backlog` → `201 Created` (requires `title`)
   - `PATCH /api/collection/discovery/backlog/<id>` → `200 OK` (requires `expectedUpdatedAt`)
   - `DELETE /api/collection/discovery/backlog/<id>` → `200 OK` (soft-delete)
-- **Top-Level Targets:**
-  - `PATCH /api/collection/discovery` → `200 OK` (updates `weeklyTarget`, `quarterlyTarget`; requires `expectedUpdatedAt`; returns updated `{ weeklyTarget, quarterlyTarget, updatedAt }`).
+- **Top-Level Targets (Deprecated):**
+  - `PATCH /api/collection/discovery` → `200 OK` (deprecated: discovery cadence targets moved to `prefs.discovery` (`{ weeklyTarget, quarterlyTarget }`) and are now saved via `PATCH /api/collection/prefs`. Still supported temporarily for backward compatibility; updates `weeklyTarget`, `quarterlyTarget`, requires `expectedUpdatedAt`, returns updated `{ weeklyTarget, quarterlyTarget, updatedAt }`).
 
 ### C. Nested Collection: `intent`
 - **Items (`intent.intents[]`):**
@@ -157,8 +157,8 @@ Executes Idea-to-Intent promotion atomically under the server data lock (`DATA_L
 - **`todos[]`:** Required `id`, `text`. Optional `html` (sanitized), `done` (boolean), `starred` (boolean), `priority` (`"P0" | "P1" | "P2" | "someday" | "none"`), `targetDate` (`YYYY-MM-DD`), `sourceNoteId`, `sourceNoteTitle`, `createdAt`, `updatedAt`.
 - **`problems[]`:** Required `id`, `title`. Optional `summary`, `type` (`"Problem" | "Opportunity"`), `origin` (`"Customer Discovery" | "Internal Stakeholder"`), `source`, `status` (`"New" | "Validated" | "Addressed" | "Parked"`), `linkedDiscovery` (`Array<{ discoveryId, relation: "supports" | "contradicts", note }>`), `linkedIntentIds` (`string[]`), `tags` (`string[]`), `createdAt`, `updatedAt`.
 - **`ideas[]`:** Required `id`, `title`. Optional `description`, `status` (`"New" | "Exploring" | "Ready" | "Promoted" | "Archived"`), `problemIds` (`string[]`), `tags` (`string[]`), `promotedIntentId`, `promotedAt`, `createdAt`, `updatedAt`.
-- **`discovery.entries[]`:** Required `id`, `title`, `date` (`YYYY-MM-DD`). Optional `persona`, `type`, `pm`, `summary`, `rawNotes`, `rawHtml`, `linkedProblems` (`string[]`), `tags` (`string[]`), `backlogId`, `sourceNoteId`, `createdAt`, `updatedAt`.
-- **`discovery.backlog[]`:** Required `id`, `title`. Optional `topic`, `persona`, `type`, `pm`, `status`, `scheduledDate`, `notes`, `linkedProblems` (`string[]`), `discoveryId`, `noteId`, `createdAt`, `updatedAt`.
+- **`discovery.entries[]`:** Required `id`, `title`, `date` (`YYYY-MM-DD`). Optional `persona`, `type`, `pm`, `summary`, `rawNotes` (Markdown `string`, converted to/from HTML at the editor boundary), `rawHtml` (legacy/image-fallback only), `linkedProblems` (`string[]`), `tags` (`string[]`), `backlogId`, `sourceNoteId`, `createdAt`, `updatedAt`.
+- **`discovery.backlog[]`:** Required `id`, `title`. Optional `topic`, `persona`, `type`, `pm`, `status` (`"New" | "Needs Scheduling" | "Scheduled" | "Notes Captured" | "Analyzed" | "Deferred" | "Canceled" | "Declined"`), `statusNotes` (`string`), `scheduledDate`, `notes`, `linkedProblems` (`string[]`), `discoveryId`, `noteId`, `createdAt`, `updatedAt`.
 - **`intent.intents[]`:** Required `id`, `title`. Optional `start`, `end`, `sdlcStage`, `status`, `product`, `team`, `engLead`, `why`, `scope`, `waitingOn`, `docs` (`Array<{ name, url }>`), `epics` (`Array<string | { key, summary }>`), `sourceIdeaId` (`string`), `problemIds` (`string[]`), `createdAt`, `updatedAt`.
 
 ---

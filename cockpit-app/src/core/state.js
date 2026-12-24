@@ -53,7 +53,7 @@ export const store = {
   state: { operatingFocus: "", intents: [] },
   todosState: { todos: [] },
   notesState: { notes: [] },
-  discoveryState: { weeklyTarget: 2, quarterlyTarget: 25, entries: [], backlog: [] },
+  discoveryState: { entries: [], backlog: [] },
   problemsState: { problems: [] },
   ideasState: { ideas: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
@@ -70,6 +70,7 @@ const DEFAULT_VIEW_PREFS = {
   roadmapShowDone: true,
   roadmapGroupByProduct: false,
   todoSortMode: "importance",
+  discovery: { weeklyTarget: 2, quarterlyTarget: 25 },
 };
 
 export function applyViewPrefs(parsed) {
@@ -82,6 +83,12 @@ export function applyViewPrefs(parsed) {
   if (typeof parsed.roadmapGroupByProduct === "boolean") ui.roadmapGroupByProduct = parsed.roadmapGroupByProduct;
   if (parsed.todoSortMode === "urgency" || parsed.todoSortMode === "importance") {
     ui.todoSortMode = parsed.todoSortMode;
+  }
+  if (parsed.discovery && typeof parsed.discovery === "object") {
+    const weekly = Number(parsed.discovery.weeklyTarget);
+    const quarterly = Number(parsed.discovery.quarterlyTarget);
+    if (Number.isFinite(weekly) && weekly > 0) ui.discoveryWeeklyTarget = weekly;
+    if (Number.isFinite(quarterly) && quarterly > 0) ui.discoveryQuarterlyTarget = quarterly;
   }
 }
 
@@ -114,9 +121,13 @@ export async function loadViewPrefs() {
       roadmapShowDone: ui.roadmapShowDone,
       roadmapGroupByProduct: ui.roadmapGroupByProduct,
       todoSortMode: ui.todoSortMode,
+      discovery: {
+        weeklyTarget: ui.discoveryWeeklyTarget,
+        quarterlyTarget: ui.discoveryQuarterlyTarget,
+      },
     };
   }
-  return { ...DEFAULT_VIEW_PREFS };
+  return { ...DEFAULT_VIEW_PREFS, discovery: { ...DEFAULT_VIEW_PREFS.discovery } };
 }
 
 export const ui = {
@@ -164,6 +175,8 @@ export const ui = {
   discoveryProblemFilter: "",
   discoveryBacklogStatusFilter: "active",
   discoveryBacklogPmFilter: "all",
+  discoveryWeeklyTarget: DEFAULT_VIEW_PREFS.discovery.weeklyTarget,
+  discoveryQuarterlyTarget: DEFAULT_VIEW_PREFS.discovery.quarterlyTarget,
   selectedDiscoveryId: null,
   problemsTypeFilter: "all",
   problemsStatusFilter: "all",
@@ -179,7 +192,7 @@ export const ui = {
 };
 
 export async function saveViewPrefs() {
-  if (!prefsHooks.save) return;
+  if (!prefsHooks.save) return null;
   const updated = await prefsHooks.save({
     intentCompact: ui.intentCompact,
     intentGroupByProduct: ui.intentGroupByProduct,
@@ -188,11 +201,16 @@ export async function saveViewPrefs() {
     roadmapShowDone: ui.roadmapShowDone,
     roadmapGroupByProduct: ui.roadmapGroupByProduct,
     todoSortMode: ui.todoSortMode,
+    discovery: {
+      weeklyTarget: ui.discoveryWeeklyTarget,
+      quarterlyTarget: ui.discoveryQuarterlyTarget,
+    },
     expectedUpdatedAt: prefsUpdatedAt,
   });
   if (updated && typeof updated.updatedAt === "string") {
     prefsUpdatedAt = updated.updatedAt;
   }
+  return updated;
 }
 
 export const els = {

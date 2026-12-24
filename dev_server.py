@@ -33,14 +33,14 @@ MOCK_DATA_DIR = APP_DIR / "mock-data"
 DEFAULT_DEV_DATA_DIR = ROOT_DIR / ".dev-data"
 
 ALLOWED_COLLECTIONS = {
-    "discovery": {"weeklyTarget": 2, "quarterlyTarget": 25, "updatedAt": "", "entries": [], "backlog": []},
+    "discovery": {"updatedAt": "", "entries": [], "backlog": []},
     "problems": [],
     "ideas": [],
     "todos": [],
     "intent": {"operatingFocus": "", "updatedAt": "", "intents": []},
     "jira": {"config": {}, "issues": [], "lastSyncedAt": "", "syncSource": "", "updatedAt": ""},
     "profile": {"name": "", "sprintEndDate": "", "team": "", "updatedAt": ""},
-    "prefs": {"updatedAt": ""},
+    "prefs": {"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}, "updatedAt": ""},
     "prompts": {"updatedAt": "", "templates": {}},
 }
 
@@ -576,6 +576,8 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
                     )
                     return
                 if name == "discovery":
+                    # Deprecated: Discovery cadence targets moved to prefs.discovery;
+                    # kept temporarily for backward compatibility.
                     allowed = {"weeklyTarget", "quarterlyTarget"}
                     patch_fields = {k: v for k, v in patch_fields.items() if k in allowed}
                 elif name == "intent":

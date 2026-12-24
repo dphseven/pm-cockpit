@@ -20,8 +20,6 @@ import { store } from "../../cockpit-app/src/core/state.js";
 describe("planes/discovery", () => {
   it("normalizeDiscoveryState provides clean defaults and normalizes entries and backlog", () => {
     const state = normalizeDiscoveryState({
-      weeklyTarget: 3,
-      quarterlyTarget: 30,
       entries: [
         {
           id: "d1",
@@ -46,8 +44,8 @@ describe("planes/discovery", () => {
       ],
     });
 
-    assert.equal(state.weeklyTarget, 3);
-    assert.equal(state.quarterlyTarget, 30);
+    assert.equal("weeklyTarget" in state, false);
+    assert.equal("quarterlyTarget" in state, false);
     assert.equal(state.entries.length, 1);
     assert.deepEqual(state.entries[0].linkedProblems, ["Scope Drift", "Manual Sync"]);
     assert.deepEqual(state.entries[0].tags, ["q4", "workflow"]);
@@ -55,10 +53,17 @@ describe("planes/discovery", () => {
     assert.equal(state.backlog[0].status, "Scheduled");
   });
 
-  it("supports PM attachment, Cancelled/Declined/Deferred statuses, and Upcoming status filtering", () => {
-    for (const status of ["Cancelled", "Declined", "Deferred"]) {
-      assert.ok(BACKLOG_STATUSES.includes(status), `Expected ${status} in BACKLOG_STATUSES`);
-    }
+  it("supports PM attachment, aligned backlog statuses, and Upcoming status filtering", () => {
+    assert.deepEqual(BACKLOG_STATUSES, [
+      "New",
+      "Needs Scheduling",
+      "Scheduled",
+      "Notes Captured",
+      "Analyzed",
+      "Deferred",
+      "Canceled",
+      "Declined",
+    ]);
 
     const state = normalizeDiscoveryState({
       entries: [
@@ -67,27 +72,29 @@ describe("planes/discovery", () => {
       backlog: [
         { id: "b1", title: "Alex", status: "Needs Scheduling", pm: "Sarah Chen" },
         { id: "b2", title: "Blake", status: "Scheduled", pm: "Jordan Lee" },
-        { id: "b3", title: "Casey", status: "Completed" },
-        { id: "b4", title: "Devon", status: "Cancelled" },
+        { id: "b3", title: "Casey", status: "Analyzed" },
+        { id: "b4", title: "Devon", status: "Canceled" },
         { id: "b5", title: "Eli", status: "Declined" },
         { id: "b6", title: "Fran", status: "Deferred" },
+        { id: "b7", title: "Gale", status: "Notes Captured" },
+        { id: "b8", title: "Harper", status: "New" },
       ],
     });
 
     assert.equal(state.entries[0].pm, "Sarah Chen");
     assert.equal(state.backlog[0].pm, "Sarah Chen");
-    assert.equal(state.backlog[3].status, "Cancelled");
+    assert.equal(state.backlog[3].status, "Canceled");
     assert.equal(state.backlog[4].status, "Declined");
     assert.equal(state.backlog[5].status, "Deferred");
 
     const active = getFilteredBacklogItems(state.backlog, "active");
-    assert.deepEqual(active.map((b) => b.id), ["b1", "b2"]);
+    assert.deepEqual(active.map((b) => b.id), ["b1", "b2", "b7", "b8"]);
 
     const activeWithPending = getFilteredBacklogItems(state.backlog, "active", new Set(["b4"]));
-    assert.deepEqual(activeWithPending.map((b) => b.id), ["b1", "b2", "b4"]);
+    assert.deepEqual(activeWithPending.map((b) => b.id), ["b1", "b2", "b4", "b7", "b8"]);
 
     const all = getFilteredBacklogItems(state.backlog, "all");
-    assert.equal(all.length, 6);
+    assert.equal(all.length, 8);
 
     const deferred = getFilteredBacklogItems(state.backlog, "Deferred");
     assert.deepEqual(deferred.map((b) => b.id), ["b6"]);
@@ -96,7 +103,27 @@ describe("planes/discovery", () => {
     assert.deepEqual(byPm.map((b) => b.id), ["b1"]);
 
     const unassigned = getFilteredBacklogItems(state.backlog, "all", new Set(), "__unassigned__");
-    assert.deepEqual(unassigned.map((b) => b.id), ["b3", "b4", "b5", "b6"]);
+    assert.deepEqual(unassigned.map((b) => b.id), ["b3", "b4", "b5", "b6", "b7", "b8"]);
+  });
+
+  it("maps legacy backlog statuses on read and defaults unknown values to New", () => {
+    const state = normalizeDiscoveryState({
+      backlog: [
+        { id: "l1", title: "Old reached out", status: "Reached Out", statusNotes: "  Pinged on Slack  " },
+        { id: "l2", title: "Old scheduled", status: "Scheduled" },
+        { id: "l3", title: "Old completed", status: "Completed" },
+        { id: "l4", title: "Old cancelled", status: "Cancelled" },
+        { id: "l5", title: "Unknown", status: "Mystery" },
+        { id: "l6", title: "Missing" },
+      ],
+    });
+
+    assert.deepEqual(
+      state.backlog.map((b) => b.status),
+      ["Needs Scheduling", "Scheduled", "Analyzed", "Canceled", "New", "New"]
+    );
+    assert.equal(state.backlog[0].statusNotes, "Pinged on Slack");
+    assert.equal(state.backlog[1].statusNotes, "");
   });
 
   it("computeDiscoveryMetrics calculates Mon-Sun weekly cadence and quarterly total", () => {

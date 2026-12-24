@@ -62,7 +62,6 @@ describe("core/contracts", () => {
 
     it("validates discovery, intent, profile, prefs, jira", () => {
       const disc = {
-        weeklyTarget: 2,
         entries: [{ id: "d1", title: "Call", date: "2026-01-01" }],
         backlog: [{ id: "b1", title: "Lead" }],
       };
@@ -73,7 +72,13 @@ describe("core/contracts", () => {
         name: "PM",
         team: "Core",
       });
-      assert.deepEqual(validateCollectionGetResponse("prefs", { intentCompact: true }), { intentCompact: true });
+      assert.deepEqual(
+        validateCollectionGetResponse("prefs", {
+          intentCompact: true,
+          discovery: { weeklyTarget: 2, quarterlyTarget: 25 },
+        }),
+        { intentCompact: true, discovery: { weeklyTarget: 2, quarterlyTarget: 25 } }
+      );
       assert.deepEqual(validateCollectionGetResponse("jira", { config: {}, issues: [], lastSyncedAt: "" }), {
         config: {},
         issues: [],

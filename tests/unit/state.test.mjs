@@ -36,24 +36,36 @@ describe("core/state", () => {
       roadmapShowDone: false,
       roadmapGroupByProduct: true,
       todoSortMode: "urgency",
+      discovery: { weeklyTarget: 4, quarterlyTarget: 40 },
     });
     assert.equal(ui.intentCompact, true);
     assert.equal(ui.todoSortMode, "urgency");
-    applyViewPrefs({ todoSortMode: "importance" });
+    assert.equal(ui.discoveryWeeklyTarget, 4);
+    assert.equal(ui.discoveryQuarterlyTarget, 40);
+    applyViewPrefs({ todoSortMode: "importance", discovery: { weeklyTarget: 0, quarterlyTarget: -5 } });
     assert.equal(ui.todoSortMode, "importance");
-    applyViewPrefs({ intentCompact: "yes", todoSortMode: "bogus" });
+    assert.equal(ui.discoveryWeeklyTarget, 4);
+    assert.equal(ui.discoveryQuarterlyTarget, 40);
+    applyViewPrefs({ intentCompact: "yes", todoSortMode: "bogus", discovery: "bad" });
     assert.equal(ui.todoSortMode, "importance");
+    assert.equal(ui.discoveryWeeklyTarget, 4);
   });
 
   it("loadViewPrefs and saveViewPrefs delegate to registered prefs hooks", async () => {
     const fallback = await loadViewPrefs();
     assert.equal(typeof fallback.intentCompact, "boolean");
-    await saveViewPrefs(); // no-op when unregistered
+    assert.deepEqual(fallback.discovery, { weeklyTarget: 2, quarterlyTarget: 25 });
+    assert.equal(await saveViewPrefs(), null); // no-op when unregistered
 
     /** @type {any[]} */
     const savedPayloads = [];
     registerPrefsHooks({
-      load: async () => ({ intentCompact: true, todoSortMode: "urgency", updatedAt: "t1" }),
+      load: async () => ({
+        intentCompact: true,
+        todoSortMode: "urgency",
+        discovery: { weeklyTarget: 3, quarterlyTarget: 30 },
+        updatedAt: "t1",
+      }),
       save: async (payload) => {
         savedPayloads.push(payload);
         return { ...payload, updatedAt: "t2" };
@@ -62,10 +74,12 @@ describe("core/state", () => {
     const loaded = await loadViewPrefs();
     assert.equal(loaded.intentCompact, true);
     assert.equal(loaded.todoSortMode, "urgency");
+    assert.deepEqual(loaded.discovery, { weeklyTarget: 3, quarterlyTarget: 30 });
 
     await saveViewPrefs();
     assert.equal(savedPayloads.length, 1);
     assert.equal(savedPayloads[0].expectedUpdatedAt, "t1");
+    assert.deepEqual(savedPayloads[0].discovery, { weeklyTarget: 3, quarterlyTarget: 30 });
 
     await saveViewPrefs();
     assert.equal(savedPayloads[1].expectedUpdatedAt, "t2");

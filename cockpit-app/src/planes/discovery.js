@@ -14,8 +14,9 @@
 import { commandClient } from "../core/commandClient.js";
 import { searchLinkableProblems } from "../core/lineage.js";
 import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
-import { store, ui } from "../core/state.js";
+import { store, ui, saveViewPrefs } from "../core/state.js";
 import { escapeHtml, getLocalDateStr, copyTextWithFeedback } from "../core/utils.js";
+import { markdownToHtml, htmlToMarkdown } from "../core/markdown.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
 
@@ -30,15 +31,26 @@ function syncPersonaFieldVisibility(type, personaInput) {
   }
 }
 export const BACKLOG_STATUSES = [
+  "New",
   "Needs Scheduling",
-  "Reached Out",
   "Scheduled",
-  "Completed",
-  "Cancelled",
-  "Declined",
+  "Notes Captured",
+  "Analyzed",
   "Deferred",
+  "Canceled",
+  "Declined",
 ];
-export const TERMINAL_BACKLOG_STATUSES = new Set(["Completed", "Cancelled", "Declined", "Deferred"]);
+export const TERMINAL_BACKLOG_STATUSES = new Set(["Analyzed", "Deferred", "Canceled", "Declined"]);
+const LEGACY_BACKLOG_STATUS_MAP = {
+  "Reached Out": "Needs Scheduling",
+  Completed: "Analyzed",
+  Cancelled: "Canceled",
+};
+
+function normalizeBacklogStatus(rawStatus) {
+  const mapped = LEGACY_BACKLOG_STATUS_MAP[rawStatus] || rawStatus;
+  return BACKLOG_STATUSES.includes(mapped) ? mapped : "New";
+}
 const BACKLOG_STATUS_DEBOUNCE_MS = 900;
 const DEFAULT_WEEKLY_TARGET = 2;
 const DEFAULT_QUARTERLY_TARGET = 25;
@@ -146,7 +158,8 @@ function normalizeBacklogItem(item) {
     persona,
     type,
     pm: String(safe.pm || "").trim(),
-    status: BACKLOG_STATUSES.includes(safe.status) ? safe.status : "Needs Scheduling",
+    status: normalizeBacklogStatus(safe.status),
+    statusNotes: String(safe.statusNotes || "").trim(),
     scheduledDate: String(safe.scheduledDate || "").slice(0, 10),
     notes: String(safe.notes || ""),
     linkedProblems: Array.isArray(safe.linkedProblems)
@@ -162,18 +175,12 @@ function normalizeBacklogItem(item) {
 export function normalizeDiscoveryState(raw) {
   if (Array.isArray(raw)) {
     return {
-      weeklyTarget: DEFAULT_WEEKLY_TARGET,
-      quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
       entries: raw.map(normalizeEntry),
       backlog: [],
     };
   }
   const safe = raw && typeof raw === "object" ? raw : {};
-  const weekly = Number(safe.weeklyTarget);
-  const quarterly = Number(safe.quarterlyTarget);
   return {
-    weeklyTarget: Number.isFinite(weekly) && weekly > 0 ? weekly : DEFAULT_WEEKLY_TARGET,
-    quarterlyTarget: Number.isFinite(quarterly) && quarterly > 0 ? quarterly : DEFAULT_QUARTERLY_TARGET,
     updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
     entries: Array.isArray(safe.entries) ? safe.entries.map(normalizeEntry) : [],
     backlog: Array.isArray(safe.backlog) ? safe.backlog.map(normalizeBacklogItem) : [],
@@ -190,8 +197,6 @@ export async function loadDiscovery() {
     console.warn("Could not load discovery collection, starting empty.", err);
   }
   return {
-    weeklyTarget: DEFAULT_WEEKLY_TARGET,
-    quarterlyTarget: DEFAULT_QUARTERLY_TARGET,
     updatedAt: "",
     entries: [],
     backlog: [],
@@ -635,13 +640,14 @@ function renderInterviewBacklog() {
   }
 
   const rank = {
-    "Needs Scheduling": 0,
-    "Reached Out": 1,
+    New: 0,
+    "Needs Scheduling": 1,
     Scheduled: 2,
-    Deferred: 3,
-    Completed: 4,
-    Cancelled: 5,
-    Declined: 6,
+    "Notes Captured": 3,
+    Deferred: 4,
+    Analyzed: 5,
+    Canceled: 6,
+    Declined: 7,
   };
   backlog.sort((a, b) => {
     const r = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
@@ -653,7 +659,7 @@ function renderInterviewBacklog() {
 
   listEl.innerHTML = backlog
     .map((item) => {
-      const isDone = item.status === "Completed";
+      const isDone = item.status === "Analyzed";
       const isTerminal = TERMINAL_BACKLOG_STATUSES.has(item.status);
       const hasLinkedNote = Boolean(item.noteId && discoveryHooks.hasNoteById?.(item.noteId));
       return `
@@ -677,6 +683,7 @@ function renderInterviewBacklog() {
             </button>
             ${item.scheduledDate ? `<span class="discovery-backlog-date">${escapeHtml(formatDisplayDate(item.scheduledDate))}</span>` : ""}
           </div>
+          ${item.statusNotes ? `<div class="discovery-backlog-status-notes">${escapeHtml(item.statusNotes)}</div>` : ""}
           <div class="discovery-backlog-actions">
             <div class="discovery-backlog-btn-group">
               <button type="button" class="btn btn-xs btn-ghost" data-backlog-action="prep-note" title="${hasLinkedNote ? "Open linked interview note" : "Create prep note on scheduled date"}">
@@ -697,8 +704,8 @@ export function renderDiscovery() {
   const entries = store.discoveryState?.entries || [];
   const metrics = computeDiscoveryMetrics(
     entries,
-    store.discoveryState?.weeklyTarget,
-    store.discoveryState?.quarterlyTarget
+    ui.discoveryWeeklyTarget,
+    ui.discoveryQuarterlyTarget
   );
   renderPulseAndFilters(metrics);
   const filtered = getFilteredDiscoveryEntries();
@@ -706,63 +713,12 @@ export function renderDiscovery() {
   renderInterviewBacklog();
 }
 
-function formatInlineMarkdown(escapedLine) {
-  return escapedLine
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
-}
-
-function formatRawNotesToHtml(rawNotes) {
-  const text = String(rawNotes || "").trim();
-  if (!text) return "<p>No raw notes recorded.</p>";
-  const lines = text.split(/\r?\n/);
-  const parts = [];
-  let listType = null;
-
-  const closeList = () => {
-    if (listType) {
-      parts.push(`</${listType}>`);
-      listType = null;
-    }
-  };
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      closeList();
-      continue;
-    }
-    const ulMatch = /^[-*•]\s+(.+)$/.exec(line);
-    const olMatch = /^\d+\.\s+(.+)$/.exec(line);
-    if (ulMatch) {
-      if (listType !== "ul") {
-        closeList();
-        listType = "ul";
-        parts.push("<ul>");
-      }
-      parts.push(`<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]))}</li>`);
-      continue;
-    }
-    if (olMatch) {
-      if (listType !== "ol") {
-        closeList();
-        listType = "ol";
-        parts.push("<ol>");
-      }
-      parts.push(`<li>${formatInlineMarkdown(escapeHtml(olMatch[1]))}</li>`);
-      continue;
-    }
-    closeList();
-    const labelMatch = /^([A-Za-z][A-Za-z0-9 &/]{1,32}):\s*(.*)$/.exec(line);
-    if (labelMatch && !/^https?$/i.test(labelMatch[1])) {
-      const rest = labelMatch[2] ? ` ${formatInlineMarkdown(escapeHtml(labelMatch[2]))}` : "";
-      parts.push(`<p><strong>${escapeHtml(labelMatch[1])}:</strong>${rest}</p>`);
-    } else {
-      parts.push(`<p>${formatInlineMarkdown(escapeHtml(line))}</p>`);
-    }
-  }
-  closeList();
-  return sanitizeTodoHtml(parts.join(""));
+function formatRawNotesForDisplay(rawNotes, rawHtml) {
+  const safeHtml = rawHtml ? sanitizeTodoHtml(rawHtml) : "";
+  if (safeHtml.includes("<img")) return safeHtml;
+  const fromMarkdown = markdownToHtml(rawNotes);
+  if (fromMarkdown) return fromMarkdown;
+  return safeHtml;
 }
 
 export function getLinkedProblemsAndIdeasForDiscovery(entry, problems = [], ideas = []) {
@@ -906,7 +862,7 @@ export function openDiscoveryDetail(id) {
   }
 
   if (rawEl) {
-    rawEl.innerHTML = entry.rawHtml ? sanitizeTodoHtml(entry.rawHtml) : formatRawNotesToHtml(entry.rawNotes);
+    rawEl.innerHTML = formatRawNotesForDisplay(entry.rawNotes, entry.rawHtml) || "<p>No raw notes recorded.</p>";
   }
   modal?.classList.remove("hidden");
 }
@@ -953,19 +909,13 @@ export function openDiscoveryModal(prefill = null) {
     tagsInput.value = Array.isArray(prefill?.tags) ? prefill.tags.join(", ") : prefill?.tags || "";
   }
   if (rawInput) {
-    if (prefill?.rawHtml) {
-      rawInput.innerHTML = sanitizeTodoHtml(prefill.rawHtml);
-    } else if (prefill?.rawNotes) {
-      rawInput.innerHTML = formatRawNotesToHtml(prefill.rawNotes);
-    } else {
-      rawInput.innerHTML = "";
-    }
+    rawInput.innerHTML = formatRawNotesForDisplay(prefill?.rawNotes, prefill?.rawHtml);
   }
   const backlogGroup = document.getElementById("discovery-form-backlog-group");
   const backlogSelect = document.getElementById("discovery-form-backlog-select");
   if (backlogGroup && backlogSelect) {
     const unloggedBacklog = !isEdit && !prefill?.backlogId
-      ? (store.discoveryState?.backlog || []).filter((b) => b.status !== "Completed" && !b.discoveryId)
+      ? (store.discoveryState?.backlog || []).filter((b) => b.status !== "Analyzed" && !b.discoveryId)
       : [];
     if (unloggedBacklog.length > 0) {
       backlogSelect.innerHTML =
@@ -1045,6 +995,7 @@ export function openBacklogModal(item = null) {
   const topicInput = document.getElementById("backlog-form-topic");
   const typeInput = document.getElementById("backlog-form-type");
   const statusInput = document.getElementById("backlog-form-status");
+  const statusNotesInput = document.getElementById("backlog-form-status-notes");
   const dateInput = document.getElementById("backlog-form-date");
   const pmInput = document.getElementById("backlog-form-pm");
   const problemSearchInput = document.getElementById("backlog-form-problem-search");
@@ -1060,7 +1011,8 @@ export function openBacklogModal(item = null) {
   if (topicInput) topicInput.value = item?.topic || "";
   if (typeInput) typeInput.value = resolvedType;
   syncPersonaFieldVisibility(resolvedType, personaInput);
-  if (statusInput) statusInput.value = BACKLOG_STATUSES.includes(item?.status) ? item.status : "Needs Scheduling";
+  if (statusInput) statusInput.value = normalizeBacklogStatus(item?.status);
+  if (statusNotesInput) statusNotesInput.value = item?.statusNotes || "";
   if (dateInput) dateInput.value = item?.scheduledDate || getLocalDateStr(0);
   if (pmInput) {
     const itemPm = typeof item?.pm === "string" ? item.pm.trim() : "";
@@ -1129,8 +1081,8 @@ export function openGoalModal(period) {
   }
   if (valueInput) {
     const current = isQuarterly
-      ? store.discoveryState?.quarterlyTarget || DEFAULT_QUARTERLY_TARGET
-      : store.discoveryState?.weeklyTarget || DEFAULT_WEEKLY_TARGET;
+      ? ui.discoveryQuarterlyTarget || DEFAULT_QUARTERLY_TARGET
+      : ui.discoveryWeeklyTarget || DEFAULT_WEEKLY_TARGET;
     valueInput.value = String(current);
   }
   modal?.classList.remove("hidden");
@@ -1174,23 +1126,23 @@ export function bindDiscoveryEvents() {
     const period = document.getElementById("discovery-goal-period")?.value;
     const val = parseInt(document.getElementById("discovery-goal-value")?.value || "", 10);
     if (!Number.isFinite(val) || val < 1) return;
-    const prevWeekly = store.discoveryState.weeklyTarget;
-    const prevQuarterly = store.discoveryState.quarterlyTarget;
-    const expectedUpdatedAt = typeof store.discoveryState.updatedAt === "string" ? store.discoveryState.updatedAt : "";
-    const patchFields = period === "quarterly" ? { quarterlyTarget: val } : { weeklyTarget: val };
-    Object.assign(store.discoveryState, patchFields);
+    const prevWeekly = ui.discoveryWeeklyTarget;
+    const prevQuarterly = ui.discoveryQuarterlyTarget;
+    if (period === "quarterly") {
+      ui.discoveryQuarterlyTarget = val;
+    } else {
+      ui.discoveryWeeklyTarget = val;
+    }
     closeGoalModal();
     try {
-      const updated = await commandClient.patchSingleton("discovery", {
-        ...patchFields,
-        expectedUpdatedAt,
-      });
-      if (updated && typeof updated.updatedAt === "string") {
-        store.discoveryState.updatedAt = updated.updatedAt;
+      const updated = await saveViewPrefs();
+      if (!updated) {
+        ui.discoveryWeeklyTarget = prevWeekly;
+        ui.discoveryQuarterlyTarget = prevQuarterly;
       }
     } catch {
-      store.discoveryState.weeklyTarget = prevWeekly;
-      store.discoveryState.quarterlyTarget = prevQuarterly;
+      ui.discoveryWeeklyTarget = prevWeekly;
+      ui.discoveryQuarterlyTarget = prevQuarterly;
     }
     renderDiscovery();
   });
@@ -1337,7 +1289,7 @@ export function bindDiscoveryEvents() {
       statusBtn.dataset.status = nextStatus;
       const labelEl = statusBtn.querySelector(".discovery-status-label");
       if (labelEl) labelEl.textContent = nextStatus;
-      card.classList.toggle("is-completed", nextStatus === "Completed");
+      card.classList.toggle("is-completed", nextStatus === "Analyzed");
       card.classList.toggle("is-terminal", TERMINAL_BACKLOG_STATUSES.has(nextStatus));
 
       scheduleBacklogStatusCommit(item);
@@ -1388,7 +1340,7 @@ export function bindDiscoveryEvents() {
     const id = card?.dataset.backlogId;
     const item = (store.discoveryState?.backlog || []).find((b) => b.id === id);
     if (!item) return;
-    item.status = BACKLOG_STATUSES.includes(sel.value) ? sel.value : "Needs Scheduling";
+    item.status = normalizeBacklogStatus(sel.value);
     scheduleBacklogStatusCommit(item.id);
   });
 
@@ -1517,8 +1469,8 @@ export function bindDiscoveryEvents() {
     const tags = parseCsvTags(document.getElementById("discovery-form-tags")?.value);
     const rawEl = document.getElementById("discovery-form-raw");
     const sanitizedHtml = sanitizeTodoHtml(rawEl?.innerHTML || "");
-    const rawNotes = stripHtml(sanitizedHtml).trim();
-    const rawHtml = rawNotes || sanitizedHtml.includes("<img") ? sanitizedHtml : "";
+    const rawNotes = htmlToMarkdown(sanitizedHtml);
+    const rawHtml = sanitizedHtml.includes("<img") ? sanitizedHtml : "";
     const errEl = document.getElementById("discovery-form-error");
 
     if (!title) {
@@ -1583,7 +1535,7 @@ export function bindDiscoveryEvents() {
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
       if (bk) {
-        await patchBacklogItem(bk, { status: "Completed", discoveryId: savedId });
+        await patchBacklogItem(bk, { status: "Analyzed", discoveryId: savedId });
         scheduleCompletedBacklogHide(bk.id);
       }
     }
@@ -1673,7 +1625,8 @@ export function bindDiscoveryEvents() {
     const persona = PERSONA_RELEVANT_TYPES.has(type)
       ? document.getElementById("backlog-form-persona")?.value || "PM"
       : "";
-    const status = document.getElementById("backlog-form-status")?.value || "Needs Scheduling";
+    const status = document.getElementById("backlog-form-status")?.value || "New";
+    const statusNotes = document.getElementById("backlog-form-status-notes")?.value.trim() || "";
     const scheduledDate = document.getElementById("backlog-form-date")?.value.trim() || "";
     const pm = document.getElementById("backlog-form-pm")?.value.trim() || "";
     const linkedProblems = [...backlogModalLinkedProblems];
@@ -1692,12 +1645,13 @@ export function bindDiscoveryEvents() {
           type,
           pm,
           status,
+          statusNotes,
           scheduledDate,
           linkedProblems,
           notes,
         });
         if (!ok) return;
-        if (status === "Completed") {
+        if (status === "Analyzed") {
           scheduleCompletedBacklogHide(id);
         } else {
           clearCompletedBacklogGrace(id);
@@ -1713,6 +1667,7 @@ export function bindDiscoveryEvents() {
         type,
         pm,
         status,
+        statusNotes,
         scheduledDate,
         linkedProblems,
         notes,
