@@ -25,8 +25,8 @@ export function registerNavigationHooks(hooks) {
   navHooks = hooks || {};
 }
 
-export const DEFAULT_VIEW = "todos";
-const VALID_VIEWS = ["intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
+export const DEFAULT_VIEW = "this-week";
+const VALID_VIEWS = ["this-week", "intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
 const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "prompts", "dev"];
 const VALID_THEMES = ["dark", "light", "navy-emerald", "midnight-teal"];
 let activeSettingsTab = "appearance";
@@ -88,6 +88,7 @@ export function switchView(viewName, options = {}) {
   els.navItems.forEach((b) => b.classList.toggle("active", b.dataset.view === targetView));
   els.viewSections.forEach((s) => s.classList.toggle("active", s.id === `view-${targetView}`));
   const labels = {
+    "this-week": "This Week",
     intent: "Intent",
     roadmap: "Roadmap",
     todos: "To-Dos",
@@ -108,7 +109,13 @@ export function switchView(viewName, options = {}) {
     refreshBtn.classList.toggle("hidden", targetView !== "discovery" && targetView !== "opportunities");
   }
 
-  if (targetView === "todos") {
+  if (targetView === "this-week") {
+    searchBox?.classList.remove("hidden");
+    els.btnNewPrimary.classList.add("hidden");
+    els.btnImportMeetingsOpen?.classList.add("hidden");
+    els.searchInput.placeholder = "Filter this week's items...";
+    navHooks.renderThisWeek?.();
+  } else if (targetView === "todos") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.textContent = "+ New To-Do";
     els.btnNewPrimary.classList.remove("hidden");
@@ -181,6 +188,7 @@ export function switchView(viewName, options = {}) {
 }
 
 export function render() {
+  navHooks.renderThisWeek?.();
   navHooks.renderIntentList?.();
   navHooks.renderInspector?.();
   if (ui.activeView === "roadmap") navHooks.renderRoadmap?.();

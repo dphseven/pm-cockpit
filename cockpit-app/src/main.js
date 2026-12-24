@@ -67,6 +67,7 @@ import {
   bindRoadmapEvents,
 } from "./planes/roadmap.js";
 import { registerTodosNoteOpener, loadTodos, addTodo, renderTodos, bindTodoEvents } from "./planes/todos.js";
+import { registerThisWeekHooks, renderThisWeek, bindThisWeekEvents } from "./planes/thisWeek.js";
 import {
   loadNotes,
   addMeetingNote,
@@ -262,6 +263,7 @@ export function openIntentById(intentId) {
 
 function wireModuleHooks() {
   registerNavigationHooks({
+    renderThisWeek,
     renderIntentList,
     renderInspector,
     renderRoadmap,
@@ -313,6 +315,10 @@ function wireModuleHooks() {
 
   registerRoadmapIntentSaver(createIntentItem);
   registerTodosNoteOpener(openNoteById);
+  registerThisWeekHooks({
+    switchView,
+    openNoteById,
+  });
   registerNotesDiscoveryOpener(openDiscoveryFromNote);
   registerNotesDiscoveryViewer(openDiscoveryById);
   registerDiscoveryHooks({
@@ -373,7 +379,9 @@ function bindGlobalEvents() {
 
   els.searchInput.addEventListener("input", () => {
     ui.searchQuery = els.searchInput.value.trim().toLowerCase();
-    if (ui.activeView === "todos") {
+    if (ui.activeView === "this-week") {
+      renderThisWeek();
+    } else if (ui.activeView === "todos") {
       renderTodos();
     } else if (ui.activeView === "notes") {
       renderNotesList();
@@ -411,7 +419,9 @@ function bindGlobalEvents() {
   });
 
   els.btnNewPrimary.addEventListener("click", () => {
-    if (ui.activeView === "todos") {
+    if (ui.activeView === "this-week") {
+      renderThisWeek();
+    } else if (ui.activeView === "todos") {
       addTodo();
     } else if (ui.activeView === "notes") {
       addMeetingNote();
@@ -605,6 +615,7 @@ async function init() {
   }
   document.body?.classList.remove("cockpit-loading");
   bindGlobalEvents();
+  bindThisWeekEvents();
   bindIntentListEvents();
   bindInspectorEvents();
   bindRoadmapEvents();

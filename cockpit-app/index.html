@@ -51,6 +51,11 @@
       </div>
 
       <nav class="nav-list">
+        <button class="nav-item active" data-view="this-week">
+          <span class="nav-icon">◫</span>
+          <span class="nav-label">This Week</span>
+        </button>
+        <hr class="nav-divider" />
         <button class="nav-item" data-view="todos">
           <span class="nav-icon">☑</span>
           <span class="nav-label">To-Dos</span>
@@ -73,7 +78,7 @@
           <span class="nav-label">Solutions</span>
         </button>
         <hr class="nav-divider" />
-        <button class="nav-item active" data-view="intent">
+        <button class="nav-item" data-view="intent">
           <span class="nav-icon">◎</span>
           <span class="nav-label">Intent</span>
         </button>
@@ -112,7 +117,7 @@
       <!-- Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
-          <h1 id="view-title">Intent</h1>
+          <h1 id="view-title">This Week</h1>
           <span class="topbar-date" id="today-date"></span>
         </div>
         <div class="topbar-actions">
@@ -139,8 +144,19 @@
         </div>
       </div>
 
+      <!-- THIS WEEK DASHBOARD VIEW -->
+      <section class="view-section active" id="view-this-week" aria-label="This Week Dashboard">
+        <div class="tw-header">
+          <div class="tw-header-text">
+            <span class="tw-range-label" id="this-week-range-label"></span>
+            <span class="tw-purpose">Monday morning overview of your starred P0s, key meetings, and discovery actions.</span>
+          </div>
+        </div>
+        <div class="tw-grid" id="this-week-grid"></div>
+      </section>
+
       <!-- INTENT VIEW -->
-      <section class="view-section active" id="view-intent">
+      <section class="view-section" id="view-intent">
         <!-- Summary Metrics & Horizon Filters -->
         <div class="controls-bar">
           <div class="segmented-control" id="horizon-filters" role="tablist" aria-label="Time Horizon">
