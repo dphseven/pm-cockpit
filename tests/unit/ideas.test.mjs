@@ -118,7 +118,7 @@ describe("planes/ideas", () => {
     store.ideasState = { ideas: [] };
     store.problemsState = { problems: [] };
     store.discoveryState = { entries: [], backlog: [] };
-    store.state = { operatingFocus: "", intents: [] };
+    store.state = { intents: [] };
     store.profileState = { name: "", sprintEndDate: "", team: "" };
     ui.ideasStatusFilter = "all";
     ui.ideasShowPromoted = false;
@@ -639,7 +639,6 @@ describe("planes/ideas", () => {
       ],
     };
     store.state = {
-      operatingFocus: "",
       intents: [{ id: "int-1", title: "Ship Remote Cache", status: "in-progress", sourceIdeaId: "idea-1", problemIds: ["prob-1"] }],
     };
     ui.selectedIdeaId = "idea-1";

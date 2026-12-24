@@ -74,7 +74,6 @@ test.describe("Advanced Workflows (Media, @todo Extraction, Raw JSON & Clear)", 
     await page.fill(
       "#raw-json-textarea",
       JSON.stringify({
-        operatingFocus: "Q4 Focus",
         intents: [{ id: "raw-1", title: "Applied From Raw JSON", horizon: "now", status: "on-track", epics: [], links: [] }],
       })
     );

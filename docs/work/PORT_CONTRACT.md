@@ -54,7 +54,7 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 | `problems` | Array-based | `teamBrainDir` | `ProblemItem[]` |
 | `ideas` | Array-based | `personalDataDir` | `IdeaItem[]` |
 | `discovery` | Nested | `teamBrainDir` | `{ updatedAt, entries: [], backlog: [] }` |
-| `intent` | Nested | `personalDataDir` | `{ operatingFocus, updatedAt, intents: [] }` |
+| `intent` | Nested | `personalDataDir` | `{ updatedAt, intents: [] }` |
 | `profile` | Singleton | `personalDataDir` | `{ name, sprintEndDate, team, updatedAt }` |
 | `prefs` | Singleton | `personalDataDir` | `{ intentCompact, intentGroupByProduct, intentGroupByStage, roadmapCompressed, roadmapShowDone, roadmapGroupByProduct, todoSortMode, discovery: { weeklyTarget, quarterlyTarget }, updatedAt }` |
 | `prompts` | Singleton | `personalDataDir` | `{ updatedAt, templates: { [promptId]: { title?, body? } } }` |
@@ -95,8 +95,6 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
   - `POST /api/collection/intent/items` → `201 Created` (requires `title`)
   - `PATCH /api/collection/intent/items/<id>` → `200 OK` (requires `expectedUpdatedAt`)
   - `DELETE /api/collection/intent/items/<id>` → `200 OK` (soft-delete)
-- **Top-Level Operating Focus:**
-  - `PATCH /api/collection/intent` → `200 OK` (updates `operatingFocus`; requires `expectedUpdatedAt`; returns `{ operatingFocus, updatedAt }`).
 
 ### D. Singletons (`profile`, `prefs`, `prompts`, `jira`)
 - **`PATCH /api/collection/<name>`** (`profile`, `prefs`, `prompts`, `jira`)
@@ -136,7 +134,7 @@ Executes Idea-to-Intent promotion atomically under the server data lock (`DATA_L
      - If absent on disk (dangling ID): append to `missingProblemIds` without blocking promotion.
      - If present on disk: require `expectedProblemUpdatedAt[problemId] === (problem.updatedAt || "")`; missing key or mismatch → **`409 CONFLICT`** (`{ "error", "code": "CONFLICT", "entity": "problem", "id", "currentUpdatedAt" }`) with zero writes to disk.
   7. Commit with a single shared UTC ISO-8601 timestamp `ts`:
-     - Append Intent to `intent.json` (preserving `operatingFocus` and existing records).
+     - Append Intent to `intent.json` (preserving existing records).
      - Update Idea in `ideas.json`: `status: "Promoted"`, `promotedIntentId`, `promotedAt: ts`, `updatedAt: ts` (preserving all unknown fields).
      - Update each resolved Problem in `problems.json`: `status: "Addressed"`, append `intent.id` to deduplicated `linkedIntentIds`, `updatedAt: ts` (**preserving 100% of existing/unknown fields** authored outside PM Cockpit). Skip rewriting `problems.json` when `updatedProblems` is empty.
      - Persist modified files with rolling `.bak/` snapshots + atomic replacement (`temp file` + `fsync` + `replace`).

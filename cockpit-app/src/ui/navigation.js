@@ -181,7 +181,6 @@ export function switchView(viewName, options = {}) {
 }
 
 export function render() {
-  els.focusInput.value = store.state.operatingFocus || "";
   navHooks.renderIntentList?.();
   navHooks.renderInspector?.();
   if (ui.activeView === "roadmap") navHooks.renderRoadmap?.();

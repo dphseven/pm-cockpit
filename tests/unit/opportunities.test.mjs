@@ -107,7 +107,7 @@ describe("planes/opportunities", () => {
     store.problemsState = { problems: [] };
     store.ideasState = { ideas: [] };
     store.discoveryState = { entries: [], backlog: [] };
-    store.state = { operatingFocus: "", intents: [] };
+    store.state = { intents: [] };
     ui.problemsTypeFilter = "all";
     ui.problemsStatusFilter = "all";
     ui.problemsOriginFilter = "all";
@@ -255,7 +255,6 @@ describe("planes/opportunities", () => {
       ideas: [{ id: "idea-1", title: "Role Matrix", status: "Promoted", problemIds: ["prob-1"], promotedIntentId: "int-1" }],
     };
     store.state = {
-      operatingFocus: "",
       intents: [{ id: "int-1", title: "Ship Role Matrix", status: "in-progress", sourceIdeaId: "idea-1", problemIds: ["prob-1"] }],
     };
     ui.problemsShowAddressed = true;

@@ -158,7 +158,6 @@ export function validateCollectionGetResponse(name, data) {
       if (!isPlainObject(data)) {
         throw new ContractError(`${ctx}: response must be an object`, ctx);
       }
-      assertOptionalStrings(data, ["operatingFocus"], ctx);
       if (!Array.isArray(data.intents)) {
         throw new ContractError(`${ctx}: "intents" must be an array`, ctx, "intents");
       }

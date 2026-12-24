@@ -1,5 +1,21 @@
 # PM Cockpit — Release Notes
 
+## `v2.5.0` — Remove Current Operating Focus
+
+**Contract Impact:** `BREAKING` (Removed `operatingFocus` from `intent` collection schema and removed `PATCH /api/collection/intent`)
+
+### Summary of Changes
+1. **Removed Current Operating Focus Across All Layers:**
+   - Removed the `.focus-banner` / `#operating-focus-input` UI strip and associated CSS (`cockpit-app/index.html`, `cockpit-app/styles.css`).
+   - Removed `operatingFocus` from `store.state`, `els.focusInput`, `contracts.js`, `navigation.js`, `main.js`, `ideas.js`, `intentStore.js` (`patchOperatingFocus`, import/export normalization), and `cockpit-app/mock-data/intent.json`.
+   - Removed `operatingFocus` from `ALLOWED_COLLECTIONS["intent"]` and removed the `PATCH /api/collection/intent` route from `dev_server.py`.
+
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+- Update `ALLOWED_COLLECTIONS["intent"]` to `{"updatedAt": "", "intents": []}` (omit `"operatingFocus"`).
+- Remove the `PATCH /api/collection/intent` top-level handler (return `404` like other non-singleton collections).
+
+---
+
 ## `v2.4.0` — Editable LLM Prompts, Discovery Cadence Targets & Solutions Rename
 
 **Contract Impact:** `ADDITIVE` (Added `prompts` singleton collection at `GET/PATCH /api/collection/prompts` and `prefs.discovery: { weeklyTarget, quarterlyTarget }`; deprecated `PATCH /api/collection/discovery` while retaining backward compatibility)

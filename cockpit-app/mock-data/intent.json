@@ -1,5 +1,4 @@
 {
-  "operatingFocus": "Reduce onboarding friction and tighten discovery-to-intent traceability.",
   "intents": [
     {
       "id": "int-sample-1",

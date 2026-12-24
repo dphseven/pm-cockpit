@@ -191,7 +191,6 @@ test.describe("Plane Workflows & Command Palette", () => {
     await request.post("/api/dev/reset");
     await request.put("/api/collection/intent", {
       data: {
-        operatingFocus: "",
         intents: [
           {
             id: "rm-1",

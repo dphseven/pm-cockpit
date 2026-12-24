@@ -37,7 +37,7 @@ ALLOWED_COLLECTIONS = {
     "problems": [],
     "ideas": [],
     "todos": [],
-    "intent": {"operatingFocus": "", "updatedAt": "", "intents": []},
+    "intent": {"updatedAt": "", "intents": []},
     "jira": {"config": {}, "issues": [], "lastSyncedAt": "", "syncSource": "", "updatedAt": ""},
     "profile": {"name": "", "sprintEndDate": "", "team": "", "updatedAt": ""},
     "prefs": {"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}, "updatedAt": ""},
@@ -560,7 +560,7 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
             data = load_collection_data(data_dir, parts[0])
             if len(parts) == 1:
                 name = parts[0]
-                if name not in SINGLETON_COLLECTIONS and name not in ("discovery", "intent"):
+                if name not in SINGLETON_COLLECTIONS and name != "discovery":
                     self._send_json_error(404, f"Collection {name} does not support singleton PATCH", code="NOT_FOUND")
                     return
                 if not isinstance(data, dict):
@@ -580,9 +580,6 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
                     # kept temporarily for backward compatibility.
                     allowed = {"weeklyTarget", "quarterlyTarget"}
                     patch_fields = {k: v for k, v in patch_fields.items() if k in allowed}
-                elif name == "intent":
-                    allowed = {"operatingFocus"}
-                    patch_fields = {k: v for k, v in patch_fields.items() if k in allowed}
                 data.update(patch_fields)
                 data["updatedAt"] = now_iso()
                 save_collection_data(data_dir, name, data)
@@ -590,11 +587,6 @@ class CockpitRequestHandler(SimpleHTTPRequestHandler):
                     resp_obj = {
                         "weeklyTarget": data.get("weeklyTarget"),
                         "quarterlyTarget": data.get("quarterlyTarget"),
-                        "updatedAt": data["updatedAt"],
-                    }
-                elif name == "intent":
-                    resp_obj = {
-                        "operatingFocus": data.get("operatingFocus", ""),
                         "updatedAt": data["updatedAt"],
                     }
                 else:
