@@ -1038,6 +1038,9 @@ export function openDiscoveryFromNote({ note, text, html }) {
   discoveryHooks.switchToDiscovery?.();
   const backlog = store.discoveryState?.backlog || [];
   const linkedBacklog = backlog.find((b) => b.id === note.backlogId || b.noteId === note.id) || null;
+  if (linkedBacklog && linkedBacklog.status !== "Notes Captured" && linkedBacklog.status !== "Analyzed") {
+    void patchBacklogItem(linkedBacklog, { status: "Notes Captured" }).then(() => renderDiscovery());
+  }
   const cleanTitle = linkedBacklog
     ? linkedBacklog.topic
       ? `${linkedBacklog.title} — ${linkedBacklog.topic}`
@@ -1225,6 +1228,15 @@ export function bindDiscoveryEvents() {
     }
     inputEl.value = "";
     renderDiscoveryDetailLinks(entry);
+    const linkedBacklog = (store.discoveryState?.backlog || []).find(
+      (b) => (entry.backlogId && b.id === entry.backlogId) || b.discoveryId === entry.id
+    );
+    if (linkedBacklog && linkedBacklog.status !== "Analyzed") {
+      await patchBacklogItem(linkedBacklog, { status: "Analyzed", discoveryId: entry.id });
+      pendingCompletedBacklogIds.add(linkedBacklog.id);
+      renderDiscovery();
+      scheduleCompletedBacklogHide(linkedBacklog.id);
+    }
     if (statusEl) {
       statusEl.textContent = `Ingested ${createdProblems} problem(s) and ${createdOpportunities} opportunity(ies) ✓`;
     }
@@ -1538,22 +1550,16 @@ export function bindDiscoveryEvents() {
       discoveryHooks.linkNoteToDiscovery?.(sourceNoteId, savedId);
     }
 
-    let completedBacklogId = "";
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
-      if (bk) {
-        await patchBacklogItem(bk, { status: "Analyzed", discoveryId: savedId });
-        completedBacklogId = bk.id;
-        pendingCompletedBacklogIds.add(completedBacklogId);
+      if (bk && bk.discoveryId !== savedId) {
+        await patchBacklogItem(bk, { discoveryId: savedId });
       }
     }
 
     store.discoveryState.entries = entries;
     document.getElementById("discovery-edit-modal")?.classList.add("hidden");
     renderDiscovery();
-    if (completedBacklogId) {
-      scheduleCompletedBacklogHide(completedBacklogId);
-    }
   });
 
   // Backlog Add/Edit modal
