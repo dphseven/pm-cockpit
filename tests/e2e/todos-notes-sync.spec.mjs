@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createNewNote, gotoReady } from "./helpers.mjs";
 
 test.describe("To-Dos, Notes & Folder Sync", () => {
   test("To-Do priority cycling, star, and blocked toggles persist via HTTP Port", async ({ page, request }) => {
@@ -136,10 +137,9 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
 
   test("Notes editor removes leading bullet point on Backspace at start of item", async ({ page, request }) => {
     await request.post("/api/dev/reset");
-    await page.goto("/index.html#/notes");
-    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
+    await gotoReady(page, "/index.html#/notes");
 
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
     const editor = page.locator("#note-rich-editor");
     await editor.click();
     // Clear any existing content and type "- First item"
@@ -187,10 +187,9 @@ test.describe("To-Dos, Notes & Folder Sync", () => {
     request,
   }) => {
     await request.post("/api/dev/reset");
-    await page.goto("/index.html#/notes");
-    await expect(page.locator("body")).not.toHaveClass(/cockpit-loading/);
+    await gotoReady(page, "/index.html#/notes");
 
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
     const editor = page.locator("#note-rich-editor");
     await editor.click();
     await page.keyboard.press("Control+a");

@@ -1532,17 +1532,22 @@ export function bindDiscoveryEvents() {
       discoveryHooks.linkNoteToDiscovery?.(sourceNoteId, savedId);
     }
 
+    let completedBacklogId = "";
     if (backlogId) {
       const bk = (store.discoveryState.backlog || []).find((b) => b.id === backlogId);
       if (bk) {
         await patchBacklogItem(bk, { status: "Analyzed", discoveryId: savedId });
-        scheduleCompletedBacklogHide(bk.id);
+        completedBacklogId = bk.id;
+        pendingCompletedBacklogIds.add(completedBacklogId);
       }
     }
 
     store.discoveryState.entries = entries;
     document.getElementById("discovery-edit-modal")?.classList.add("hidden");
     renderDiscovery();
+    if (completedBacklogId) {
+      scheduleCompletedBacklogHide(completedBacklogId);
+    }
   });
 
   // Backlog Add/Edit modal

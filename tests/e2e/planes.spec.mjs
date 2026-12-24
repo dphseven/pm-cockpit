@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { createNewNote, gotoReady } from "./helpers.mjs";
 
 test.describe("Plane Workflows & Command Palette", () => {
   test("Intent edits flush immediately on view switch and persist via HTTP Port", async ({ page, request }) => {
     await request.post("/api/dev/reset");
-    await page.goto("/index.html#/intent");
+    await gotoReady(page, "/index.html#/intent");
 
     await page.click("#btn-new-intent");
     await expect(page.locator("#field-title")).toHaveValue("New PM Intent");
@@ -24,8 +25,9 @@ test.describe("Plane Workflows & Command Palette", () => {
       .toBe("Catch regressions across refactored modules");
   });
 
-  test("Command Palette opens with Ctrl+K and switches views", async ({ page }) => {
-    await page.goto("/index.html#/intent");
+  test("Command Palette opens with Ctrl+K and switches views", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await gotoReady(page, "/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
 
     await page.keyboard.press("Control+k");
@@ -124,8 +126,9 @@ test.describe("Plane Workflows & Command Palette", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("Epic assignment enforces 1-Intent-to-N-Epics ownership and syncs Jira spans", async ({ page }) => {
-    await page.goto("/index.html#/intent");
+  test("Epic assignment enforces 1-Intent-to-N-Epics ownership and syncs Jira spans", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await gotoReady(page, "/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
 
     const result = await page.evaluate(async () => {
@@ -158,10 +161,10 @@ test.describe("Plane Workflows & Command Palette", () => {
 
   test("Notes edits flush immediately on view switch and persist via /api/notes", async ({ page, request }) => {
     await request.post("/api/dev/reset");
-    await page.goto("/index.html");
+    await gotoReady(page, "/index.html");
     await page.click('.nav-item[data-view="notes"]');
 
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
     await expect(page.locator("#note-title-input")).toHaveValue("Untitled Meeting");
     await page.fill("#note-title-input", "Flushed Sync Note");
     await page.locator("#note-rich-editor").click();

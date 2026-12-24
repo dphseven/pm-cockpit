@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createNewNote, gotoReady, waitForPatch } from "./helpers.mjs";
 
 test.describe("Discovery Hub & Velocity Tracker", () => {
   test.beforeEach(async ({ request }) => {
@@ -14,12 +15,12 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     // Create a regular meeting note first and verify Log Discovery & Add To-Dos are hidden when not applicable
-    await page.goto("/index.html#/notes");
-    await page.click("#btn-new-intent");
+    await gotoReady(page, "/index.html#/notes");
+    await createNewNote(page);
     await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
     await expect(page.locator("#btn-process-todos")).toHaveClass(/hidden/);
 
-    await page.goto("/index.html#/discovery");
+    await gotoReady(page, "/index.html#/discovery");
 
     await expect(page.locator("#view-title")).toHaveText("Discovery");
     await expect(page.locator("#discovery-weekly-count")).toHaveText("0");
@@ -130,12 +131,12 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
 
   test("manages Interview Backlog and one-click Log Discovery pre-fills and completes session", async ({ page }) => {
     // Create a regular meeting note first and verify Log Discovery & Add To-Dos are hidden when not applicable
-    await page.goto("/index.html#/notes");
-    await page.click("#btn-new-intent");
+    await gotoReady(page, "/index.html#/notes");
+    await createNewNote(page);
     await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
     await expect(page.locator("#btn-process-todos")).toHaveClass(/hidden/);
 
-    await page.goto("/index.html#/discovery");
+    await gotoReady(page, "/index.html#/discovery");
 
     await page.click("#btn-add-backlog");
     await page.fill("#backlog-form-title", "Jordan Lee");
@@ -199,16 +200,20 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
     await expect(page.locator("#discovery-form-raw")).toContainText(/We need a single quarterly rollup\./);
 
     await page.fill("#discovery-form-summary", "Leaders want a 1-page quarterly outcome view.");
-    await page.click("#btn-save-discovery");
-
-    // Backlog item should now be Analyzed (visible during 1.2s grace window), then auto-hidden
-    await expect(backlogCard.locator('[data-backlog-action="cycle-status"]')).toHaveAttribute("data-status", "Analyzed");
-    await expect(backlogCard.locator('button[data-backlog-action="prep-note"]')).toHaveText("Open Note");
+    const [backlogPatch] = await Promise.all([
+      waitForPatch(page, "/api/collection/discovery/backlog/"),
+      page.click("#btn-save-discovery"),
+    ]);
+    expect(backlogPatch.status()).toBe(200);
+    const backlogPatchBody = await backlogPatch.json();
+    expect(backlogPatchBody.status).toBe("Analyzed");
+    await expect(page.locator("#discovery-edit-modal")).toHaveClass(/hidden/);
     await expect(page.locator(".discovery-card").first()).toContainText("Jordan Lee — Quarterly Outcome View");
 
-    // Re-open the linked Note via direct navigation or during grace window: View Discovery is shown, Log Discovery is suppressed
-    await backlogCard.locator('button[data-backlog-action="prep-note"]').click();
+    // Re-open the linked Note via Notes view (avoids racing the 1.2s grace hide window): View Discovery is shown, Log Discovery is suppressed
+    await page.click('.nav-item[data-view="notes"]');
     await expect(page.locator("#view-title")).toHaveText("Notes");
+    await page.locator(".note-card", { hasText: "Jordan Lee — Quarterly Outcome View" }).first().click();
     await expect(page.locator("#btn-note-view-discovery")).not.toHaveClass(/hidden/);
     await expect(page.locator("#btn-note-to-discovery")).toHaveClass(/hidden/);
     await page.click("#btn-note-view-discovery");
@@ -405,7 +410,7 @@ test.describe("Discovery Hub & Velocity Tracker", () => {
 
     // 2. Create a regular meeting note (not scaffolded) and type notes
     await page.click('.nav-item[data-view="notes"]');
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
     await expect(page.locator("#note-title-input")).toHaveValue("Untitled Meeting");
     await page.fill("#note-title-input", "Customer A Sync");
     await page.click("#note-rich-editor");

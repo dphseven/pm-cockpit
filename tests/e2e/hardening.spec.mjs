@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createNewNote, gotoReady } from "./helpers.mjs";
 
 test.describe("Phase 3 Command Port Hardening", () => {
   test("clean view switches and blurs trigger zero write requests", async ({ page, request }) => {
@@ -67,9 +68,9 @@ test.describe("Phase 3 Command Port Hardening", () => {
 
   test("deleting a note soft-deletes it via DELETE /api/notes/<slug>", async ({ page, request }) => {
     await request.post("/api/dev/reset");
-    await page.goto("/index.html#/notes");
+    await gotoReady(page, "/index.html#/notes");
 
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
     await expect(page.locator("#note-title-input")).toHaveValue("Untitled Meeting");
     await page.fill("#note-title-input", "Note To Soft Delete");
     await page.click('.nav-item[data-view="todos"]');

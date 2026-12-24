@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { gotoReady } from "./helpers.mjs";
 
 test.describe("Rich Text & HTML Sanitization", () => {
   test("sanitizeTodoHtml strips XSS vectors, unsafe URLs, and invalid media attributes", async ({ page }) => {
@@ -62,8 +63,9 @@ test.describe("Rich Text & HTML Sanitization", () => {
       .toBe(true);
   });
 
-  test("To-Do contentEditable converts '1. ' to ordered list, indents on Tab, and links pasted URLs", async ({ page }) => {
-    await page.goto("/index.html");
+  test("To-Do contentEditable converts '1. ' to ordered list, indents on Tab, and links pasted URLs", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await gotoReady(page, "/index.html");
     await page.click('.nav-item[data-view="todos"]');
 
     const rows = page.locator("#todos-tbody tr:has(.status-cycle)");
