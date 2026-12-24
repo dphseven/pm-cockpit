@@ -1,12 +1,13 @@
 import { test, expect } from "@playwright/test";
+import { createNewNote, gotoReady } from "./helpers.mjs";
 
 test.describe("Advanced Workflows (Media, @todo Extraction, Raw JSON & Clear)", () => {
   test("Notes @todo extraction pulls action items into To-Dos", async ({ page, request }) => {
     await request.post("/api/dev/reset");
-    await page.goto("/index.html");
+    await gotoReady(page, "/index.html");
     await page.click('.nav-item[data-view="notes"]');
 
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
     await page.fill("#note-title-input", "Legal Sync");
     const editor = page.locator("#note-rich-editor");
     await editor.click();
@@ -23,10 +24,11 @@ test.describe("Advanced Workflows (Media, @todo Extraction, Raw JSON & Clear)", 
       .toBe(true);
   });
 
-  test("Notes image paste stores media in IndexedDB and opens/closes lightbox", async ({ page }) => {
-    await page.goto("/index.html");
+  test("Notes image paste stores media in IndexedDB and opens/closes lightbox", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await gotoReady(page, "/index.html");
     await page.click('.nav-item[data-view="notes"]');
-    await page.click("#btn-new-intent");
+    await createNewNote(page);
 
     const editor = page.locator("#note-rich-editor");
     await editor.click();
@@ -52,8 +54,9 @@ test.describe("Advanced Workflows (Media, @todo Extraction, Raw JSON & Clear)", 
     await expect(page.locator("#media-lightbox-modal")).toHaveClass(/hidden/);
   });
 
-  test("Raw JSON modal validates errors and applies updated intent.json", async ({ page }) => {
-    await page.goto("/index.html#/intent");
+  test("Raw JSON modal validates errors and applies updated intent.json", async ({ page, request }) => {
+    await request.post("/api/dev/reset");
+    await gotoReady(page, "/index.html#/intent");
     await expect(page.locator("#intent-list")).not.toBeEmpty();
 
     await page.keyboard.press("Control+k");
