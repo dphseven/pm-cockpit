@@ -4,5 +4,6 @@ test-results/
 playwright-report/
 
 .dev-data/
+dev-todos.md
 
 __pycache__
