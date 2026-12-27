@@ -490,6 +490,8 @@ describe("This Week dashboard", () => {
       registerThisWeekHooks({
         switchView: (v) => calls.push(["switchView", v]),
         openNoteById: (id) => calls.push(["openNoteById", id]),
+        openTodoById: (id) => calls.push(["openTodoById", id]),
+        openDiscoveryItemById: (id) => calls.push(["openDiscoveryItemById", id]),
       });
       bindThisWeekEvents();
 
@@ -498,26 +500,36 @@ describe("This Week dashboard", () => {
       // Element without data-tw-action
       grid.dispatch("click", { target: makeClickTarget({}) });
       // Action actions
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todo", "data-todo-id": "td-1" }) });
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todo" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todos" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-notes" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-note", "data-note-id": "note-42" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-note" }) });
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery-item", "data-backlog-id": "bk-1" }) });
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery-item" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "unknown" }) });
 
       assert.deepEqual(calls, [
+        ["openTodoById", "td-1"],
+        ["switchView", "todos"],
         ["switchView", "todos"],
         ["switchView", "notes"],
         ["openNoteById", "note-42"],
+        ["openDiscoveryItemById", "bk-1"],
+        ["switchView", "discovery"],
         ["switchView", "discovery"],
       ]);
 
       // Reset hooks to empty/undefined to cover optional chaining fallbacks
       registerThisWeekHooks();
       assert.doesNotThrow(() => {
+        grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todo", "data-todo-id": "td-1" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todos" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-notes" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-note", "data-note-id": "n1" }) });
+        grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery-item", "data-backlog-id": "bk-1" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery" }) });
       });
     });
