@@ -76,9 +76,9 @@ test.describe("This Week Dashboard E2E", () => {
     await expect(page).toHaveURL(/#\/this-week$/);
     await expect(page.locator("#view-title")).toHaveText("This Week");
 
-    // Verify 9 slots (3 active + 6 reserved)
-    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(9);
-    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(6);
+    // Verify 6 widgets filling the 3×3 grid (3 double-height active + 3 reserved)
+    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(6);
+    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(3);
 
     // Verify To-Dos widget only includes starred P0
     const todosWidget = page.locator("#tw-widget-todos");
@@ -112,16 +112,21 @@ test.describe("This Week Dashboard E2E", () => {
     await expect(page.locator("#view-notes")).toHaveClass(/active/);
     await expect(page.locator("#note-title-input")).toHaveValue("Exec Review Sync");
 
-    // Return to This Week -> click Discovery row -> opens Discovery view
+    // Return to This Week -> click Discovery row -> opens Discovery view and highlights card (no modal)
     await page.click('.nav-item[data-view="this-week"]');
-    await discoveryWidget.locator('tbody tr[data-tw-action="open-discovery"]').first().click();
+    await discoveryWidget.locator('tbody tr[data-tw-action="open-discovery-item"]').first().click();
     await expect(page.locator("#view-discovery")).toHaveClass(/active/);
+    const discCard = page.locator('#discovery-backlog-list .discovery-backlog-card[data-backlog-id="bk-tw-captured"]');
+    await expect(discCard).toHaveClass(/discovery-backlog-highlight/);
+    await expect(page.locator("#backlog-modal")).toBeHidden();
 
-    // Navigate to To-Dos via widget row, mark the P0 done in the UI, and return to This Week
+    // Navigate to To-Dos via widget row, verify highlight (not edit mode), mark the P0 done in the UI, and return to This Week
     await page.click('.nav-item[data-view="this-week"]');
-    await todosWidget.locator('tbody tr[data-tw-action="open-todos"]').first().click();
+    await todosWidget.locator('tbody tr[data-tw-action="open-todo"]').first().click();
     await expect(page.locator("#view-todos")).toHaveClass(/active/);
     const todoRow = page.locator("#todos-tbody tr", { hasText: "Ship quarterly deck" });
+    await expect(todoRow).toHaveClass(/todo-row-highlight/);
+    await expect(todoRow.locator('[contenteditable="true"]')).not.toBeFocused();
     await todoRow.locator(".status-cycle").click(); // todo -> doing
     await expect(todoRow.locator(".status-cycle")).toHaveText("Doing");
     await todoRow.locator(".status-cycle").click(); // doing -> done
@@ -129,5 +134,12 @@ test.describe("This Week Dashboard E2E", () => {
     await page.click('.nav-item[data-view="this-week"]');
     await expect(todosWidget.locator(".tw-progress-bar")).toHaveAttribute("style", /width:\s*100%/);
     await expect(todosWidget.locator("tbody tr.is-done")).toHaveCount(1);
+
+    // Click the done todo in This Week -> switches filter to Done and highlights the row
+    await todosWidget.locator('tbody tr[data-tw-action="open-todo"].is-done').first().click();
+    await expect(page.locator("#view-todos")).toHaveClass(/active/);
+    await expect(page.locator('[data-todo-status="done"]')).toHaveClass(/active/);
+    const doneRow = page.locator("#todos-tbody tr", { hasText: "Ship quarterly deck" });
+    await expect(doneRow).toHaveClass(/todo-row-highlight/);
   });
 });

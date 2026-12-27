@@ -343,7 +343,7 @@ describe("This Week dashboard", () => {
       assert.doesNotMatch(discoveryEl.innerHTML, /tw-widget-count/);
       assert.match(discoveryEl.innerHTML, /All caught up/);
       assert.match(grid.innerHTML, /This Space for Rent/);
-      assert.match(grid.innerHTML, /Icebox/);
+      assert.match(grid.innerHTML, /In Discovery/);
     });
 
     it("skips widget inner render when child widget containers are absent", () => {
@@ -462,6 +462,13 @@ describe("This Week dashboard", () => {
 
       assert.match(meetingsEl.innerHTML, /Untitled Meeting/);
       assert.doesNotMatch(meetingsEl.innerHTML, /Malformed/);
+      if (week.start < today) {
+        assert.match(meetingsEl.innerHTML, /tw-row is-past/);
+        assert.match(meetingsEl.innerHTML, /tw-meeting-done-check/);
+      } else {
+        assert.doesNotMatch(meetingsEl.innerHTML, /tw-row is-past/);
+        assert.doesNotMatch(meetingsEl.innerHTML, /tw-meeting-done-check/);
+      }
       assert.match(discoveryEl.innerHTML, /Untitled item/);
       assert.match(discoveryEl.innerHTML, /is-today/);
       assert.doesNotMatch(discoveryEl.innerHTML, /tw-disc-meta/);
@@ -483,6 +490,8 @@ describe("This Week dashboard", () => {
       registerThisWeekHooks({
         switchView: (v) => calls.push(["switchView", v]),
         openNoteById: (id) => calls.push(["openNoteById", id]),
+        openTodoById: (id) => calls.push(["openTodoById", id]),
+        openDiscoveryItemById: (id) => calls.push(["openDiscoveryItemById", id]),
       });
       bindThisWeekEvents();
 
@@ -491,26 +500,36 @@ describe("This Week dashboard", () => {
       // Element without data-tw-action
       grid.dispatch("click", { target: makeClickTarget({}) });
       // Action actions
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todo", "data-todo-id": "td-1" }) });
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todo" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todos" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-notes" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-note", "data-note-id": "note-42" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-note" }) });
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery-item", "data-backlog-id": "bk-1" }) });
+      grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery-item" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery" }) });
       grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "unknown" }) });
 
       assert.deepEqual(calls, [
+        ["openTodoById", "td-1"],
+        ["switchView", "todos"],
         ["switchView", "todos"],
         ["switchView", "notes"],
         ["openNoteById", "note-42"],
+        ["openDiscoveryItemById", "bk-1"],
+        ["switchView", "discovery"],
         ["switchView", "discovery"],
       ]);
 
       // Reset hooks to empty/undefined to cover optional chaining fallbacks
       registerThisWeekHooks();
       assert.doesNotThrow(() => {
+        grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todo", "data-todo-id": "td-1" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-todos" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-notes" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-note", "data-note-id": "n1" }) });
+        grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery-item", "data-backlog-id": "bk-1" }) });
         grid.dispatch("click", { target: makeClickTarget({ "data-tw-action": "open-discovery" }) });
       });
     });

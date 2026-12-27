@@ -17,9 +17,6 @@ const RESERVED_SLOTS = [
   { label: "This Space for Rent", sub: "Reasonable rates. Accepts Jira points." },
   { label: "Coming Soon™", sub: "Right after we align on the alignment." },
   { label: "In Discovery", sub: "Asking users what widget goes here." },
-  { label: "TBD", sub: "Awaiting a very important stakeholder nod." },
-  { label: "Empty on Purpose", sub: "Think of it as strategic white space." },
-  { label: "Icebox", sub: "Chilling until next PI planning." },
 ];
 
 let thisWeekHooks = {};
@@ -209,7 +206,7 @@ function renderTodosWidget(container, todos, todayStr) {
                           : ""
                       : "";
                   return `
-                    <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todos">
+                    <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todo" data-todo-id="${escapeHtml(todo.id)}">
                       <td class="tw-col-status">
                         <span class="tw-status-badge status-${status}">${renderTodoStatusLabel(status)}</span>
                       </td>
@@ -255,13 +252,14 @@ function renderMeetingsWidget(container, meetings, week, todayStr) {
               ${meetings
                 .map((note) => {
                   const isToday = note.date === todayStr;
+                  const isPast = Boolean(note.date && note.date < todayStr);
                   const dateLabel = formatWeekDateLabel(note.date);
                   return `
-                    <tr class="tw-row" data-tw-action="open-note" data-note-id="${escapeHtml(note.id)}">
+                    <tr class="tw-row${isPast ? " is-past" : ""}" data-tw-action="open-note" data-note-id="${escapeHtml(note.id)}">
                       <td class="tw-col-date-left ${isToday ? "is-today" : ""}">
                         ${escapeHtml(dateLabel)}${isToday ? ' <span class="tw-today-tag">Today</span>' : ""}
                       </td>
-                      <td class="tw-cell-title">${escapeHtml(note.title || "Untitled Meeting")}</td>
+                      <td class="tw-cell-title">${isPast ? '<span class="tw-meeting-done-check" aria-label="Completed">✓</span>' : ""}${escapeHtml(note.title || "Untitled Meeting")}</td>
                     </tr>
                   `;
                 })
@@ -311,7 +309,7 @@ function renderDiscoveryWidget(container, items, todayStr) {
                         ? "is-today"
                         : "";
                   return `
-                    <tr class="tw-row" data-tw-action="open-discovery">
+                    <tr class="tw-row" data-tw-action="open-discovery-item" data-backlog-id="${escapeHtml(item.id)}">
                       <td class="tw-col-disc-status">
                         <span class="discovery-status-pill tw-disc-pill" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
                       </td>
@@ -389,13 +387,27 @@ export function bindThisWeekEvents() {
     const target = e.target instanceof Element ? e.target.closest("[data-tw-action]") : null;
     if (!target) return;
     const action = target.getAttribute("data-tw-action");
-    if (action === "open-todos") {
+    if (action === "open-todo") {
+      const todoId = target.getAttribute("data-todo-id");
+      if (todoId && thisWeekHooks.openTodoById) {
+        thisWeekHooks.openTodoById(todoId);
+      } else {
+        thisWeekHooks.switchView?.("todos");
+      }
+    } else if (action === "open-todos") {
       thisWeekHooks.switchView?.("todos");
     } else if (action === "open-notes") {
       thisWeekHooks.switchView?.("notes");
     } else if (action === "open-note") {
       const noteId = target.getAttribute("data-note-id");
       if (noteId) thisWeekHooks.openNoteById?.(noteId);
+    } else if (action === "open-discovery-item") {
+      const backlogId = target.getAttribute("data-backlog-id");
+      if (backlogId && thisWeekHooks.openDiscoveryItemById) {
+        thisWeekHooks.openDiscoveryItemById(backlogId);
+      } else {
+        thisWeekHooks.switchView?.("discovery");
+      }
     } else if (action === "open-discovery") {
       thisWeekHooks.switchView?.("discovery");
     }
