@@ -255,13 +255,14 @@ function renderMeetingsWidget(container, meetings, week, todayStr) {
               ${meetings
                 .map((note) => {
                   const isToday = note.date === todayStr;
+                  const isPast = Boolean(note.date && note.date < todayStr);
                   const dateLabel = formatWeekDateLabel(note.date);
                   return `
-                    <tr class="tw-row" data-tw-action="open-note" data-note-id="${escapeHtml(note.id)}">
+                    <tr class="tw-row${isPast ? " is-past" : ""}" data-tw-action="open-note" data-note-id="${escapeHtml(note.id)}">
                       <td class="tw-col-date-left ${isToday ? "is-today" : ""}">
                         ${escapeHtml(dateLabel)}${isToday ? ' <span class="tw-today-tag">Today</span>' : ""}
                       </td>
-                      <td class="tw-cell-title">${escapeHtml(note.title || "Untitled Meeting")}</td>
+                      <td class="tw-cell-title">${isPast ? '<span class="tw-meeting-done-check" aria-label="Completed">✓</span>' : ""}${escapeHtml(note.title || "Untitled Meeting")}</td>
                     </tr>
                   `;
                 })

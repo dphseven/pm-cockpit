@@ -462,6 +462,13 @@ describe("This Week dashboard", () => {
 
       assert.match(meetingsEl.innerHTML, /Untitled Meeting/);
       assert.doesNotMatch(meetingsEl.innerHTML, /Malformed/);
+      if (week.start < today) {
+        assert.match(meetingsEl.innerHTML, /tw-row is-past/);
+        assert.match(meetingsEl.innerHTML, /tw-meeting-done-check/);
+      } else {
+        assert.doesNotMatch(meetingsEl.innerHTML, /tw-row is-past/);
+        assert.doesNotMatch(meetingsEl.innerHTML, /tw-meeting-done-check/);
+      }
       assert.match(discoveryEl.innerHTML, /Untitled item/);
       assert.match(discoveryEl.innerHTML, /is-today/);
       assert.doesNotMatch(discoveryEl.innerHTML, /tw-disc-meta/);
