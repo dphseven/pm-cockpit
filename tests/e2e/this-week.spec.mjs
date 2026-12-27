@@ -112,10 +112,13 @@ test.describe("This Week Dashboard E2E", () => {
     await expect(page.locator("#view-notes")).toHaveClass(/active/);
     await expect(page.locator("#note-title-input")).toHaveValue("Exec Review Sync");
 
-    // Return to This Week -> click Discovery row -> opens Discovery view
+    // Return to This Week -> click Discovery row -> opens Discovery view and highlights card (no modal)
     await page.click('.nav-item[data-view="this-week"]');
-    await discoveryWidget.locator('tbody tr[data-tw-action="open-discovery"]').first().click();
+    await discoveryWidget.locator('tbody tr[data-tw-action="open-discovery-item"]').first().click();
     await expect(page.locator("#view-discovery")).toHaveClass(/active/);
+    const discCard = page.locator('#discovery-backlog-list .discovery-backlog-card[data-backlog-id="bk-tw-captured"]');
+    await expect(discCard).toHaveClass(/discovery-backlog-highlight/);
+    await expect(page.locator("#backlog-modal")).toBeHidden();
 
     // Navigate to To-Dos via widget row, verify highlight (not edit mode), mark the P0 done in the UI, and return to This Week
     await page.click('.nav-item[data-view="this-week"]');

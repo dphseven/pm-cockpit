@@ -311,7 +311,7 @@ function renderDiscoveryWidget(container, items, todayStr) {
                         ? "is-today"
                         : "";
                   return `
-                    <tr class="tw-row" data-tw-action="open-discovery">
+                    <tr class="tw-row" data-tw-action="open-discovery-item" data-backlog-id="${escapeHtml(item.id)}">
                       <td class="tw-col-disc-status">
                         <span class="discovery-status-pill tw-disc-pill" data-status="${escapeHtml(item.status)}">${escapeHtml(item.status)}</span>
                       </td>
@@ -403,6 +403,13 @@ export function bindThisWeekEvents() {
     } else if (action === "open-note") {
       const noteId = target.getAttribute("data-note-id");
       if (noteId) thisWeekHooks.openNoteById?.(noteId);
+    } else if (action === "open-discovery-item") {
+      const backlogId = target.getAttribute("data-backlog-id");
+      if (backlogId && thisWeekHooks.openDiscoveryItemById) {
+        thisWeekHooks.openDiscoveryItemById(backlogId);
+      } else {
+        thisWeekHooks.switchView?.("discovery");
+      }
     } else if (action === "open-discovery") {
       thisWeekHooks.switchView?.("discovery");
     }

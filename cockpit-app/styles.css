@@ -5684,3 +5684,25 @@ body.cockpit-loading .main-plane {
 .todo-row-highlight > td {
   background-color: transparent;
 }
+
+@keyframes discoveryCardHighlight {
+  0% {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  70% {
+    background-color: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  100% {
+    background-color: var(--bg-card);
+    border-color: var(--border);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.discovery-backlog-highlight {
+  animation: discoveryCardHighlight 2.2s ease-out forwards;
+}

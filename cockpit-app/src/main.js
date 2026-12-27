@@ -109,6 +109,7 @@ import {
   openDiscoveryModal,
   openDiscoveryFromNote,
   openDiscoveryById,
+  highlightBacklogItemById,
   closeDiscoveryModals,
   renderDiscovery,
   bindDiscoveryEvents,
@@ -328,6 +329,10 @@ function wireModuleHooks() {
     openTodoById: (todoId) => {
       switchView("todos");
       highlightTodoById(todoId);
+    },
+    openDiscoveryItemById: (backlogId) => {
+      switchView("discovery");
+      highlightBacklogItemById(backlogId);
     },
   });
   registerNotesDiscoveryOpener(openDiscoveryFromNote);

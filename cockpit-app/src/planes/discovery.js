@@ -1088,6 +1088,62 @@ export function openDiscoveryFromNote({ note, text, html }) {
   });
 }
 
+export function highlightBacklogItemById(backlogId) {
+  if (!backlogId) return false;
+  const allBacklog = store.discoveryState?.backlog || [];
+  const item = allBacklog.find((b) => b.id === backlogId);
+  if (!item) return false;
+
+  const statusFilter = ui.discoveryBacklogStatusFilter || "active";
+  const pmFilter = ui.discoveryBacklogPmFilter || "all";
+
+  if (
+    !getFilteredBacklogItems(allBacklog, statusFilter, pendingCompletedBacklogIds, pmFilter).some(
+      (b) => b.id === backlogId,
+    )
+  ) {
+    if (
+      !getFilteredBacklogItems(allBacklog, statusFilter, pendingCompletedBacklogIds, "all").some(
+        (b) => b.id === backlogId,
+      )
+    ) {
+      ui.discoveryBacklogStatusFilter = TERMINAL_BACKLOG_STATUSES.has(item.status)
+        ? "all"
+        : "active";
+    }
+    if (
+      !getFilteredBacklogItems(
+        allBacklog,
+        ui.discoveryBacklogStatusFilter || "active",
+        pendingCompletedBacklogIds,
+        pmFilter,
+      ).some((b) => b.id === backlogId)
+    ) {
+      ui.discoveryBacklogPmFilter = "all";
+    }
+  }
+
+  renderDiscovery();
+
+  const listEl = document.getElementById("discovery-backlog-list");
+  if (!listEl) return false;
+  const card = Array.from(listEl.querySelectorAll(".discovery-backlog-card[data-backlog-id]")).find(
+    (el) => el.dataset.backlogId === backlogId,
+  );
+  if (!card) return false;
+
+  card.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  card.classList.remove("discovery-backlog-highlight");
+  void card.offsetWidth;
+  card.classList.add("discovery-backlog-highlight");
+  card.addEventListener(
+    "animationend",
+    () => card.classList.remove("discovery-backlog-highlight"),
+    { once: true },
+  );
+  return true;
+}
+
 export function openDiscoveryById(discoveryId) {
   if (!discoveryId) return;
   const exists = (store.discoveryState?.entries || []).some((e) => e.id === discoveryId);
