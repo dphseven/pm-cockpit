@@ -19,8 +19,8 @@ test.describe("PM Cockpit Smoke Suite (Standalone)", () => {
     await expect(page.locator("#view-title")).toHaveText("This Week");
     await expect(page.locator("#view-this-week")).toHaveClass(/active/);
     await expect(page).toHaveURL(/#\/this-week$/);
-    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(9);
-    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(6);
+    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(6);
+    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(3);
 
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
     expect(pageErrors, `Page errors: ${pageErrors.join("; ")}`).toEqual([]);
