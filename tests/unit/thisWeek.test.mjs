@@ -343,7 +343,7 @@ describe("This Week dashboard", () => {
       assert.doesNotMatch(discoveryEl.innerHTML, /tw-widget-count/);
       assert.match(discoveryEl.innerHTML, /All caught up/);
       assert.match(grid.innerHTML, /This Space for Rent/);
-      assert.match(grid.innerHTML, /Icebox/);
+      assert.match(grid.innerHTML, /In Discovery/);
     });
 
     it("skips widget inner render when child widget containers are absent", () => {

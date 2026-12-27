@@ -5402,6 +5402,18 @@ body.cockpit-loading .main-plane {
   overflow: hidden;
 }
 
+.tw-widget:not(.tw-widget-reserved) {
+  grid-row: span 2;
+  min-height: 454px;
+}
+
+@media (max-width: 780px) {
+  .tw-widget:not(.tw-widget-reserved) {
+    grid-row: auto;
+    min-height: 220px;
+  }
+}
+
 .tw-widget-header {
   display: flex;
   align-items: center;

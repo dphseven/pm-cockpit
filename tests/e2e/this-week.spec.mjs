@@ -76,9 +76,9 @@ test.describe("This Week Dashboard E2E", () => {
     await expect(page).toHaveURL(/#\/this-week$/);
     await expect(page.locator("#view-title")).toHaveText("This Week");
 
-    // Verify 9 slots (3 active + 6 reserved)
-    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(9);
-    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(6);
+    // Verify 6 widgets filling the 3×3 grid (3 double-height active + 3 reserved)
+    await expect(page.locator("#this-week-grid .tw-widget")).toHaveCount(6);
+    await expect(page.locator("#this-week-grid .tw-widget-reserved")).toHaveCount(3);
 
     // Verify To-Dos widget only includes starred P0
     const todosWidget = page.locator("#tw-widget-todos");

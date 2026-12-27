@@ -17,9 +17,6 @@ const RESERVED_SLOTS = [
   { label: "This Space for Rent", sub: "Reasonable rates. Accepts Jira points." },
   { label: "Coming Soon™", sub: "Right after we align on the alignment." },
   { label: "In Discovery", sub: "Asking users what widget goes here." },
-  { label: "TBD", sub: "Awaiting a very important stakeholder nod." },
-  { label: "Empty on Purpose", sub: "Think of it as strategic white space." },
-  { label: "Icebox", sub: "Chilling until next PI planning." },
 ];
 
 let thisWeekHooks = {};
