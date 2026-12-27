@@ -117,11 +117,13 @@ test.describe("This Week Dashboard E2E", () => {
     await discoveryWidget.locator('tbody tr[data-tw-action="open-discovery"]').first().click();
     await expect(page.locator("#view-discovery")).toHaveClass(/active/);
 
-    // Navigate to To-Dos via widget row, mark the P0 done in the UI, and return to This Week
+    // Navigate to To-Dos via widget row, verify highlight (not edit mode), mark the P0 done in the UI, and return to This Week
     await page.click('.nav-item[data-view="this-week"]');
-    await todosWidget.locator('tbody tr[data-tw-action="open-todos"]').first().click();
+    await todosWidget.locator('tbody tr[data-tw-action="open-todo"]').first().click();
     await expect(page.locator("#view-todos")).toHaveClass(/active/);
     const todoRow = page.locator("#todos-tbody tr", { hasText: "Ship quarterly deck" });
+    await expect(todoRow).toHaveClass(/todo-row-highlight/);
+    await expect(todoRow.locator('[contenteditable="true"]')).not.toBeFocused();
     await todoRow.locator(".status-cycle").click(); // todo -> doing
     await expect(todoRow.locator(".status-cycle")).toHaveText("Doing");
     await todoRow.locator(".status-cycle").click(); // doing -> done
@@ -129,5 +131,12 @@ test.describe("This Week Dashboard E2E", () => {
     await page.click('.nav-item[data-view="this-week"]');
     await expect(todosWidget.locator(".tw-progress-bar")).toHaveAttribute("style", /width:\s*100%/);
     await expect(todosWidget.locator("tbody tr.is-done")).toHaveCount(1);
+
+    // Click the done todo in This Week -> switches filter to Done and highlights the row
+    await todosWidget.locator('tbody tr[data-tw-action="open-todo"].is-done').first().click();
+    await expect(page.locator("#view-todos")).toHaveClass(/active/);
+    await expect(page.locator('[data-todo-status="done"]')).toHaveClass(/active/);
+    const doneRow = page.locator("#todos-tbody tr", { hasText: "Ship quarterly deck" });
+    await expect(doneRow).toHaveClass(/todo-row-highlight/);
   });
 });

@@ -66,7 +66,14 @@ import {
   renderRoadmap,
   bindRoadmapEvents,
 } from "./planes/roadmap.js";
-import { registerTodosNoteOpener, loadTodos, addTodo, renderTodos, bindTodoEvents } from "./planes/todos.js";
+import {
+  registerTodosNoteOpener,
+  loadTodos,
+  addTodo,
+  renderTodos,
+  highlightTodoById,
+  bindTodoEvents,
+} from "./planes/todos.js";
 import { registerThisWeekHooks, renderThisWeek, bindThisWeekEvents } from "./planes/thisWeek.js";
 import {
   loadNotes,
@@ -318,6 +325,10 @@ function wireModuleHooks() {
   registerThisWeekHooks({
     switchView,
     openNoteById,
+    openTodoById: (todoId) => {
+      switchView("todos");
+      highlightTodoById(todoId);
+    },
   });
   registerNotesDiscoveryOpener(openDiscoveryFromNote);
   registerNotesDiscoveryViewer(openDiscoveryById);

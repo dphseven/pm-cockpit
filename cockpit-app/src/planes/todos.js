@@ -249,6 +249,7 @@ export function renderTodos(focusTodoId = null) {
   els.todosTbody.innerHTML = "";
   items.forEach((todo) => {
     const tr = document.createElement("tr");
+    tr.dataset.todoId = todo.id;
     if (todo.status === "done") tr.classList.add("todo-row-done");
 
     // 1. Status Cycle Pill (To-Do -> Doing -> Done -> To-Do)
@@ -475,6 +476,45 @@ export function renderTodos(focusTodoId = null) {
       editor.focus();
     }
   });
+}
+
+export function highlightTodoById(todoId) {
+  if (!todoId || !els.todosTbody) return false;
+  const todo = store.todosState.todos.find((t) => t.id === todoId);
+  if (!todo) return false;
+
+  clearPendingTodoResort();
+
+  const neededFilter = todo.status === "done" ? "done" : "pending";
+  if (ui.todoStatusFilter !== neededFilter) {
+    ui.todoStatusFilter = neededFilter;
+    els.todoStatusBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.todoStatus === neededFilter);
+    });
+  }
+
+  if (ui.searchQuery && !getFilteredTodos().some((t) => t.id === todoId)) {
+    ui.searchQuery = "";
+    if (els.searchInput) els.searchInput.value = "";
+  }
+
+  renderTodos();
+
+  const row = Array.from(els.todosTbody.querySelectorAll("tr[data-todo-id]")).find(
+    (r) => r.dataset.todoId === todoId,
+  );
+  if (!row) return false;
+
+  row.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  row.classList.remove("todo-row-highlight");
+  void row.offsetWidth;
+  row.classList.add("todo-row-highlight");
+  row.addEventListener(
+    "animationend",
+    () => row.classList.remove("todo-row-highlight"),
+    { once: true },
+  );
+  return true;
 }
 
 export function bindTodoEvents() {

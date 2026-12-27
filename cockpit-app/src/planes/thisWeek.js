@@ -209,7 +209,7 @@ function renderTodosWidget(container, todos, todayStr) {
                           : ""
                       : "";
                   return `
-                    <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todos">
+                    <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todo" data-todo-id="${escapeHtml(todo.id)}">
                       <td class="tw-col-status">
                         <span class="tw-status-badge status-${status}">${renderTodoStatusLabel(status)}</span>
                       </td>
@@ -389,7 +389,14 @@ export function bindThisWeekEvents() {
     const target = e.target instanceof Element ? e.target.closest("[data-tw-action]") : null;
     if (!target) return;
     const action = target.getAttribute("data-tw-action");
-    if (action === "open-todos") {
+    if (action === "open-todo") {
+      const todoId = target.getAttribute("data-todo-id");
+      if (todoId && thisWeekHooks.openTodoById) {
+        thisWeekHooks.openTodoById(todoId);
+      } else {
+        thisWeekHooks.switchView?.("todos");
+      }
+    } else if (action === "open-todos") {
       thisWeekHooks.switchView?.("todos");
     } else if (action === "open-notes") {
       thisWeekHooks.switchView?.("notes");
