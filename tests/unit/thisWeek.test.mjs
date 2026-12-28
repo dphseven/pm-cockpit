@@ -459,6 +459,15 @@ describe("This Week dashboard", () => {
       assert.match(todosEl.innerHTML, />Doing</);
       assert.match(todosEl.innerHTML, />To Do</);
       assert.match(todosEl.innerHTML, />Done</);
+      assert.doesNotMatch(todosEl.innerHTML, /title="Today task"/);
+
+      // Truncates to-do text > 100 chars with ellipsis and preserves full text in title tooltip
+      const longText = "A".repeat(120);
+      store.todosState = {
+        todos: [{ id: "t-long", text: longText, starred: true, priority: "P0", status: "todo", targetDate: today }],
+      };
+      renderThisWeek();
+      assert.match(todosEl.innerHTML, new RegExp(`title="${longText}">${"A".repeat(100)}\\.\\.\\.</td>`));
 
       // Key Meetings assertions (Today pill + escaping)
       assert.doesNotMatch(meetingsEl.innerHTML, /tw-widget-count/);

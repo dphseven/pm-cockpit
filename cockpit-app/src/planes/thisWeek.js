@@ -188,6 +188,13 @@ export function selectActionableDiscovery(backlog, query = "") {
     });
 }
 
+const TODO_TEXT_MAX_LENGTH = 100;
+
+function truncateTodoText(text, maxLength = TODO_TEXT_MAX_LENGTH) {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength).trimEnd()}...`;
+}
+
 function renderTodoStatusLabel(status) {
   if (status === "doing") return "Doing";
   if (status === "done") return "Done";
@@ -228,12 +235,15 @@ function renderTodosWidget(container, todos, todayStr) {
                           ? "is-today"
                           : ""
                       : "";
+                  const fullText = todo.text || "(Untitled to-do)";
+                  const displayText = truncateTodoText(fullText);
+                  const titleAttr = displayText !== fullText ? ` title="${escapeHtml(fullText)}"` : "";
                   return `
                     <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todo" data-todo-id="${escapeHtml(todo.id)}">
                       <td class="tw-col-status">
                         <span class="tw-status-badge status-${status}">${renderTodoStatusLabel(status)}</span>
                       </td>
-                      <td class="tw-cell-title">${escapeHtml(todo.text || "(Untitled to-do)")}</td>
+                      <td class="tw-cell-title"${titleAttr}>${escapeHtml(displayText)}</td>
                       <td class="tw-col-date ${dateClass}">${escapeHtml(dateLabel)}</td>
                     </tr>
                   `;
