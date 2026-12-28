@@ -148,6 +148,7 @@ describe("This Week dashboard", () => {
     });
 
     it("sorts doing before todo before done, then targetDate (blanks last), then text", () => {
+      const refDate = new Date(2026, 11, 16); // Wed, Dec 16 (week Dec 14–Dec 20)
       const todos = [
         { id: "done-legacy", text: "Legacy done", starred: true, priority: "P0", done: true, targetDate: "2026-12-20" },
         { id: "done-status", text: "Status done", starred: true, priority: "P0", status: "done", targetDate: "2026-12-20" },
@@ -160,7 +161,7 @@ describe("This Week dashboard", () => {
         { id: "doing-earlier", text: "Doing earlier", starred: true, priority: "P0", status: "doing", targetDate: "2026-12-22" },
       ];
       assert.deepEqual(
-        selectStarredP0Todos(todos).map((t) => t.id),
+        selectStarredP0Todos(todos, "", refDate).map((t) => t.id),
         [
           "doing-earlier",
           "doing-later",
@@ -171,6 +172,36 @@ describe("This Week dashboard", () => {
           "todo-no-date-b",
           "done-legacy",
           "done-status",
+        ]
+      );
+    });
+
+    it("limits done items to the current week (Mon–Sun) using updatedAt -> createdAt -> targetDate while keeping all open items", () => {
+      const refDate = new Date(2026, 11, 24); // Thu, Dec 24 (week Mon Dec 21 – Sun Dec 27)
+      const todos = [
+        { id: "open-ancient", text: "Old open", starred: true, priority: "P0", status: "todo", createdAt: "2026-09-01T10:00:00.000Z" },
+        { id: "open-dateless", text: "Dateless open", starred: true, priority: "P0", status: "doing" },
+        { id: "done-before-week", text: "Done Sun prior", starred: true, priority: "P0", status: "done", updatedAt: "2026-12-20T12:00:00.000Z" },
+        { id: "done-week-start", text: "Done Mon start", starred: true, priority: "P0", status: "done", updatedAt: "2026-12-21T12:00:00.000Z" },
+        { id: "done-midweek", text: "Done Thu", starred: true, priority: "P0", status: "done", updatedAt: "2026-12-24T15:00:00.000Z", createdAt: "2026-12-01T10:00:00.000Z" },
+        { id: "done-week-end", text: "Done Sun end", starred: true, priority: "P0", status: "done", updatedAt: "2026-12-27T12:00:00.000Z" },
+        { id: "done-after-week", text: "Done Mon next", starred: true, priority: "P0", status: "done", updatedAt: "2026-12-28T12:00:00.000Z" },
+        { id: "done-created-fallback", text: "Done created fallback", starred: true, priority: "P0", done: true, createdAt: "2026-12-23T12:00:00.000Z" },
+        { id: "done-target-fallback", text: "Done target fallback", starred: true, priority: "P0", done: true, targetDate: "2026-12-22" },
+        { id: "done-invalid-date", text: "Done invalid date", starred: true, priority: "P0", done: true, updatedAt: "not-a-date" },
+        { id: "done-blank-date", text: "Done blank date", starred: true, priority: "P0", done: true, updatedAt: "   " },
+        { id: "done-no-dates", text: "Done no dates", starred: true, priority: "P0", done: true },
+      ];
+      assert.deepEqual(
+        selectStarredP0Todos(todos, "", refDate).map((t) => t.id),
+        [
+          "open-dateless",
+          "open-ancient",
+          "done-target-fallback",
+          "done-created-fallback",
+          "done-week-start",
+          "done-week-end",
+          "done-midweek",
         ]
       );
     });
@@ -428,6 +459,15 @@ describe("This Week dashboard", () => {
       assert.match(todosEl.innerHTML, />Doing</);
       assert.match(todosEl.innerHTML, />To Do</);
       assert.match(todosEl.innerHTML, />Done</);
+      assert.doesNotMatch(todosEl.innerHTML, /title="Today task"/);
+
+      // Truncates to-do text > 100 chars with ellipsis and preserves full text in title tooltip
+      const longText = "A".repeat(120);
+      store.todosState = {
+        todos: [{ id: "t-long", text: longText, starred: true, priority: "P0", status: "todo", targetDate: today }],
+      };
+      renderThisWeek();
+      assert.match(todosEl.innerHTML, new RegExp(`title="${longText}">${"A".repeat(100)}\\.\\.\\.</td>`));
 
       // Key Meetings assertions (Today pill + escaping)
       assert.doesNotMatch(meetingsEl.innerHTML, /tw-widget-count/);

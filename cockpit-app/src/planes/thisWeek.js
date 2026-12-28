@@ -99,15 +99,38 @@ function normalizeTodoStatus(todo) {
   return "todo";
 }
 
+function extractLocalDateStr(value) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (isValidIsoDate(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return toLocalIsoDate(parsed);
+}
+
 /**
  * Selects to-dos that are both starred and priority P0, sorted with open items first.
+ * Open (`todo`/`doing`) items are always shown regardless of age; `done` items are
+ * limited to the current week (Mon–Sun) using `updatedAt` (falling back to `createdAt`,
+ * then `targetDate`).
  * @param {Array<Record<string, any>>} todos
  * @param {string} [query]
+ * @param {Date} [refDate]
  */
-export function selectStarredP0Todos(todos, query = "") {
+export function selectStarredP0Todos(todos, query = "", refDate = new Date()) {
   const statusRank = { doing: 0, todo: 1, done: 2 };
+  const week = getCurrentWeekBounds(refDate);
   return (Array.isArray(todos) ? todos : [])
     .filter((t) => Boolean(t?.starred) && t?.priority === "P0")
+    .filter((t) => {
+      if (normalizeTodoStatus(t) !== "done") return true;
+      const doneDate =
+        extractLocalDateStr(t.updatedAt) ||
+        extractLocalDateStr(t.createdAt) ||
+        extractLocalDateStr(t.targetDate);
+      return doneDate !== "" && doneDate >= week.start && doneDate <= week.end;
+    })
     .filter((t) => matchesSearch(query, t.text, t.targetDate, normalizeTodoStatus(t)))
     .slice()
     .sort((a, b) => {
@@ -165,6 +188,13 @@ export function selectActionableDiscovery(backlog, query = "") {
     });
 }
 
+const TODO_TEXT_MAX_LENGTH = 100;
+
+function truncateTodoText(text, maxLength = TODO_TEXT_MAX_LENGTH) {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength).trimEnd()}...`;
+}
+
 function renderTodoStatusLabel(status) {
   if (status === "doing") return "Doing";
   if (status === "done") return "Done";
@@ -205,12 +235,15 @@ function renderTodosWidget(container, todos, todayStr) {
                           ? "is-today"
                           : ""
                       : "";
+                  const fullText = todo.text || "(Untitled to-do)";
+                  const displayText = truncateTodoText(fullText);
+                  const titleAttr = displayText !== fullText ? ` title="${escapeHtml(fullText)}"` : "";
                   return `
                     <tr class="tw-row ${status === "done" ? "is-done" : ""}" data-tw-action="open-todo" data-todo-id="${escapeHtml(todo.id)}">
                       <td class="tw-col-status">
                         <span class="tw-status-badge status-${status}">${renderTodoStatusLabel(status)}</span>
                       </td>
-                      <td class="tw-cell-title">${escapeHtml(todo.text || "(Untitled to-do)")}</td>
+                      <td class="tw-cell-title"${titleAttr}>${escapeHtml(displayText)}</td>
                       <td class="tw-col-date ${dateClass}">${escapeHtml(dateLabel)}</td>
                     </tr>
                   `;

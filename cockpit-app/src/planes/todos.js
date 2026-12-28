@@ -44,7 +44,7 @@ function normalizeTodoItem(item) {
     targetDate: String(safe.targetDate || ""),
     sourceNoteId: safe.sourceNoteId ? String(safe.sourceNoteId) : "",
     sourceNoteTitle: safe.sourceNoteTitle ? String(safe.sourceNoteTitle) : "",
-    createdAt: safe.createdAt || new Date().toISOString(),
+    createdAt: typeof safe.createdAt === "string" ? safe.createdAt : "",
     updatedAt: typeof safe.updatedAt === "string" ? safe.updatedAt : "",
   };
 }
