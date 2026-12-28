@@ -1,5 +1,25 @@
 # PM Cockpit — Release Notes
 
+## `v2.4.1` — This Week Done Filter, Hydration Timestamp Fix, To-Do Truncation & Cache-Control Docs
+
+**Contract Impact:** `NONE` (No changes to collection schemas, `/api/env`, or `/proxy` / Jira adapter interfaces; adds an explicit `Cache-Control: no-store` static response expectation to `PORT_CONTRACT.md` & `CLAUDE.template.md`)
+
+### Summary of Changes
+1. **This Week — Current-Week Filter for Done Starred P0 To-Dos (`cockpit-app/src/planes/thisWeek.js`):** (#48)
+   - Limited `done` starred P0 to-dos displayed in the This Week widget to the current week (Mon–Sun) using `updatedAt` (falling back to `createdAt`, then `targetDate`).
+   - Left open (`todo` / `doing`) starred P0 to-dos unfiltered by date.
+2. **To-Dos — Stop Fabricating `createdAt` on Hydration (`cockpit-app/src/planes/todos.js`):** (#48)
+   - Updated `normalizeTodoItem()` to default missing `createdAt` to `""` (matching `updatedAt`) instead of `new Date().toISOString()`, preventing legacy dateless done items from appearing as completed today.
+3. **This Week — Truncate Long To-Do Text (`cockpit-app/src/planes/thisWeek.js`):** (#48)
+   - Truncated displayed to-do text longer than 100 characters with `...` and preserved the full escaped text in a `title` tooltip on hover.
+4. **Work Docs — Static Asset Caching Guidance (`docs/work/`):** (#48)
+   - Documented the `Cache-Control: no-store` requirement for static responses in `PORT_CONTRACT.md` and `CLAUDE.template.md` to prevent mixed-version ES module errors after `cockpit-app/` drops.
+
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+- None for collection/API schemas. Ensure `server.py` sends `Cache-Control: no-store` on static responses (HTML, JS/ES modules, CSS, JSON) and copy the updated rule into `pm-cockpit-work/CLAUDE.md`.
+
+---
+
 ## `v2.4.0` — This Week Dashboard, Editable LLM Prompts, Discovery Redesign & Solutions Rename
 
 **Contract Impact:** `BREAKING` (Removed `operatingFocus` from `intent` collection schema and removed `PATCH /api/collection/intent`; also `ADDITIVE`: added `prompts` singleton collection at `GET/PATCH /api/collection/prompts` and `prefs.discovery: { weeklyTarget, quarterlyTarget }`; deprecated `PATCH /api/collection/discovery` while retaining backward compatibility)
