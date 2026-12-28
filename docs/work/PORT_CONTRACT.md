@@ -14,6 +14,7 @@
 5. **Blank-Content Guard:** `PATCH /api/notes/<slug>` rejects empty/whitespace-only `content` with **`422 Unprocessable Entity`** unless `forceEmpty: true` is explicitly sent.
 6. **Atomic Writes & Backups:** Every write creates a backup snapshot (e.g., `.bak/`) before atomically replacing the target file (`temp file` + `fsync` + `replace`).
 7. **No Offline Shadow Datastore:** If `GET /api/env` or initial `GET` hydration fails, `cockpit-app/` enters **Read-Only / Offline** mode rather than falling back to `localStorage`.
+8. **No Static Asset Caching (`Cache-Control: no-store`):** Servers (`dev_server.py`, `server.py`) must send `Cache-Control: no-store` on static responses (especially unbundled ES modules under `src/`, `app.js`, `index.html`, and `styles.css`) to prevent cross-version module skew (e.g., `does not provide an export named ...`) after `cockpit-app/` drops.
 
 ---
 

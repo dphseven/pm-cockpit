@@ -29,6 +29,7 @@ When a new home drop (`cockpit-app/` + `docs/work/`) arrives:
 
 ## HTTP Command Port v2.0 Handler Expectations (`server.py`)
 - **Localhost Boundary:** Bind strictly to `127.0.0.1`.
+- **Disable Browser Caching (`Cache-Control: no-store`):** Send `Cache-Control: no-store` on static responses (HTML, JS/ES modules, CSS, JSON) so browser caches never mix old and new ES modules after a `cockpit-app/` upgrade.
 - **Granular Commands Only:** Implement `POST`/`PATCH`/`DELETE` routes per `PORT_CONTRACT.md` v2.0 (array items, nested sub-collections, singletons, and notes).
 - **Optimistic Concurrency (`409 Conflict`):** Every `PATCH` must check `expectedUpdatedAt` against the on-disk `updatedAt` and return `409` with `{ "error", "code": "CONFLICT", "currentUpdatedAt" }` when stale.
 - **Non-Destructive `PATCH`:** Merge only fields present in the request body; preserve omitted or teammate-authored fields on disk.
