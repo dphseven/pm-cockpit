@@ -1,57 +1,43 @@
 # PM Cockpit — Release Notes
 
-## `v2.5.0` — Remove Current Operating Focus
+## `v2.4.0` — This Week Dashboard, Editable LLM Prompts, Discovery Redesign & Solutions Rename
 
-**Contract Impact:** `BREAKING` (Removed `operatingFocus` from `intent` collection schema and removed `PATCH /api/collection/intent`)
+**Contract Impact:** `BREAKING` (Removed `operatingFocus` from `intent` collection schema and removed `PATCH /api/collection/intent`; also `ADDITIVE`: added `prompts` singleton collection at `GET/PATCH /api/collection/prompts` and `prefs.discovery: { weeklyTarget, quarterlyTarget }`; deprecated `PATCH /api/collection/discovery` while retaining backward compatibility)
 
 ### Summary of Changes
-1. **Removed Current Operating Focus Across All Layers:**
+1. **This Week Dashboard as Default View (`cockpit-app/`):** (#38, #46)
+   - Added the **This Week** dashboard (`cockpit-app/src/planes/thisWeek.js`) as the default landing view with simplified navbar/headers and a 2-row active widget layout.
+   - Highlighted target To-Dos and Discovery backlog items when navigating from This Week, and added a completed check indicator for past meetings.
+2. **Removed Current Operating Focus Across All Layers (`cockpit-app/`, `dev_server.py`):** (#37)
    - Removed the `.focus-banner` / `#operating-focus-input` UI strip and associated CSS (`cockpit-app/index.html`, `cockpit-app/styles.css`).
    - Removed `operatingFocus` from `store.state`, `els.focusInput`, `contracts.js`, `navigation.js`, `main.js`, `ideas.js`, `intentStore.js` (`patchOperatingFocus`, import/export normalization), and `cockpit-app/mock-data/intent.json`.
    - Removed `operatingFocus` from `ALLOWED_COLLECTIONS["intent"]` and removed the `PATCH /api/collection/intent` route from `dev_server.py`.
-
-### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
-- Update `ALLOWED_COLLECTIONS["intent"]` to `{"updatedAt": "", "intents": []}` (omit `"operatingFocus"`).
-- Remove the `PATCH /api/collection/intent` top-level handler (return `404` like other non-singleton collections).
-
----
-
-## `v2.4.0` — Editable LLM Prompts, Discovery Cadence Targets & Solutions Rename
-
-**Contract Impact:** `ADDITIVE` (Added `prompts` singleton collection at `GET/PATCH /api/collection/prompts` and `prefs.discovery: { weeklyTarget, quarterlyTarget }`; deprecated `PATCH /api/collection/discovery` while retaining backward compatibility)
-
-### Summary of Changes
-1. **Discovery Cadence Targets Moved to `prefs.discovery` (`cockpit-app/src/core/state.js`, `cockpit-app/src/planes/discovery.js`, `dev_server.py`):**
-   - Moved default Discovery cadence targets (`weeklyTarget: 2`, `quarterlyTarget: 25`) out of `store.discoveryState` into `prefs.discovery` (`loadViewPrefs`, `applyViewPrefs`, `saveViewPrefs`).
-   - `saveViewPrefs()` now returns the saved response payload so callers can roll back optimistic updates on failure.
-   - Removed `weeklyTarget` / `quarterlyTarget` from `normalizeDiscoveryState()`, `loadDiscovery()`, default `discovery`, and `mock-data/discovery.json`.
-   - Updated metrics rendering and the goal modal to read from `ui.discoveryWeeklyTarget` / `ui.discoveryQuarterlyTarget` and persist edits via `saveViewPrefs()` (`PATCH /api/collection/prefs`).
-   - Kept `PATCH /api/collection/discovery` working as a deprecated route so older clients/data do not break.
-2. **Extracted Default Prompts (`cockpit-app/src/core/prompts.js`):**
-   - Extracted all four built-in Gemini prompt templates (`discovery-stream`, `discovery-entry`, `opportunities`, `ideas`) into a pure, unit-testable module with `{{placeholder}}` token rendering and override resolution.
-   - Default output matches previous hardcoded prompts byte-for-byte when no override is configured.
-3. **Settings → LLM Prompts (`cockpit-app/src/ui/promptSettings.js`):**
+3. **Editable LLM Prompts in Settings (`cockpit-app/src/core/prompts.js`, `cockpit-app/src/ui/promptSettings.js`, `dev_server.py`):** (#34)
+   - Extracted all four built-in Gemini prompt templates (`discovery-stream`, `discovery-entry`, `opportunities`, `ideas`) into a pure, unit-testable module with `{{placeholder}}` token rendering and override resolution (byte-for-byte identical output by default).
    - Added a tabbed **LLM Prompts** section under Settings (`#/settings/prompts`) with editable title, monospace markdown textarea, clickable `{{placeholder}}` insertion chips, dirty-tracked **Save Prompt**, and **Reset to default** controls.
-4. **Backend Collection (`dev_server.py` & `mock-data/prompts.json`):**
-   - Added `prompts` singleton collection (`{ updatedAt, templates }`) to `ALLOWED_COLLECTIONS` and `SINGLETON_COLLECTIONS`.
-5. **Solutions Plane UI Rename (`cockpit-app/`):**
-   - Renamed all user-facing **Ideas** labels, navigation, command palette entries (`Go to Solutions`), page titles, search placeholders, buttons (`+ Add Solution`, `+ Start Solution`), linked sections (`Linked Solutions`), lineage badges (`Solution`, `Missing Solution (...)`), empty states, confirm dialogs, default titles (`Untitled Solution`, `Solution: <problem>`), and Gemini export prompt text to **Solutions** with solution-focused microcopy.
+   - Added `prompts` singleton collection (`{ updatedAt, templates }`) to `ALLOWED_COLLECTIONS`, `SINGLETON_COLLECTIONS`, and `mock-data/prompts.json`.
+4. **Discovery Redesign & Gemini Analysis Flow (`cockpit-app/src/core/state.js`, `cockpit-app/src/core/markdown.js`, `cockpit-app/src/planes/discovery.js`, `dev_server.py`):** (#30, #32, #35, #40)
+   - Moved default Discovery cadence targets (`weeklyTarget: 2`, `quarterlyTarget: 25`) from `store.discoveryState` into `prefs.discovery` (`loadViewPrefs`, `applyViewPrefs`, `saveViewPrefs`), returning saved payloads so callers can roll back failed optimistic updates. Kept `PATCH /api/collection/discovery` working as a deprecated route.
+   - Aligned `BACKLOG_STATUSES` to `New`, `Needs Scheduling`, `Scheduled`, `Notes Captured`, `Analyzed`, `Deferred`, `Canceled`, `Declined` (default: `"New"`), with terminal statuses `Analyzed`, `Deferred`, `Canceled`, `Declined` and legacy read mapping (`Reached Out` → `Needs Scheduling`, `Completed` → `Analyzed`, `Cancelled` → `Canceled`; unknown → `New`).
+   - Added optional plain-text `statusNotes` (`#backlog-form-status-notes`) to `discovery.backlog[]` items and rendered non-empty notes beneath the status pill on backlog cards.
+   - Kept `rawNotes` as Markdown via `cockpit-app/src/core/markdown.js` (Markdown ↔ HTML conversion on render/save, preserving `rawHtml` only for pasted `<img data-media-id="...">` elements and legacy fallback).
+   - Preserved rich-text HTML in discovery prep notes (#32), replaced the Interview Session problem tags input with an entity typeahead picker, simplified Discovery Upcoming cards to a 5-row layout, and hid Customer Persona for Telemetry and Competitive discovery types (#30).
+   - Updated Discovery backlog status on Log Discovery and Ingest, refreshed Discovery links after ingest, retained Gemini summary in Discovery Key Takeaways on ingest, and hid the analysis ingestion UI after an interview is analyzed (#40).
+5. **Solutions Plane UI Rename (`cockpit-app/`):** (#33, #40)
+   - Renamed user-facing **Ideas** labels, navigation, command palette entries (`Go to Solutions`), page titles, search placeholders, buttons (`+ Add Solution`, `+ Start Solution`), linked sections (`Linked Solutions`, including in Discovery details), lineage badges, empty states, confirm dialogs, default titles, and Gemini export prompt text to **Solutions**.
    - Kept the internal `ideas` collection, `/api/collection/ideas`, `promote-idea`, file names, DOM IDs, and the Intent SDLC stage label **"Ideation"** unchanged.
-6. **Aligned Discovery Backlog Statuses (`cockpit-app/src/planes/discovery.js`, `index.html`, `styles.css`):**
-   - Updated `BACKLOG_STATUSES` to `New`, `Needs Scheduling`, `Scheduled`, `Notes Captured`, `Analyzed`, `Deferred`, `Canceled`, `Declined` (default: `"New"`).
-   - Updated terminal statuses (`TERMINAL_BACKLOG_STATUSES`) to `Analyzed`, `Deferred`, `Canceled`, `Declined`; logging a linked Discovery entry transitions the backlog item to `"Analyzed"` with the 1.2s grace-hide.
-   - Mapped legacy statuses on read (`Reached Out` → `Needs Scheduling`, `Completed` → `Analyzed`, `Cancelled` → `Canceled`; unknown → `New`).
-7. **Discovery Backlog `statusNotes` (`cockpit-app/src/planes/discovery.js`, `index.html`, `styles.css`):**
-   - Added optional plain-text `statusNotes` field to `discovery.backlog[]` items (defaults to `""`, trimmed on normalize/save, escaped on render).
-   - Added `#backlog-form-status-notes` directly below Status / Target Date in the Add/Edit Interview Session modal and rendered non-empty notes beneath the status pill on backlog cards.
-8. **Markdown ↔ HTML Conversion for Discovery Raw Notes (`cockpit-app/src/core/markdown.js`, `cockpit-app/src/planes/discovery.js`):**
-   - Kept `rawNotes` as Markdown (single source of truth), converting `rawNotes` → HTML on render and `contentEditable` HTML → Markdown on save instead of stripping HTML with `stripHtml()`.
-   - Kept `rawHtml` empty on save unless pasted `<img data-media-id="...">` elements are present, and preserved legacy `rawHtml` fallback when `rawNotes` is empty.
+6. **UI & Editor Enhancements Across To-Dos, Notes, and P&O (`cockpit-app/`):** (#30, #40)
+   - Removed persistent `sync-status-badge` from the header, simplified To-Dos status filter, and fixed Notes Backspace on leading bullet.
+   - Added headings, underline/strikethrough, auto-link, and paste sanitization to Notes.
+   - Unified P&O card and detail headers to `[Customer|Internal] [Problem|Opportunity]`, combined Type and Origin filters, and removed the **Show Addressed** and **Clear Filters** buttons.
+7. **Tests, Tooling & CI (`tests/`, `.github/workflows/ci.yml`):** (#31, #36, #39, #41, #43, #44, #45)
+   - Eliminated async E2E races (including awaiting `PATCH` responses in To-Dos e2e), expanded the 100% coverage allowlist, and added This Week / Roadmap / Intent E2E specs.
+   - Updated CI to run on pull requests and manual dispatch only, stopped tracking `docs/dev-todos.md`, and bumped `@playwright/test` (`1.66.1`) and `typescript` (`7.1.2`).
 
 ### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
-- Update `ALLOWED_COLLECTIONS["prefs"]` to include `"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}` and omit `weeklyTarget`/`quarterlyTarget` from `ALLOWED_COLLECTIONS["discovery"]`.
-- `PATCH /api/collection/discovery` may remain temporarily for backward compatibility (marked deprecated in `PORT_CONTRACT.md`).
-- Add `"prompts": {"updatedAt": "", "templates": {}}` to `ALLOWED_COLLECTIONS` and `"prompts"` to `SINGLETON_COLLECTIONS` in `pm-cockpit-work/server.py` to persist user-edited prompt templates.
+- **Breaking (`intent`):** Update `ALLOWED_COLLECTIONS["intent"]` to `{"updatedAt": "", "intents": []}` (omit `"operatingFocus"`) and remove the `PATCH /api/collection/intent` top-level handler (return `404` like other non-singleton collections).
+- **Additive (`prefs` / `discovery`):** Update `ALLOWED_COLLECTIONS["prefs"]` to include `"discovery": {"weeklyTarget": 2, "quarterlyTarget": 25}` and omit `weeklyTarget`/`quarterlyTarget` from `ALLOWED_COLLECTIONS["discovery"]`. `PATCH /api/collection/discovery` may remain temporarily for backward compatibility (marked deprecated in `PORT_CONTRACT.md`).
+- **Additive (`prompts`):** Add `"prompts": {"updatedAt": "", "templates": {}}` to `ALLOWED_COLLECTIONS` and `"prompts"` to `SINGLETON_COLLECTIONS` in `pm-cockpit-work/server.py` to persist user-edited prompt templates.
 
 ---
 
