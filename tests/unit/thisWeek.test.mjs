@@ -1,5 +1,5 @@
 import "./helpers/dom-stub.mjs";
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 
 import { store, ui } from "../../cockpit-app/src/core/state.js";
@@ -473,6 +473,39 @@ describe("This Week dashboard", () => {
       assert.match(discoveryEl.innerHTML, /is-today/);
       assert.doesNotMatch(discoveryEl.innerHTML, /tw-disc-meta/);
       assert.match(discoveryEl.innerHTML, />—</);
+    });
+
+    it("marks past meetings in the current week as completed regardless of weekday", () => {
+      mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-30T12:00:00") });
+      try {
+        const grid = createFakeElement();
+        const todosEl = createFakeElement();
+        const meetingsEl = createFakeElement();
+        const discoveryEl = createFakeElement();
+        grid.registerChild("#tw-widget-todos", todosEl);
+        grid.registerChild("#tw-widget-meetings", meetingsEl);
+        grid.registerChild("#tw-widget-discovery", discoveryEl);
+
+        globalThis.document.getElementById = (id) => (id === "this-week-grid" ? grid : null);
+        store.todosState = { todos: [] };
+        store.notesState = {
+          notes: [
+            { id: "past-mtg", title: "Monday Kickoff", date: "2026-12-28", starred: true },
+            { id: "today-mtg", title: "Wednesday Sync", date: "2026-12-30", starred: true },
+          ],
+        };
+        store.discoveryState = { backlog: [] };
+        ui.searchQuery = "";
+
+        renderThisWeek();
+
+        assert.match(meetingsEl.innerHTML, /tw-row is-past/);
+        assert.match(meetingsEl.innerHTML, /tw-meeting-done-check/);
+        assert.match(meetingsEl.innerHTML, /Monday Kickoff/);
+        assert.match(meetingsEl.innerHTML, /tw-today-tag">Today/);
+      } finally {
+        mock.timers.reset();
+      }
     });
   });
 
