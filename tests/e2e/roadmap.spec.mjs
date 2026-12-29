@@ -97,4 +97,44 @@ test.describe("Roadmap Plane E2E", () => {
       })
       .toBe(true);
   });
+
+  test("enables vertical scrolling inside roadmap frame when rows exceed viewport height", async ({
+    page,
+    request,
+  }) => {
+    await request.post("/api/dev/reset");
+    for (let i = 1; i <= 16; i += 1) {
+      await request.post("/api/collection/intent/items", {
+        data: {
+          title: `Scroll Test Initiative ${i}`,
+          status: "on-track",
+          product: "Core Platform",
+          start: "2027-01-10",
+          end: "2027-04-15",
+        },
+      });
+    }
+
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await gotoReady(page, "/index.html#/roadmap");
+
+    const canvas = page.locator("#roadmap-timeline-canvas");
+    await expect(canvas).toContainText("Scroll Test Initiative 16");
+
+    const scrollMetrics = await canvas.evaluate((el) => {
+      const wrap = el.querySelector(".rm-gantt-wrap");
+      el.scrollTop = el.scrollHeight;
+      return {
+        clientHeight: el.clientHeight,
+        scrollHeight: el.scrollHeight,
+        scrollTop: el.scrollTop,
+        wrapHeight: wrap ? wrap.getBoundingClientRect().height : 0,
+        wrapScrollHeight: wrap ? wrap.scrollHeight : 0,
+      };
+    });
+
+    expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
+    expect(scrollMetrics.scrollTop).toBeGreaterThan(0);
+    expect(scrollMetrics.wrapHeight).toBeGreaterThanOrEqual(scrollMetrics.wrapScrollHeight - 2);
+  });
 });
