@@ -95,4 +95,36 @@ test.describe("Jira Write-Flow Modals", () => {
     expect(transPost?.body?.transition?.id).toBe("31");
     expect(commentPost?.body?.body).toBe("Completed in PI 26.8");
   });
+
+  test("Blocked and Flagged widget sorts issues by priority descending then key ascending", async ({
+    page,
+    request,
+  }) => {
+    await request.put("/api/collection/jira", {
+      data: {
+        config: {
+          baseUrl: "https://jira.mock.local",
+          token: "mock-token",
+          defaultProject: "PM",
+          jql: "project = PM",
+        },
+        issues: [
+          { key: "PM-10", summary: "Low blocked", type: "Story", status: "Blocked", priority: "Low" },
+          { key: "PM-12", summary: "High flagged", type: "Story", status: "Flagged", priority: "High" },
+          { key: "PM-2", summary: "High blocked earlier", type: "Bug", status: "Blocked", priority: "High" },
+          { key: "PM-11", summary: "Critical impediment", type: "Bug", status: "Impediment", priority: "Critical" },
+          { key: "PM-13", summary: "Blocker item", type: "Bug", status: "Blocked", priority: "Blocker" },
+          { key: "PM-14", summary: "Active non-blocked", type: "Story", status: "In Progress", priority: "Highest" },
+        ],
+        lastSyncedAt: "2026-12-01T00:00:00.000Z",
+        syncSource: "api",
+      },
+    });
+
+    await page.goto("/index.html");
+    await page.click('.nav-item[data-view="jira"]');
+
+    const keys = await page.locator("#jira-widget-blocked .jira-mini-key").allTextContents();
+    expect(keys.map((k) => k.trim())).toEqual(["PM-13", "PM-11", "PM-2", "PM-12", "PM-10"]);
+  });
 });
