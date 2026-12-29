@@ -629,11 +629,13 @@ export function renderJira() {
   renderEpicWidget("jira-widget-next-pi", "jira-next-pi-count", nextPiEpics, jiraQuery);
   renderEpicWidget("jira-widget-other-epics", "jira-other-epics-count", otherEpics, jiraQuery);
 
-  const blocked = issues.filter((i) => {
-    if (!/block|flag|imped/i.test(i.status)) return false;
-    if (!jiraQuery) return true;
-    return `${i.key} ${i.summary} ${i.assignee} ${i.priority} ${i.status}`.toLowerCase().includes(jiraQuery);
-  });
+  const blocked = issues
+    .filter((i) => {
+      if (!/block|flag|imped/i.test(i.status)) return false;
+      if (!jiraQuery) return true;
+      return `${i.key} ${i.summary} ${i.assignee} ${i.priority} ${i.status}`.toLowerCase().includes(jiraQuery);
+    })
+    .sort(compareEpicsByPriorityAndKey);
   const blockedCountEl = document.getElementById("jira-blocked-count");
   if (blockedCountEl) blockedCountEl.textContent = blocked.length;
 
