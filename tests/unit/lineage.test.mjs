@@ -411,6 +411,42 @@ describe("core/lineage", () => {
         ]
       );
     });
+
+    it("maps Problem/Opportunity summary into lineage node note as plain text", () => {
+      const result = resolveUpstreamLineage("idea", "idea-1", {
+        problems: [
+          {
+            id: "prob-html",
+            title: "HTML summary",
+            type: "Opportunity",
+            status: "Validated",
+            summary: "<p>Teams need <strong>faster</strong> handoff visibility.</p>",
+            createdAt: "2026-11-25",
+          },
+          {
+            id: "prob-empty",
+            title: "Non-string summary",
+            type: "Problem",
+            status: "New",
+            summary: null,
+            createdAt: "2026-11-26",
+          },
+        ],
+        ideas: [
+          {
+            id: "idea-1",
+            title: "Heatmap overlay",
+            problemIds: ["prob-html", "prob-empty"],
+            createdAt: "2026-12-05",
+          },
+        ],
+      });
+
+      const byId = new Map(result.nodes.map((n) => [n.id, n]));
+      assert.equal(byId.get("prob-html")?.note, "Teams need faster handoff visibility.");
+      assert.equal(byId.get("prob-empty")?.note, "");
+      assert.equal(byId.get("idea-1")?.note, "");
+    });
   });
 
   describe("searchLinkableProblems", () => {

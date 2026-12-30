@@ -116,6 +116,17 @@ function cloneTags(tags) {
 }
 
 /**
+ * Strips HTML tags and collapses whitespace for plain-text lineage summaries.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+function toPlainText(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
  * @param {Record<string, any>} problem
  * @param {boolean} isCurrent
  * @returns {LineageNode}
@@ -132,7 +143,7 @@ function buildProblemNode(problem, isCurrent) {
     subType: problem.type || "Problem",
     persona: "",
     relation: "",
-    note: "",
+    note: toPlainText(problem.summary),
     tags: cloneTags(problem.tags),
     isCurrent,
   });
