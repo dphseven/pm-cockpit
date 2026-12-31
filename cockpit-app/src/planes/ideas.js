@@ -8,14 +8,14 @@
  */
 
 import { commandClient } from "../core/commandClient.js";
-import { resolveUpstreamLineage, searchLinkableProblems } from "../core/lineage.js";
+import { buildLineageIndex, getProvenanceChain, getEvidenceGroups, searchLinkableProblems } from "../core/lineage.js";
 export { searchLinkableProblems };
 import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
-import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
+import { renderProvenanceEvidenceHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
 
 export const IDEA_STATUSES = ["New", "Exploring", "Ready", "Promoted", "Archived"];
 
@@ -568,13 +568,22 @@ export function renderIdeaDetail() {
   }
 
   if (lineageEl) {
-    const lineage = resolveUpstreamLineage("idea", idea.id, {
-      discoveryEntries: store.discoveryState?.entries || [],
+    const lineageIndex = buildLineageIndex({
+      objectives: store.objectivesState?.objectives || [],
+      discovery: store.discoveryState?.entries || [],
       problems: store.problemsState?.problems || [],
       ideas: store.ideasState?.ideas || [],
       intents: store.state?.intents || [],
     });
-    lineageEl.innerHTML = renderLineageTimelineHtml(lineage, { embedded: true });
+    lineageEl.innerHTML = renderProvenanceEvidenceHtml(
+      getProvenanceChain("idea", idea.id, lineageIndex),
+      getEvidenceGroups("idea", idea.id, lineageIndex),
+      {
+        showViewInTree: true,
+        treeTargetType: "idea",
+        treeTargetId: idea.id,
+      }
+    );
   }
 }
 
@@ -793,10 +802,12 @@ export function bindIdeasEvents() {
     if (
       e.target.closest("#idea-detail-lineage") &&
       handleLineageTimelineClick(e, {
+        openObjectiveById: ideasHooks.openObjectiveById,
         openDiscoveryById: ideasHooks.openDiscoveryById,
         openProblemById: ideasHooks.openProblemById,
         openIdeaById,
         openIntentById: ideasHooks.openIntentById,
+        openInTree: ideasHooks.openInTree,
       })
     ) {
       return;

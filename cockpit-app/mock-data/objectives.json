@@ -1,0 +1,22 @@
+[
+  {
+    "id": "obj-sample-1",
+    "title": "Make workspace onboarding self-serve for new admins",
+    "summary": "Give new admins confidence to invite their team without waiting on support.",
+    "keyResults": [
+      {
+        "id": "kr-sample-1",
+        "label": "Increase new admins who invite a teammate on day one from 32% to 55%"
+      },
+      {
+        "id": "kr-sample-2",
+        "label": "Reduce permission-related onboarding tickets from 18/week to < 8/week"
+      }
+    ],
+    "linkedProblemIds": ["prob-sample-1"],
+    "linkedIntentIds": ["int-sample-1"],
+    "tags": ["onboarding", "permissions"],
+    "createdAt": "2026-12-01T09:00:00.000Z",
+    "updatedAt": "2026-12-05T15:00:00.000Z"
+  }
+]

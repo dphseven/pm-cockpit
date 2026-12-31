@@ -131,6 +131,15 @@ import {
   startIdeaFromProblem,
   openIdeaById,
 } from "./planes/ideas.js";
+import {
+  loadObjectives,
+  registerObjectivesHooks,
+  renderObjectives,
+  bindObjectivesEvents,
+  createObjectiveFromPrompt,
+  openObjectiveById,
+  focusInTree,
+} from "./planes/objectives.js";
 
 async function loadPrompts() {
   try {
@@ -281,6 +290,7 @@ function wireModuleHooks() {
     renderDiscovery,
     renderOpportunities,
     renderIdeas,
+    renderObjectives,
     renderJira,
     renderPromptSettings,
     syncRoadmapControls,
@@ -310,6 +320,14 @@ function wireModuleHooks() {
     renderRoadmap,
     openJiraCreateModal,
     openDiscoveryById,
+    openObjectiveById: (id) => {
+      switchView("objectives");
+      openObjectiveById(id);
+    },
+    openInTree: (type, id) => {
+      switchView("objectives");
+      focusInTree(type, id);
+    },
     openProblemById: (id) => {
       switchView("opportunities");
       openProblemById(id);
@@ -355,7 +373,33 @@ function wireModuleHooks() {
     },
   });
 
+  registerObjectivesHooks({
+    openDiscoveryById,
+    openProblemById: (id) => {
+      switchView("opportunities");
+      openProblemById(id);
+    },
+    openIdeaById: (id) => {
+      switchView("ideas");
+      openIdeaById(id);
+    },
+    openIntentById,
+    onObjectivesChanged: () => {
+      renderOpportunities();
+      renderIdeas();
+      renderInspector();
+    },
+  });
+
   registerOpportunitiesHooks({
+    openObjectiveById: (id) => {
+      switchView("objectives");
+      openObjectiveById(id);
+    },
+    openInTree: (type, id) => {
+      switchView("objectives");
+      focusInTree(type, id);
+    },
     openDiscoveryById,
     startIdeaFromProblem: (problem) => {
       switchView("ideas");
@@ -369,6 +413,14 @@ function wireModuleHooks() {
   });
 
   registerIdeasHooks({
+    openObjectiveById: (id) => {
+      switchView("objectives");
+      openObjectiveById(id);
+    },
+    openInTree: (type, id) => {
+      switchView("objectives");
+      focusInTree(type, id);
+    },
     openDiscoveryById,
     openProblemById: (id) => {
       switchView("opportunities");
@@ -402,6 +454,8 @@ function bindGlobalEvents() {
     } else if (ui.activeView === "notes") {
       renderNotesList();
       highlightNoteEditorMatches(true);
+    } else if (ui.activeView === "objectives") {
+      renderObjectives();
     } else if (ui.activeView === "discovery") {
       renderDiscovery();
     } else if (ui.activeView === "opportunities") {
@@ -441,6 +495,8 @@ function bindGlobalEvents() {
       addTodo();
     } else if (ui.activeView === "notes") {
       addMeetingNote();
+    } else if (ui.activeView === "objectives") {
+      createObjectiveFromPrompt();
     } else if (ui.activeView === "discovery") {
       openDiscoveryModal();
     } else if (ui.activeView === "jira") {
@@ -519,7 +575,7 @@ function bindGlobalEvents() {
 }
 
 async function hydrateAllStores() {
-  const [, intentState, todosState, notesState, discoveryState, problemsState, ideasState, jiraState, profileState, promptsState] =
+  const [, intentState, todosState, notesState, discoveryState, problemsState, ideasState, objectivesState, jiraState, profileState, promptsState] =
     await Promise.all([
       loadViewPrefs(),
       loadState(),
@@ -528,6 +584,7 @@ async function hydrateAllStores() {
       loadDiscovery(),
       loadProblems(),
       loadIdeas(),
+      loadObjectives(),
       loadJira(),
       loadProfile(),
       loadPrompts(),
@@ -538,6 +595,7 @@ async function hydrateAllStores() {
   store.discoveryState = discoveryState;
   store.problemsState = problemsState;
   store.ideasState = ideasState;
+  store.objectivesState = objectivesState;
   store.jiraState = jiraState;
   store.profileState = profileState;
   store.promptsState = promptsState;
@@ -640,6 +698,7 @@ async function init() {
   bindDiscoveryEvents();
   bindOpportunitiesEvents();
   bindIdeasEvents();
+  bindObjectivesEvents();
   bindJiraEvents();
   bindPromptSettingsEvents();
 

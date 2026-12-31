@@ -40,23 +40,24 @@ test.describe("Discovery to Intent Lineage & Atomic Promotion", () => {
     await page.click('.nav-item[data-view="opportunities"]');
     await expect(page.locator("#opp-list")).not.toContainText("Unclear role permissions during workspace onboarding");
 
-    // Open newly promoted Intent and inspect chronological Upstream Lineage
+    // Open newly promoted Intent and inspect two-zone Provenance + Evidence panel
     await page.click('.nav-item[data-view="intent"]');
     await page.locator(".intent-card", { hasText: "Interactive role-permission preview matrix" }).click();
     await expect(page.locator("#field-id")).toHaveValue(createdIntentId);
     const intentLineage = page.locator("#field-lineage-timeline");
-    await expect(intentLineage).toContainText("Upstream Lineage");
+    await expect(intentLineage).toContainText("Provenance");
+    await expect(intentLineage).toContainText("Evidence");
     await expect(intentLineage).toContainText("Onboarding friction interview with new admin");
     await expect(intentLineage).toContainText("Supports");
     await expect(intentLineage).toContainText("@PM");
     await expect(intentLineage).toContainText("Unclear role permissions during workspace onboarding");
     await expect(intentLineage).toContainText("Interactive role-permission preview matrix");
 
-    // Verify strict chronological order (prob-sample-1 Dec 1 -> disc-sample-1 Dec 3 -> idea-sample-1 Dec 4 -> Intent today)
+    // Verify top-down structural provenance spine (Objective -> Problem -> Solution -> Intent)
     const nodeTypes = await intentLineage
-      .locator(".lineage-node .lineage-type-badge")
+      .locator(".prov-node .prov-type-label")
       .allInnerTexts();
-    expect(nodeTypes.map((t) => t.trim())).toEqual(["Problem", "Discovery", "Solution", "Intent"]);
+    expect(nodeTypes.map((t) => t.trim())).toEqual(["Objective", "Problem", "Solution", "Intent"]);
 
     // ZERO-WRITE-ON-READ INVARIANT: inspect historical lineage nodes & toggle filters without emitting mutations
     const mutatingRequests = [];

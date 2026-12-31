@@ -10,13 +10,13 @@
  */
 
 import { commandClient } from "../core/commandClient.js";
-import { resolveUpstreamLineage } from "../core/lineage.js";
+import { buildLineageIndex, getProvenanceChain, getEvidenceGroups } from "../core/lineage.js";
 import { renderPromptTemplate, resolvePromptTemplate } from "../core/prompts.js";
 import { store, ui, els } from "../core/state.js";
 import { escapeHtml, copyTextWithFeedback } from "../core/utils.js";
 import { sanitizeTodoHtml, stripHtml, plainTextToHtml, attachRichTextBehaviors } from "../core/richText.js";
 import { openConfirmDeleteModal } from "../core/confirmModal.js";
-import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
+import { renderProvenanceEvidenceHtml, handleLineageTimelineClick } from "../ui/lineageTimeline.js";
 
 export const PROBLEM_TYPES = ["Problem", "Opportunity"];
 export const PROBLEM_ORIGINS = ["Customer Discovery", "Internal Stakeholder"];
@@ -413,16 +413,23 @@ function renderInspector(selected) {
       `
       : "";
 
+  const lineageIndex = buildLineageIndex({
+    objectives: store.objectivesState?.objectives || [],
+    discovery: discoveryEntries,
+    problems: store.problemsState?.problems || [],
+    ideas: store.ideasState?.ideas || [],
+    intents: intentsList,
+  });
   const lineageHtml = `
     <div class="opp-inspector-section" id="opp-inspector-lineage">
-      ${renderLineageTimelineHtml(
-        resolveUpstreamLineage("problem", selected.id, {
-          discoveryEntries,
-          problems: store.problemsState?.problems || [],
-          ideas: store.ideasState?.ideas || [],
-          intents: intentsList,
-        }),
-        { embedded: true }
+      ${renderProvenanceEvidenceHtml(
+        getProvenanceChain("problem", selected.id, lineageIndex),
+        getEvidenceGroups("problem", selected.id, lineageIndex),
+        {
+          showViewInTree: true,
+          treeTargetType: "problem",
+          treeTargetId: selected.id,
+        }
       )}
     </div>
   `;
@@ -763,10 +770,12 @@ export function bindOpportunitiesEvents() {
     if (
       e.target.closest("#opp-inspector-lineage") &&
       handleLineageTimelineClick(e, {
+        openObjectiveById: opportunitiesHooks.openObjectiveById,
         openDiscoveryById: opportunitiesHooks.openDiscoveryById,
         openProblemById,
         openIdeaById: opportunitiesHooks.openIdeaById,
         openIntentById: opportunitiesHooks.openIntentById,
+        openInTree: opportunitiesHooks.openInTree,
       })
     ) {
       return;

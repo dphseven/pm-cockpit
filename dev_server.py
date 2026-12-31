@@ -36,6 +36,7 @@ ALLOWED_COLLECTIONS = {
     "discovery": {"updatedAt": "", "entries": [], "backlog": []},
     "problems": [],
     "ideas": [],
+    "objectives": [],
     "todos": [],
     "intent": {"updatedAt": "", "intents": []},
     "jira": {"config": {}, "issues": [], "lastSyncedAt": "", "syncSource": "", "updatedAt": ""},
@@ -218,7 +219,7 @@ def resolve_array_target(path_suffix: str, data):
     segment = parts[1]
     item_id = parts[2] if len(parts) == 3 else None
 
-    if name in ("todos", "problems", "ideas") and segment == "items":
+    if name in ("todos", "problems", "ideas", "objectives") and segment == "items":
         req = ("text",) if name == "todos" else ("title",)
         items = data if isinstance(data, list) else []
         return name, "items", items, req, item_id
