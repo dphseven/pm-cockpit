@@ -5,14 +5,19 @@
 **Contract Impact:** `ADDITIVE` (Adds `objectives` array-based collection at `GET /api/collection/objectives` and `POST/PATCH/DELETE /api/collection/objectives/items(/<id>)` with `expectedUpdatedAt` concurrency; no breaking changes to existing collections)
 
 ### Summary of Changes
-1. **Grouped Provenance + Evidence Inspector (`cockpit-app/src/core/lineage.js`, `cockpit-app/src/ui/lineageTimeline.js`):**
+1. **Grouped Provenance + Evidence Inspector (`cockpit-app/src/core/lineage.js`, `cockpit-app/src/ui/lineageTimeline.js`):** (#53; supersedes #52)
    - Replaced the chronological upstream lineage timeline with a two-zone layout: **Provenance** (structural `Objective → Problem/Opportunity → Solution → Intent` spine) and **Evidence** (Discovery grouped risk-first: `Contradicts → Supports → Context`, newest-first inside each group, with `via Problem/Opportunity` attribution).
    - Updated Opportunities/Problems, Solutions (Ideas), and Intents inspectors to render the shared two-zone panel.
-2. **Objectives Collection (`cockpit-app/src/core/contracts.js`, `commandClient.js`, `state.js`, `main.js`, `dev_server.py`):**
+   - *(Note: #52 briefly added problem/opportunity plain-text summaries to the prior chronological timeline nodes before #53 replaced that layout.)*
+2. **Objectives Collection (`cockpit-app/src/core/contracts.js`, `commandClient.js`, `state.js`, `main.js`, `dev_server.py`):** (#53)
    - Added lightweight `ObjectiveItem` schema (`id`, `title`, `summary`, `keyResults[]`, `linkedProblemIds[]`, `linkedIntentIds[]`, `tags[]`, `createdAt`, `updatedAt`) with single-owner links on `Objective`.
    - Added `cockpit-app/mock-data/objectives.json` seed data aligned with existing mock problems/intents.
-3. **Minimalist Objectives & OST Plane (`cockpit-app/src/planes/objectives.js`):**
+3. **Minimalist Objectives & OST Plane (`cockpit-app/src/planes/objectives.js`):** (#53)
    - Added `Objectives` view at the top of the Discovery navigation group with collapsible Objective bands, `340px` `flex-wrap` Problem/Opportunity → Solution branch cards, collapsible orphan trays (`Unassigned to an Objective`, `Intents not linked from any Solution`), a fixed overlay slide-over inspector drawer, and the `View in Tree ↗` bridge across all inspectors.
+4. **Jira — Sort Blocked and Flagged Widget by Priority (`cockpit-app/src/planes/jira.js`):** (#51)
+   - Sorted the **Blocked and Flagged** widget with `compareEpicsByPriorityAndKey` (priority descending, then issue key).
+5. **Roadmap — Enable Vertical Scrolling (`cockpit-app/styles.css`):** (#50)
+   - Added `flex-shrink: 0` on `.rm-gantt-wrap` so the Gantt timeline no longer squashes and the roadmap frame scrolls vertically as expected.
 
 ### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
 - Add `"objectives": []` to `ALLOWED_COLLECTIONS` and allow `"objectives"` in the array-based `/api/collection/<name>/items(/<id>)` CRUD handler (same pattern as `problems` and `ideas`).
