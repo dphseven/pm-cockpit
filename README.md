@@ -1,6 +1,6 @@
 # PM Cockpit
 
-A fast, local-first operating plane for Product Managers—bringing your **Intents**, **Roadmap**, **Discovery**, **Problems & Opportunities**, **Solutions**, **To-Dos**, **Meeting Notes**, and **Jira** into one distraction-free workspace.
+A fast, local-first operating plane for Product Managers—bringing your **This Week** dashboard, **Intents**, **Roadmap**, **Objectives & OST**, **Discovery**, **Problems & Opportunities**, **Solutions**, **To-Dos**, **Meeting Notes**, and **Jira** into one distraction-free workspace.
 
 No accounts, no cloud lock-in, and no build step required.
 
@@ -8,9 +8,15 @@ No accounts, no cloud lock-in, and no build step required.
 
 ## Features
 
+- **This Week — Start Monday With Clarity**
+  - Default dashboard showing your starred P0 to-dos (with completed items scoped to the current Mon–Sun week), starred meetings for the week with a past-meeting indicator, and Discovery backlog items needing action (`Needs Scheduling` or `Notes Captured`)
+  - Click straight into the relevant To-Do or Discovery item with target highlighting so you can act without hunting
+- **Objectives — Opportunity-Solution Tree (OST)**
+  - Organize strategic objectives and key results with collapsible Objective bands, `Problem/Opportunity → Solution` branch cards, and collapsible orphan trays (`Unassigned to an Objective`, `Intents not linked from any Solution`)
+  - Inspect items in a slide-over drawer and jump straight into context with `View in Tree ↗` from any inspector
 - **Intent — Keep Strategy & Execution Aligned**
   - Organize outcomes by quarter, product/theme, SDLC stage, and health status so you can spot risks, blockers, and stalled work early
-  - Trace upstream lineage (**Discovery → Problem/Opportunity → Solution → Intent**) and keep supporting docs, links, and next actions attached to each outcome
+  - Review the grouped **Provenance** (`Objective → Problem/Opportunity → Solution → Intent`) and risk-first **Evidence** (`Contradicts → Supports → Context`) inspector alongside supporting docs, links, and next actions
 - **Roadmap — Visualize Delivery Over Time**
   - See how your intents and linked Jira epics line up across PIs, sprints, months, or custom date ranges in a single timeline
   - Group work by product, drill into epic sub-rows when needed, and capture new intents right from the roadmap
@@ -19,11 +25,11 @@ No accounts, no cloud lock-in, and no build step required.
   - Log interviews and research alongside an interview pipeline to manage outreach, scheduling, and rich-text prep notes in one place
   - Pull discovery takeaways directly from meeting notes and generate ready-to-use synthesis prompts
 - **Problems & Opportunities — Focus on the Highest-Value Needs**
-  - Review customer frictions and unmet needs in an active-queue-first view sorted by net impact (with a toggle for addressed items)
-  - Filter by type, status, origin, or source, edit rich-text summaries, and inspect the underlying discovery evidence supporting—or challenging—each opportunity
+  - Review customer frictions and unmet needs in an active-queue-first view sorted by net impact
+  - Filter by combined Type/Origin, status, or source, edit rich-text summaries, inspect risk-first discovery evidence (`Contradicts → Supports → Context`), and copy filtered items into Gemini with **Analyze with Gemini**
 - **Solutions — Shape Solutions & Promote to Intent**
   - Capture solution hypotheses with rich-text rationale, link them to validated Problems & Opportunities, and track their review status
-  - Atomically promote a ready Solution into an active **Intent** while preserving full upstream lineage across Discovery, Problems, Solutions, and Intents
+  - Atomically promote a ready Solution into an active **Intent** while keeping the shared **Provenance + Evidence** inspector in sync across Objectives, Problems, Solutions, and Intents
 - **To-Dos — Triage & Execute Without Clutter**
   - Capture rich-text tasks, cycle status and priority in a single click, and sort by importance and urgency so the right work rises to the top
   - Track target dates, flag blockers, note who requested an item, and let completed tasks tuck away automatically to keep your list calm
@@ -37,6 +43,7 @@ No accounts, no cloud lock-in, and no build step required.
   - Your data stays on your machine in plain JSON and Markdown files managed by the local HTTP Command Port (`dev_server.py` / work `server.py`), with rolling `.bak/` snapshots, `.trash/` soft-deletes, optimistic concurrency, and JSON export/import
 - **Fast Navigation & Personalization**
   - Jump anywhere or trigger actions in milliseconds with `Ctrl+K` / `Cmd+K`
+  - Customize built-in Gemini synthesis prompts under **Settings → LLM Prompts** (`#/settings/prompts`) with clickable `{{placeholder}}` chips and one-click reset to defaults
   - Pre-fill your default team/squad for new intents and pick from four themes (**Dark**, **Light**, **Navy Emerald**, and **Midnight Teal**)
 
 ---
@@ -101,7 +108,7 @@ Install dev dependencies (`npm install`) to run the verification suite:
 ```bash
 npm run typecheck       # TypeScript JSDoc check (tsc --noEmit)
 npm run test:unit       # Node unit & architecture/compliance tests
-npm run test:coverage   # 100% line & branch coverage check across src/core/
+npm run test:coverage   # 100% line & branch coverage across src/core/ + allowlisted modules
 npm run test:python     # Python dev_server.py HTTP Command Port v2 tests
 npm run test:e2e        # Playwright end-to-end suite
 npm test                # Runs typecheck + test:unit + test:e2e
