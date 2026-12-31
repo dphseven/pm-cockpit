@@ -1,465 +1,222 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-
-import { parseTimestampMs, resolveUpstreamLineage, searchLinkableProblems } from "../../cockpit-app/src/core/lineage.js";
+import {
+  parseTimestampMs,
+  buildLineageIndex,
+  getProvenanceChain,
+  getEvidenceGroups,
+  searchLinkableProblems,
+} from "../../cockpit-app/src/core/lineage.js";
 
 describe("core/lineage", () => {
-  describe("parseTimestampMs", () => {
-    it("parses YYYY-MM-DD as UTC midnight and ISO timestamps", () => {
-      assert.equal(parseTimestampMs("2026-12-03"), Date.UTC(2026, 11, 3, 0, 0, 0, 0));
-      assert.equal(parseTimestampMs("  2026-12-03  "), Date.UTC(2026, 11, 3, 0, 0, 0, 0));
-      assert.equal(parseTimestampMs("2026-12-03T15:05:00.000Z"), Date.UTC(2026, 11, 3, 15, 5, 0, 0));
-    });
-
-    it("returns null for non-strings, empty strings, and malformed timestamps", () => {
-      assert.equal(parseTimestampMs(null), null);
-      assert.equal(parseTimestampMs(undefined), null);
-      assert.equal(parseTimestampMs(12345), null);
-      assert.equal(parseTimestampMs(""), null);
-      assert.equal(parseTimestampMs("   "), null);
-      assert.equal(parseTimestampMs("not-a-date"), null);
-    });
+  it("parseTimestampMs handles YYYY-MM-DD, ISO, invalid, and non-string values", () => {
+    assert.equal(parseTimestampMs("2026-12-01"), Date.parse("2026-12-01T00:00:00.000Z"));
+    assert.equal(parseTimestampMs("2026-12-01T12:30:00.000Z"), Date.parse("2026-12-01T12:30:00.000Z"));
+    assert.equal(parseTimestampMs("  "), null);
+    assert.equal(parseTimestampMs("not-a-date"), null);
+    assert.equal(parseTimestampMs(null), null);
+    assert.equal(parseTimestampMs(123), null);
   });
 
-  describe("resolveUpstreamLineage", () => {
-    it("returns empty nodes for unknown targetType or empty/non-string targetId", () => {
-      assert.deepEqual(resolveUpstreamLineage("discovery", "d1", {}), {
-        targetType: "discovery",
-        targetId: "d1",
-        nodes: [],
-      });
-      assert.deepEqual(resolveUpstreamLineage("", "p1"), {
-        targetType: "",
-        targetId: "p1",
-        nodes: [],
-      });
-      assert.deepEqual(resolveUpstreamLineage("problem", ""), {
-        targetType: "problem",
-        targetId: "",
-        nodes: [],
-      });
-      assert.deepEqual(resolveUpstreamLineage("idea", "   "), {
-        targetType: "idea",
-        targetId: "   ",
-        nodes: [],
-      });
-      assert.deepEqual(resolveUpstreamLineage("intent", /** @type {any} */ (null)), {
-        targetType: "intent",
-        targetId: "",
-        nodes: [],
-      });
-    });
+  it("buildLineageIndex tolerates empty/default inputs and invalid items", () => {
+    const empty = buildLineageIndex();
+    assert.equal(empty.objectivesById.size, 0);
+    assert.equal(empty.problemsById.size, 0);
+    assert.equal(empty.discoveryById.size, 0);
+    assert.equal(buildLineageIndex(/** @type {any} */ (null)).problemsById.size, 0);
 
-    it("emits missing current placeholder when target entity is absent or collections are invalid", () => {
-      assert.deepEqual(resolveUpstreamLineage("problem", "prob-missing", /** @type {any} */ (null)), {
-        targetType: "problem",
-        targetId: "prob-missing",
-        nodes: [
-          {
-            type: "problem",
-            id: "prob-missing",
-            title: "Missing Problem (prob-missing)",
-            missing: true,
-            timestamp: "",
-            timestampMs: null,
-            promotedAt: "",
-            status: "",
-            subType: "Problem",
-            persona: "",
-            relation: "",
-            note: "",
-            tags: [],
-            isCurrent: true,
-          },
-        ],
-      });
-
-      assert.deepEqual(resolveUpstreamLineage("idea", "idea-missing", {}), {
-        targetType: "idea",
-        targetId: "idea-missing",
-        nodes: [
-          {
-            type: "idea",
-            id: "idea-missing",
-            title: "Missing Solution (idea-missing)",
-            missing: true,
-            timestamp: "",
-            timestampMs: null,
-            promotedAt: "",
-            status: "",
-            subType: "",
-            persona: "",
-            relation: "",
-            note: "",
-            tags: [],
-            isCurrent: true,
-          },
-        ],
-      });
-
-      assert.deepEqual(resolveUpstreamLineage("intent", "int-missing", {}), {
-        targetType: "intent",
-        targetId: "int-missing",
-        nodes: [
-          {
-            type: "intent",
-            id: "int-missing",
-            title: "Missing Intent (int-missing)",
-            missing: true,
-            timestamp: "",
-            timestampMs: null,
-            promotedAt: "",
-            status: "",
-            subType: "",
-            persona: "",
-            relation: "",
-            note: "",
-            tags: [],
-            isCurrent: true,
-          },
-        ],
-      });
-    });
-
-    it("resolves problem lineage with forward linkedDiscovery, reverse linkedProblems, and dangling discovery IDs", () => {
-      const result = resolveUpstreamLineage("problem", "prob-1", {
-        problems: [
-          /** @type {any} */ (null),
-          { id: "", title: "Ignored empty id" },
-          {
-            id: "prob-1",
-            title: "Permission confusion",
-            type: "Opportunity",
-            status: "Validated",
-            createdAt: "2026-12-04T10:00:00.000Z",
-            tags: ["auth"],
-            linkedDiscovery: [
-              null,
-              { discoveryId: "" },
-              { discoveryId: "disc-1", relation: "supports", note: "  Admin interview  " },
-              { discoveryId: "disc-ghost", relation: "contradicts", note: "Deleted log" },
-              { discoveryId: "disc-other-rel", relation: "invalid", note: 123 },
-            ],
-          },
-        ],
-        discoveryEntries: [
-          null,
-          { id: "", title: "Bad" },
-          {
-            id: "disc-1",
-            title: "Admin Interview",
-            date: "2026-12-02",
-            type: "Interview",
-            persona: "Admin",
-            linkedProblems: ["prob-1"],
-            tags: ["onboarding"],
-          },
-          {
-            id: "disc-2",
-            title: "Support Ticket Review",
-            createdAt: "2026-12-01T08:00:00.000Z",
-            linkedProblems: ["prob-1"],
-          },
-          {
-            id: "disc-other-rel",
-            title: "",
-            date: "",
-            linkedProblems: [],
-          },
-        ],
-      });
-
-      assert.equal(result.targetType, "problem");
-      assert.equal(result.targetId, "prob-1");
-      assert.deepEqual(
-        result.nodes.map((n) => ({
-          id: n.id,
-          type: n.type,
-          missing: n.missing,
-          relation: n.relation,
-          note: n.note,
-          isCurrent: n.isCurrent,
-        })),
-        [
-          { id: "disc-2", type: "discovery", missing: false, relation: "", note: "", isCurrent: false },
-          {
-            id: "disc-1",
-            type: "discovery",
-            missing: false,
-            relation: "supports",
-            note: "Admin interview",
-            isCurrent: false,
-          },
-          { id: "prob-1", type: "problem", missing: false, relation: "", note: "", isCurrent: true },
-          {
-            id: "disc-ghost",
-            type: "discovery",
-            missing: true,
-            relation: "contradicts",
-            note: "Deleted log",
-            isCurrent: false,
-          },
-          { id: "disc-other-rel", type: "discovery", missing: false, relation: "", note: "", isCurrent: false },
-        ]
-      );
-      assert.equal(result.nodes[1].subType, "Interview");
-      assert.equal(result.nodes[1].persona, "Admin");
-      assert.deepEqual(result.nodes[1].tags, ["onboarding"]);
-      assert.equal(result.nodes[2].subType, "Opportunity");
-      assert.equal(result.nodes[2].status, "Validated");
-    });
-
-    it("resolves idea lineage with 0 problems, multiple problems, dangling problems, and merged discovery relation/notes", () => {
-      const standaloneIdea = resolveUpstreamLineage("idea", "idea-0", {
-        ideas: [{ id: "idea-0", title: "Standalone", status: "New", createdAt: "2026-12-05T09:00:00Z" }],
-      });
-      assert.equal(standaloneIdea.nodes.length, 1);
-      assert.equal(standaloneIdea.nodes[0].isCurrent, true);
-      assert.equal(standaloneIdea.nodes[0].promotedAt, "");
-
-      const bareIdea = resolveUpstreamLineage("idea", "idea-bare", {
-        ideas: [{ id: "idea-bare", title: "" }],
-      });
-      assert.equal(bareIdea.nodes[0].title, "");
-      assert.equal(bareIdea.nodes[0].timestamp, "");
-      assert.equal(bareIdea.nodes[0].status, "");
-
-      const richIdea = resolveUpstreamLineage("idea", "idea-1", {
-        ideas: [
-          {
-            id: "idea-1",
-            title: "Role Matrix",
-            status: "Promoted",
-            promotedAt: "2026-12-10T12:00:00.000Z",
-            createdAt: "2026-12-05T09:00:00.000Z",
-            problemIds: ["prob-1", "prob-1", "", /** @type {any} */ (null), "prob-2", "prob-missing"],
-            tags: ["ux"],
-          },
-        ],
-        problems: [
-          {
-            id: "prob-1",
-            title: "Problem One",
-            createdAt: "2026-12-03T10:00:00.000Z",
-            linkedDiscovery: [
-              { discoveryId: "disc-shared", relation: "supports", note: "Note A" },
-              { discoveryId: "disc-contra-first", relation: "contradicts", note: "Contra" },
-            ],
-          },
-          {
-            id: "prob-2",
-            title: "",
-            createdAt: "2026-12-04T10:00:00.000Z",
-            linkedDiscovery: [
-              { discoveryId: "disc-shared", relation: "contradicts", note: "Note B" },
-              { discoveryId: "disc-contra-first", relation: "supports", note: "Contra" },
-              { discoveryId: "disc-reverse-then-supports", relation: "supports", note: "Later support" },
-            ],
-          },
-        ],
-        discoveryEntries: [
-          {
-            id: "disc-shared",
-            title: "Shared Interview",
-            date: "2026-12-01",
-            linkedProblems: ["prob-1", "prob-2"],
-          },
-          {
-            id: "disc-contra-first",
-            title: "Contradiction First",
-            date: "2026-12-02",
-          },
-          {
-            id: "disc-reverse-then-supports",
-            title: "Reverse First",
-            date: "2026-12-02",
-            linkedProblems: ["prob-1"],
-          },
-        ],
-      });
-
-      const byId = new Map(richIdea.nodes.map((n) => [n.id, n]));
-      assert.equal(byId.get("disc-shared")?.relation, "contradicts");
-      assert.equal(byId.get("disc-shared")?.note, "Note A · Note B");
-      assert.equal(byId.get("disc-contra-first")?.relation, "contradicts");
-      assert.equal(byId.get("disc-contra-first")?.note, "Contra");
-      assert.equal(byId.get("disc-reverse-then-supports")?.relation, "supports");
-      assert.equal(byId.get("disc-reverse-then-supports")?.note, "Later support");
-      assert.equal(byId.get("prob-missing")?.missing, true);
-      assert.equal(byId.get("prob-missing")?.title, "Missing Problem (prob-missing)");
-      assert.equal(byId.get("prob-2")?.subType, "Problem");
-      assert.equal(byId.get("idea-1")?.promotedAt, "2026-12-10T12:00:00.000Z");
-      assert.equal(byId.get("idea-1")?.timestamp, "2026-12-10T12:00:00.000Z");
-    });
-
-    it("resolves intent lineage across sourceIdeaId, reverse promotedIntentId, multiple ideas on same problem, and linkedIntentIds", () => {
-      const result = resolveUpstreamLineage("intent", "int-1", {
-        intents: [
-          {
-            id: "int-1",
-            title: "Ship Unified Permissions",
-            status: "in-progress",
-            sourceIdeaId: "idea-src",
-            problemIds: ["prob-direct", "prob-missing-2", ""],
-            createdAt: "2026-12-11T12:00:00.000Z",
-          },
-          {
-            id: "int-no-meta",
-            title: "",
-          },
-        ],
-        ideas: [
-          null,
-          {
-            id: "idea-src",
-            title: "Source Idea",
-            status: "Promoted",
-            promotedIntentId: "int-1",
-            promotedAt: "2026-12-10T09:00:00.000Z",
-            problemIds: ["prob-shared"],
-          },
-          {
-            id: "idea-extra",
-            title: "Second Idea For Same Intent",
-            status: "Promoted",
-            promotedIntentId: "int-1",
-            createdAt: "2026-12-09T09:00:00.000Z",
-            problemIds: ["prob-shared"],
-          },
-        ],
-        problems: [
-          {
-            id: "prob-shared",
-            title: "Shared Problem",
-            createdAt: "2026-12-03T10:00:00.000Z",
-            linkedDiscovery: [{ discoveryId: "disc-1", relation: "supports", note: "N1" }],
-          },
-          {
-            id: "prob-direct",
-            title: "Direct Intent Problem",
-            createdAt: "2026-12-04T10:00:00.000Z",
-          },
-          {
-            id: "prob-reverse",
-            title: "Reverse Linked Problem",
-            createdAt: "2026-12-05T10:00:00.000Z",
-            linkedIntentIds: ["int-1"],
-          },
-        ],
-        discoveryEntries: [
-          {
-            id: "disc-1",
-            title: "Discovery One",
-            date: "2026-12-01",
-            linkedProblems: ["prob-shared"],
-          },
-        ],
-      });
-
-      assert.deepEqual(
-        result.nodes.map((n) => `${n.type}:${n.id}`),
-        [
-          "discovery:disc-1",
-          "problem:prob-shared",
-          "problem:prob-direct",
-          "problem:prob-reverse",
-          "idea:idea-extra",
-          "idea:idea-src",
-          "intent:int-1",
-          "problem:prob-missing-2",
-        ]
-      );
-      assert.equal(result.nodes.find((n) => n.id === "int-1")?.isCurrent, true);
-
-      // Missing sourceIdeaId on intent + minimal intent without optional arrays
-      const missingIdeaRef = resolveUpstreamLineage("intent", "int-2", {
-        intents: [{ id: "int-2", title: "", sourceIdeaId: "idea-dangling" }],
-      });
-      assert.deepEqual(
-        missingIdeaRef.nodes.map((n) => ({ id: n.id, missing: n.missing, isCurrent: n.isCurrent })),
-        [
-          { id: "idea-dangling", missing: true, isCurrent: false },
-          { id: "int-2", missing: false, isCurrent: true },
-        ]
-      );
-    });
-
-    it("sorts deterministically across timestamps, missing timestamps, stageRank, and id ties", () => {
-      const sameTs = "2026-12-05T10:00:00.000Z";
-      const result = resolveUpstreamLineage("intent", "int-tie", {
-        intents: [{ id: "int-tie", title: "Intent", createdAt: sameTs, sourceIdeaId: "idea-tie", problemIds: ["prob-b", "prob-a", "prob-null-2", "prob-null-1"] }],
-        ideas: [{ id: "idea-tie", title: "Idea", createdAt: sameTs, problemIds: [] }],
-        problems: [
-          { id: "prob-b", title: "Prob B", createdAt: sameTs, linkedDiscovery: [{ discoveryId: "disc-tie", relation: "supports", note: "" }] },
-          { id: "prob-a", title: "Prob A", createdAt: sameTs },
-          { id: "prob-null-2", title: "Null 2", createdAt: "bad-date" },
-          { id: "prob-null-1", title: "Null 1", createdAt: "" },
-        ],
-        discoveryEntries: [{ id: "disc-tie", title: "Disc Tie", date: sameTs }],
-      });
-
-      assert.deepEqual(
-        result.nodes.map((n) => `${n.type}:${n.id}`),
-        [
-          "discovery:disc-tie",
-          "problem:prob-a",
-          "problem:prob-b",
-          "idea:idea-tie",
-          "intent:int-tie",
-          "problem:prob-null-1",
-          "problem:prob-null-2",
-        ]
-      );
-    });
-
-    it("maps Problem/Opportunity summary into lineage node note as plain text", () => {
-      const result = resolveUpstreamLineage("idea", "idea-1", {
-        problems: [
-          {
-            id: "prob-html",
-            title: "HTML summary",
-            type: "Opportunity",
-            status: "Validated",
-            summary: "<p>Teams need <strong>faster</strong> handoff visibility.</p>",
-            createdAt: "2026-11-25",
-          },
-          {
-            id: "prob-empty",
-            title: "Non-string summary",
-            type: "Problem",
-            status: "New",
-            summary: null,
-            createdAt: "2026-11-26",
-          },
-        ],
-        ideas: [
-          {
-            id: "idea-1",
-            title: "Heatmap overlay",
-            problemIds: ["prob-html", "prob-empty"],
-            createdAt: "2026-12-05",
-          },
-        ],
-      });
-
-      const byId = new Map(result.nodes.map((n) => [n.id, n]));
-      assert.equal(byId.get("prob-html")?.note, "Teams need faster handoff visibility.");
-      assert.equal(byId.get("prob-empty")?.note, "");
-      assert.equal(byId.get("idea-1")?.note, "");
-    });
+    const weird = buildLineageIndex(/** @type {any} */ ({
+      objectives: [null, { id: "" }, { id: "obj-1", linkedProblemIds: ["p-1", 42, "p-1"], linkedIntentIds: "bad" }],
+      problems: [{ id: "p-1", title: "P1", linkedDiscovery: [null, { discoveryId: "" }, { discoveryId: "d-1", relation: "other", note: 123 }] }],
+      discoveryEntries: [{ id: "d-1", title: "D1", linkedProblems: ["p-1"] }],
+      ideas: [{ id: "i-1", title: "I1", problemIds: ["p-1", "missing-p"], promotedIntentId: "int-1" }],
+      intents: [{ id: "int-1", title: "Int1", sourceIdeaId: "i-missing", problemIds: ["p-1"] }],
+    }));
+    assert.equal(weird.objectiveIdsByProblemId.get("p-1")?.length, 1);
+    assert.equal(weird.discoveryById.size, 1);
+    assert.equal(weird.directDiscoveryByProblemId.get("p-1")?.[0]?.relation, "");
+    assert.equal(weird.directDiscoveryByProblemId.get("p-1")?.[0]?.note, "");
   });
 
-  describe("searchLinkableProblems", () => {
-    it("handles non-array problems, null linkedIds, and items without tags", () => {
-      assert.deepEqual(searchLinkableProblems(/** @type {any} */ (null), "q", /** @type {any} */ (null)), []);
-      const items = [
-        null,
-        { id: "", title: "No ID" },
-        { id: "p-1", title: "Alpha Issue", type: "Problem", status: "New" },
-        { id: "p-2", title: "Beta Issue", tags: ["latency"] },
-      ];
-      const res = searchLinkableProblems(/** @type {any} */ (items), "alpha", /** @type {any} */ (null));
-      assert.deepEqual(res.map((p) => p.id), ["p-1"]);
+  it("getProvenanceChain handles invalid inputs and missing records", () => {
+    const index = buildLineageIndex({});
+    assert.deepEqual(getProvenanceChain("", "", index).nodes, []);
+    assert.deepEqual(getProvenanceChain("bad", "x", index).nodes, []);
+    assert.deepEqual(getProvenanceChain("problem", "  ", index).nodes, []);
+    assert.deepEqual(getProvenanceChain("problem", null, index).nodes, []);
+    assert.deepEqual(getProvenanceChain("problem", "p-1", /** @type {any} */ (null)).nodes, []);
+
+    const missingObj = getProvenanceChain("objective", "obj-x", index);
+    assert.equal(missingObj.nodes[0].missing, true);
+    assert.equal(missingObj.nodes[0].title, "Missing Objective (obj-x)");
+
+    const missingProb = getProvenanceChain("problem", "p-x", index);
+    assert.equal(missingProb.nodes[0].missing, true);
+    assert.equal(missingProb.nodes[0].title, "Missing Problem (p-x)");
+
+    const missingIdea = getProvenanceChain("idea", "i-x", index);
+    assert.equal(missingIdea.nodes[0].missing, true);
+    assert.equal(missingIdea.nodes[0].title, "Missing Solution (i-x)");
+
+    const missingIntent = getProvenanceChain("intent", "int-x", index);
+    assert.equal(missingIntent.nodes[0].missing, true);
+    assert.equal(missingIntent.nodes[0].title, "Missing Intent (int-x)");
+  });
+
+  it("getProvenanceChain builds top-down spine for objective, problem, idea, and intent", () => {
+    const index = buildLineageIndex({
+      objectives: [
+        { id: "obj-1", title: "Help visitors pick a card", linkedProblemIds: ["p-1", "p-2"], linkedIntentIds: ["int-1"] },
+        { id: "obj-2", title: "Second obj", linkedProblemIds: ["p-1"], linkedIntentIds: ["int-1"] },
+        { id: "obj-3", title: "Via problem only", linkedProblemIds: ["p-2"] },
+      ],
+      problems: [
+        { id: "p-1", title: "Hard to compare cards", type: "Problem", linkedIntentIds: ["int-1"] },
+        { id: "p-2", title: "Quiz demand", type: "Opportunity" },
+        { id: "p-orphan", title: "No objective", type: "Problem", linkedIntentIds: ["int-1"] },
+      ],
+      ideas: [
+        { id: "i-1", title: "Card quiz", problemIds: ["p-1", "p-2"], promotedIntentId: "int-1" },
+      ],
+      intents: [
+        { id: "int-1", title: "Launch quiz", sourceIdeaId: "i-1", problemIds: ["p-1"] },
+      ],
     });
+
+    const objChain = getProvenanceChain("objective", "obj-1", index);
+    assert.deepEqual(objChain.nodes.map((n) => n.id), ["obj-1"]);
+
+    const probChain = getProvenanceChain("problem", "p-1", index);
+    assert.deepEqual(probChain.nodes.map((n) => n.id), ["obj-1", "obj-2", "p-1"]);
+    assert.equal(probChain.nodes[2].isCurrent, true);
+
+    const ideaChain = getProvenanceChain("idea", "i-1", index);
+    assert.deepEqual(ideaChain.nodes.map((n) => n.id), ["obj-1", "obj-2", "obj-3", "p-1", "p-2", "i-1"]);
+
+    const intentChain = getProvenanceChain("intent", "int-1", index);
+    assert.deepEqual(intentChain.nodes.map((n) => n.id), ["obj-1", "obj-2", "obj-3", "p-1", "p-orphan", "p-2", "i-1", "int-1"]);
+  });
+
+  it("getEvidenceGroups groups risk-first, deduplicates, merges notes/relations, sorts newest-first, and attaches via", () => {
+    const index = buildLineageIndex({
+      objectives: [
+        { id: "obj-1", title: "Obj 1", linkedProblemIds: ["p-1", "p-2"] },
+      ],
+      problems: [
+        {
+          id: "p-1",
+          title: "Problem 1",
+          type: "Problem",
+          linkedDiscovery: [
+            { discoveryId: "d-sup-old", relation: "supports", note: "old support" },
+            { discoveryId: "d-sup-new", relation: "supports", note: "new support" },
+            { discoveryId: "d-both", relation: "supports", note: "from p1" },
+            { discoveryId: "d-missing", relation: "contradicts", note: "gone" },
+          ],
+        },
+        {
+          id: "p-2",
+          title: "Opp 2",
+          type: "Opportunity",
+          linkedDiscovery: [
+            { discoveryId: "d-both", relation: "contradicts", note: "from p2" },
+            { discoveryId: "d-ctx", relation: "", note: "neutral note" },
+          ],
+        },
+        { id: "p-empty", title: "No links" },
+      ],
+      discovery: [
+        { id: "d-sup-old", title: "Old", date: "2026-12-01", type: "Interview", persona: "Admin" },
+        { id: "d-sup-new", title: "New", date: "2026-12-12", type: "Survey", persona: "User" },
+        { id: "d-both", title: "Both", date: "2026-12-10" },
+        { id: "d-ctx", title: "Context", date: "" },
+        { id: "d-backlink", title: "Backlink", date: "2026-12-05", linkedProblems: ["p-1"] },
+      ],
+      ideas: [
+        { id: "i-1", title: "Idea 1", problemIds: ["p-1", "p-2"], promotedIntentId: "int-1" },
+      ],
+      intents: [
+        { id: "int-1", title: "Intent 1", sourceIdeaId: "i-1" },
+      ],
+    });
+
+    assert.equal(getEvidenceGroups("bad", "x", index).counts.total, 0);
+    assert.equal(getEvidenceGroups("problem", "missing", index).counts.total, 0);
+    assert.equal(getEvidenceGroups("idea", "missing", index).counts.total, 0);
+    assert.equal(getEvidenceGroups("problem", "p-empty", index).counts.total, 0);
+
+    // Direct problem view has empty `via`
+    const p1Ev = getEvidenceGroups("problem", "p-1", index);
+    assert.equal(p1Ev.supports[0].id, "d-sup-new");
+    assert.equal(p1Ev.supports[0].via.length, 0);
+
+    // Objective view inherits across p-1 and p-2, contradicts overrides supports, notes merge
+    const objEv = getEvidenceGroups("objective", "obj-1", index);
+    assert.equal(objEv.counts.contradicts, 2);
+    assert.equal(objEv.counts.supports, 2);
+    assert.equal(objEv.counts.context, 2);
+    assert.equal(objEv.counts.total, 6);
+    const mergedBoth = objEv.contradicts.find((e) => e.id === "d-both");
+    assert.equal(mergedBoth?.note, "from p1 · from p2");
+    assert.equal(mergedBoth?.via.length, 2);
+    const missing = objEv.contradicts.find((e) => e.id === "d-missing");
+    assert.equal(missing?.missing, true);
+    assert.equal(objEv.context[0].id, "d-backlink");
+
+    // Idea and Intent inherit via their problems
+    assert.equal(getEvidenceGroups("idea", "i-1", index).counts.total, 6);
+    assert.equal(getEvidenceGroups("intent", "int-1", index).counts.total, 6);
+
+    // Cover tie-breakers, missing timestamps, empty objective, and default fallbacks
+    const tieIndex = buildLineageIndex({
+      objectives: [
+        { id: "obj-empty", title: "" },
+        { id: "obj-tie", title: "Tie", linkedProblemIds: ["p-tie", "p-nodisc", "p-missing"] },
+      ],
+      problems: [
+        {
+          id: "p-tie",
+          title: "",
+          linkedDiscovery: [
+            { discoveryId: "d-c", relation: "supports", note: "" },
+            { discoveryId: "d-a", relation: "supports", note: "" },
+            { discoveryId: "d-b", relation: "supports", note: "" },
+            { discoveryId: "d-b", relation: "supports", note: "second" },
+            { discoveryId: "d-d", relation: "supports", note: "" },
+          ],
+        },
+        { id: "p-nodisc", title: "No disc" },
+      ],
+      discovery: [
+        { id: "d-a", title: "", date: "2026-12-01" },
+        { id: "d-b", title: "B", createdAt: "2026-12-01" },
+        { id: "d-c", title: "C" },
+        { id: "d-d", title: "D" },
+      ],
+      ideas: [{ id: "i-empty", title: "" }],
+      intents: [{ id: "int-empty", title: "" }],
+    });
+    assert.equal(getEvidenceGroups("objective", "obj-empty", tieIndex).counts.total, 0);
+    assert.equal(getEvidenceGroups("intent", "int-empty", tieIndex).counts.total, 0);
+    const tieEv = getEvidenceGroups("objective", "obj-tie", tieIndex);
+    assert.deepEqual(tieEv.supports.map((e) => e.id), ["d-a", "d-b", "d-c", "d-d"]);
+    assert.equal(tieEv.supports[1].note, "second");
+    assert.equal(getEvidenceGroups("problem", /** @type {any} */ (null), tieIndex).counts.total, 0);
+    assert.equal(getProvenanceChain("idea", "i-empty", tieIndex).nodes.length, 1);
+    assert.equal(getProvenanceChain("intent", "int-empty", tieIndex).nodes.length, 1);
+    assert.equal(getProvenanceChain("problem", "p-nodisc", tieIndex).nodes.length, 2);
+    assert.equal(getProvenanceChain("objective", "obj-empty", tieIndex).nodes.length, 1);
+  });
+
+  it("searchLinkableProblems excludes linked IDs and filters by query", () => {
+    const problems = [
+      { id: "p-1", title: "Onboarding friction", type: "Problem", status: "Validated", tags: ["ux"] },
+      { id: "p-2", title: "Scheduled exports", type: "Opportunity", status: "New", tags: ["reports"] },
+      { id: "p-3", title: "Slow search", type: "Problem", status: "New" },
+    ];
+    assert.deepEqual(searchLinkableProblems(problems, "", ["p-1"]).map((p) => p.id), ["p-2", "p-3"]);
+    assert.deepEqual(searchLinkableProblems(problems, "reports", []).map((p) => p.id), ["p-2"]);
+    assert.deepEqual(searchLinkableProblems(problems, /** @type {any} */ (null), /** @type {any} */ (null)).length, 3);
+    assert.deepEqual(searchLinkableProblems(/** @type {any} */ (null)), []);
   });
 });

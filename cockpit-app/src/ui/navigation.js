@@ -26,7 +26,7 @@ export function registerNavigationHooks(hooks) {
 }
 
 export const DEFAULT_VIEW = "this-week";
-const VALID_VIEWS = ["this-week", "intent", "roadmap", "todos", "notes", "discovery", "opportunities", "ideas", "jira", "settings"];
+const VALID_VIEWS = ["this-week", "intent", "roadmap", "todos", "notes", "objectives", "discovery", "opportunities", "ideas", "jira", "settings"];
 const VALID_SETTINGS_TABS = ["appearance", "about", "data", "jira", "prompts", "dev"];
 const VALID_THEMES = ["dark", "light", "navy-emerald", "midnight-teal"];
 let activeSettingsTab = "appearance";
@@ -93,6 +93,7 @@ export function switchView(viewName, options = {}) {
     roadmap: "Roadmap",
     todos: "To-Dos",
     notes: "Notes",
+    objectives: "Objectives",
     discovery: "Discovery",
     opportunities: "Problems & Opportunities",
     ideas: "Solutions",
@@ -144,13 +145,21 @@ export function switchView(viewName, options = {}) {
     els.searchInput.placeholder = "Filter roadmap by intent, team, lead...";
     navHooks.syncRoadmapControls?.();
     navHooks.renderRoadmap?.();
+  } else if (targetView === "objectives") {
+    searchBox?.classList.remove("hidden");
+    els.btnNewPrimary.textContent = "+ New Objective";
+    els.btnNewPrimary.classList.remove("hidden");
+    els.btnImportMeetingsOpen?.classList.add("hidden");
+    els.searchInput.placeholder = "Filter objectives, targets, problems...";
+    navHooks.renderObjectives?.();
   } else if (targetView === "discovery") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.textContent = "+ Log Discovery";
     els.btnNewPrimary.classList.remove("hidden");
     els.btnImportMeetingsOpen?.classList.add("hidden");
     els.searchInput.placeholder = "Filter discovery by title, takeaways, tags, problem...";
-    navHooks.renderDiscovery?.();
+    navHooks.renderObjectives?.();
+  navHooks.renderDiscovery?.();
   } else if (targetView === "opportunities") {
     searchBox?.classList.remove("hidden");
     els.btnNewPrimary.classList.add("hidden");
@@ -195,6 +204,7 @@ export function render() {
   navHooks.renderTodos?.();
   navHooks.renderNotesList?.();
   navHooks.renderNoteEditor?.();
+  navHooks.renderObjectives?.();
   navHooks.renderDiscovery?.();
   navHooks.renderOpportunities?.();
   navHooks.renderIdeas?.();

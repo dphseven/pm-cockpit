@@ -54,6 +54,7 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 | `todos` | Array-based | `personalDataDir` | `TodoItem[]` |
 | `problems` | Array-based | `teamBrainDir` | `ProblemItem[]` |
 | `ideas` | Array-based | `personalDataDir` | `IdeaItem[]` |
+| `objectives` | Array-based | `personalDataDir` | `ObjectiveItem[]` |
 | `discovery` | Nested | `teamBrainDir` | `{ updatedAt, entries: [], backlog: [] }` |
 | `intent` | Nested | `personalDataDir` | `{ updatedAt, intents: [] }` |
 | `profile` | Singleton | `personalDataDir` | `{ name, sprintEndDate, team, updatedAt }` |
@@ -65,9 +66,9 @@ Returns `200 OK` with the canonical JSON payload for `<name>` (or canonical empt
 
 ## 4. Granular Collection Command Endpoints
 
-### A. Array-Based Collections (`todos`, `problems`, `ideas`)
+### A. Array-Based Collections (`todos`, `problems`, `ideas`, `objectives`)
 - **`POST /api/collection/<name>/items`**
-  - Validates required fields (`text` for `todos`; `title` for `problems`/`ideas`).
+  - Validates required fields (`text` for `todos`; `title` for `problems`/`ideas`/`objectives`).
   - Assigns `id` (if omitted) or rejects duplicate `id` with `409 Conflict`.
   - Sets `createdAt` and `updatedAt` (UTC ISO-8601).
   - Returns **`201 Created`** with the created item object.

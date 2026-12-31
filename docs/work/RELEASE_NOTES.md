@@ -1,5 +1,24 @@
 # PM Cockpit — Release Notes
 
+## `v2.5.0` — Objectives, Opportunity-Solution Tree (OST) & Grouped Provenance/Evidence Inspector
+
+**Contract Impact:** `ADDITIVE` (Adds `objectives` array-based collection at `GET /api/collection/objectives` and `POST/PATCH/DELETE /api/collection/objectives/items(/<id>)` with `expectedUpdatedAt` concurrency; no breaking changes to existing collections)
+
+### Summary of Changes
+1. **Grouped Provenance + Evidence Inspector (`cockpit-app/src/core/lineage.js`, `cockpit-app/src/ui/lineageTimeline.js`):**
+   - Replaced the chronological upstream lineage timeline with a two-zone layout: **Provenance** (structural `Objective → Problem/Opportunity → Solution → Intent` spine) and **Evidence** (Discovery grouped risk-first: `Contradicts → Supports → Context`, newest-first inside each group, with `via Problem/Opportunity` attribution).
+   - Updated Opportunities/Problems, Solutions (Ideas), and Intents inspectors to render the shared two-zone panel.
+2. **Objectives Collection (`cockpit-app/src/core/contracts.js`, `commandClient.js`, `state.js`, `main.js`, `dev_server.py`):**
+   - Added lightweight `ObjectiveItem` schema (`id`, `title`, `summary`, `keyResults[]`, `linkedProblemIds[]`, `linkedIntentIds[]`, `tags[]`, `createdAt`, `updatedAt`) with single-owner links on `Objective`.
+   - Added `cockpit-app/mock-data/objectives.json` seed data aligned with existing mock problems/intents.
+3. **Minimalist Objectives & OST Plane (`cockpit-app/src/planes/objectives.js`):**
+   - Added `Objectives` view at the top of the Discovery navigation group with collapsible Objective bands, `340px` `flex-wrap` Problem/Opportunity → Solution branch cards, collapsible orphan trays (`Unassigned to an Objective`, `Intents not linked from any Solution`), a fixed overlay slide-over inspector drawer, and the `View in Tree ↗` bridge across all inspectors.
+
+### Adapter Action Required (`pm-cockpit-work/server.py` & `~/.pm-cockpit/`)
+- Add `"objectives": []` to `ALLOWED_COLLECTIONS` and allow `"objectives"` in the array-based `/api/collection/<name>/items(/<id>)` CRUD handler (same pattern as `problems` and `ideas`).
+
+---
+
 ## `v2.4.1` — This Week Done Filter, Hydration Timestamp Fix, To-Do Truncation & Cache-Control Docs
 
 **Contract Impact:** `NONE` (No changes to collection schemas, `/api/env`, or `/proxy` / Jira adapter interfaces; adds an explicit `Cache-Control: no-store` static response expectation to `PORT_CONTRACT.md` & `CLAUDE.template.md`)

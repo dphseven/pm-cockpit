@@ -19,6 +19,7 @@ export const NOTES_STORAGE_KEY = "pm_cockpit_notes_v1";
 export const DISCOVERY_STORAGE_KEY = "pm_cockpit_discovery_v1";
 export const PROBLEMS_STORAGE_KEY = "pm_cockpit_problems_v1";
 export const IDEAS_STORAGE_KEY = "pm_cockpit_ideas_v1";
+export const OBJECTIVES_STORAGE_KEY = "pm_cockpit_objectives_v1";
 export const JIRA_STORAGE_KEY = "pm_cockpit_jira_v1";
 export const PROFILE_STORAGE_KEY = "pm_cockpit_profile_v1";
 export const THEME_KEY = "pm_cockpit_theme";
@@ -56,6 +57,7 @@ export const store = {
   discoveryState: { entries: [], backlog: [] },
   problemsState: { problems: [] },
   ideasState: { ideas: [] },
+  objectivesState: { objectives: [] },
   jiraState: { config: {}, issues: [], lastSyncedAt: "", syncSource: "" },
   profileState: { name: "", sprintEndDate: "" },
   promptsState: { updatedAt: "", templates: {} },
@@ -185,6 +187,9 @@ export const ui = {
   ideasStatusFilter: "all",
   ideasShowPromoted: false,
   selectedIdeaId: null,
+  selectedObjectiveId: null,
+  objectivesSearch: "",
+  collapsedObjectiveIds: [],
   draftDocs: [],
   saveTimer: null,
   saveFeedbackTimer: null,

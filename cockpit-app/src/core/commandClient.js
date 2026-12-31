@@ -32,6 +32,7 @@ const ITEM_ROUTE_BASES = {
   todos: "api/collection/todos/items",
   problems: "api/collection/problems/items",
   ideas: "api/collection/ideas/items",
+  objectives: "api/collection/objectives/items",
   "discovery.entries": "api/collection/discovery/entries",
   "discovery.backlog": "api/collection/discovery/backlog",
   "intent.items": "api/collection/intent/items",
@@ -292,7 +293,7 @@ export function createCommandClient(options = {}) {
     },
 
     /**
-     * @param {"todos"|"problems"|"ideas"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
+     * @param {"todos"|"problems"|"ideas"|"objectives"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
      * @param {Record<string, any>} payload
      */
     async createItem(routeKind, payload) {
@@ -305,7 +306,7 @@ export function createCommandClient(options = {}) {
     },
 
     /**
-     * @param {"todos"|"problems"|"ideas"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
+     * @param {"todos"|"problems"|"ideas"|"objectives"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
      * @param {string} id
      * @param {Record<string, any>} payload
      */
@@ -327,7 +328,7 @@ export function createCommandClient(options = {}) {
     },
 
     /**
-     * @param {"todos"|"problems"|"ideas"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
+     * @param {"todos"|"problems"|"ideas"|"objectives"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
      * @param {string} id
      */
     async deleteItem(routeKind, id) {

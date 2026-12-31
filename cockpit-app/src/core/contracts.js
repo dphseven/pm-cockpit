@@ -127,7 +127,8 @@ export function validateCollectionGetResponse(name, data) {
       return data;
     }
     case "problems":
-    case "ideas": {
+    case "ideas":
+    case "objectives": {
       if (!Array.isArray(data)) {
         throw new ContractError(`${ctx}: response must be an array`, ctx);
       }
@@ -244,7 +245,7 @@ export function validateNoteGetResponse(data) {
 }
 
 /**
- * @param {"todos"|"problems"|"ideas"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
+ * @param {"todos"|"problems"|"ideas"|"objectives"|"discovery.entries"|"discovery.backlog"|"intent.items"} routeKind
  * @param {unknown} payload
  * @returns {Record<string, any>}
  */
@@ -261,6 +262,7 @@ export function validateCreateItemPayload(routeKind, payload) {
   } else if (
     routeKind === "problems" ||
     routeKind === "ideas" ||
+    routeKind === "objectives" ||
     routeKind === "discovery.backlog" ||
     routeKind === "intent.items"
   ) {

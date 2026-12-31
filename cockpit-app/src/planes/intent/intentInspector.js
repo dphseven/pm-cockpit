@@ -16,9 +16,9 @@ import { store, ui, els } from "../../core/state.js";
 import { isSafeUrl, escapeHtml, normalizeEpicsList } from "../../core/utils.js";
 import { normalizeSpanInput } from "../../core/span.js";
 import { sanitizeTodoHtml, attachRichTextBehaviors } from "../../core/richText.js";
-import { resolveUpstreamLineage } from "../../core/lineage.js";
+import { buildLineageIndex, getProvenanceChain, getEvidenceGroups } from "../../core/lineage.js";
 import { render } from "../../ui/navigation.js";
-import { renderLineageTimelineHtml, handleLineageTimelineClick } from "../../ui/lineageTimeline.js";
+import { renderProvenanceEvidenceHtml, handleLineageTimelineClick } from "../../ui/lineageTimeline.js";
 import { createIntentItem, patchIntentItem, deleteIntentItem } from "./intentStore.js";
 
 /** @type {Set<string>} */
@@ -87,13 +87,22 @@ function renderInspectorLineage(item) {
     container.innerHTML = "";
     return;
   }
-  const lineage = resolveUpstreamLineage("intent", item.id, {
-    discoveryEntries: store.discoveryState?.entries || [],
+  const lineageIndex = buildLineageIndex({
+    objectives: store.objectivesState?.objectives || [],
+    discovery: store.discoveryState?.entries || [],
     problems: store.problemsState?.problems || [],
     ideas: store.ideasState?.ideas || [],
     intents: store.state?.intents || [],
   });
-  container.innerHTML = renderLineageTimelineHtml(lineage);
+  container.innerHTML = renderProvenanceEvidenceHtml(
+    getProvenanceChain("intent", item.id, lineageIndex),
+    getEvidenceGroups("intent", item.id, lineageIndex),
+    {
+      showViewInTree: true,
+      treeTargetType: "intent",
+      treeTargetId: item.id,
+    }
+  );
 }
 
 function getKnownEpicsFromJira() {
