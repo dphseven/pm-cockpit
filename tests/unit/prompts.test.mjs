@@ -25,6 +25,7 @@ describe("core/prompts", () => {
   describe("getDefaultPrompt", () => {
     it("returns matching definition or null for unknown id", () => {
       assert.equal(getDefaultPrompt("discovery-stream")?.id, "discovery-stream");
+      assert.equal(getDefaultPrompt("discovery-entry")?.title, "Analyze Discovery Notes");
       assert.equal(getDefaultPrompt("does-not-exist"), null);
     });
   });
